@@ -1003,6 +1003,58 @@ async def handle_line_event(event: Any, session: AsyncSession, base_url: str):
             await reply_message(event.reply_token, [msg])
             return
 
+        if text in ["ยอดยกมา", "บันทึกยอดยกมา", "เงินตั้งต้น", "ยอดยกมาเริ่มต้น"]:
+            guide_msg = (
+                "💵 วิธีบันทึกยอดยกมา / เงินตั้งต้น:\n\n"
+                "คุณสามารถพิมพ์จำนวนเงินแล้วตามด้วย 'ยอดยกมา' เช่น:\n"
+                "• ยอดยกมา 25,000\n"
+                "• เงินตั้งต้น 15000\n"
+                "• เงินเก็บในบัญชี 50,000\n\n"
+                "หรือกดปุ่ม 'บันทึกยอดยกมา / รายรับ' บนหน้า Dashboard ได้ทันทีครับ:\n"
+                f"🔗 {dashboard_url}"
+            )
+            await reply_message(event.reply_token, [TextMessage(text=guide_msg)])
+            return
+
+        if text in ["เป้าหมายออมเงิน", "กระปุกออมเงิน", "ดูเงินออม", "เงินออม"]:
+            goals = await expense_service.get_savings_goals(session, user_id=user_id)
+            if not goals:
+                msg = (
+                    "🎯 คุณยังไม่มีเป้าหมายการออมเงินครับ\n\n"
+                    "💡 วิธีเริ่มต้น:\n"
+                    "• พิมพ์สั่งออมเงิน เช่น 'ออมเงิน 2000 เข้าเป้าหมายเที่ยวญี่ปุ่น'\n"
+                    "• หรือเข้าหน้า Dashboard เพื่อกด '+ เพิ่มเป้าหมาย' ได้เลยครับ:\n"
+                    f"🔗 {dashboard_url}"
+                )
+                await reply_message(event.reply_token, [TextMessage(text=msg)])
+            else:
+                lines = ["🎯 รายการกระปุกออมเงินของคุณ:"]
+                for g in goals:
+                    pct = g.get("percentage", 0)
+                    cur = g.get("current_amount", 0)
+                    tgt = g.get("target_amount", 0)
+                    lines.append(f"• {g.get('name')}: ฿{cur:,.2f} / ฿{tgt:,.2f} ({pct}%)")
+                lines.append(f"\n💡 พิมพ์ฝากเงินได้ทันที เช่น: 'ออมเงิน 1000 เข้าเป้าหมาย{goals[0].get('name')}'")
+                lines.append(f"🔗 จัดการเพิ่มเติม: {dashboard_url}")
+                await reply_message(event.reply_token, [TextMessage(text="\n".join(lines))])
+            return
+
+        if text in ["ปรึกษา ai coach", "ai coach", "ขอคำแนะนำการเงิน", "โค้ชการเงิน", "คำแนะนำ"]:
+            start_dt = datetime(current_time.year, current_time.month, 1, tzinfo=tz)
+            summary = await expense_service.get_summary(session, user_id=user_id, start_date=start_dt, end_date=current_time)
+            b_status = await expense_service.get_budget_status(session, user_id, current_time.strftime("%Y-%m"))
+            fin_context = {
+                "period": f"เดือน {current_time.strftime('%m/%Y')}",
+                "total_income": summary.get("total_income", 0.0),
+                "total_expense": summary.get("total_expense", 0.0),
+                "balance": summary.get("balance", 0.0),
+                "budget": b_status,
+                "top_categories": summary.get("category_breakdown", [])[:5]
+            }
+            advice = await ai_service.answer_financial_query("ขอคำแนะนำและวิเคราะห์ภาพรวมการเงินเดือนนี้หน่อยครับ", fin_context)
+            await reply_message(event.reply_token, [TextMessage(text=f"🧠 [AI Financial Coach]:\n\n{advice}")])
+            return
+
         if lower_text in ["help", "ช่วยเหลือ", "วิธีใช้"]:
             help_text = (
                 "💡 วิธีใช้งาน Money Tracker Bot:\n\n"
@@ -1312,57 +1364,188 @@ async def handle_line_event(event: Any, session: AsyncSession, base_url: str):
 # ========================================================
 
 def generate_rich_menu_image() -> bytes:
-    """สร้างภาพ Rich Menu ขนาด 2500x1686 สไตล์ Dark Modern-Minimal สำหรับ LINE Bot"""
-    from PIL import Image, ImageDraw
+    """สร้างภาพ Rich Menu ขนาด 2500x1686 สไตล์ Hallmark Dark Modern-Minimal สำหรับ LINE Bot"""
     import io
+    import os
+    from PIL import Image, ImageDraw, ImageFont
 
     width, height = 2500, 1686
-    img = Image.new("RGB", (width, height), color=(11, 15, 23))  # #0B0F17
+    img = Image.new("RGB", (width, height), color=(11, 15, 23))  # #0B0F17 Obsidian Ground
     draw = ImageDraw.Draw(img)
 
+    # Resolve fonts from app/static/fonts
+    base_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    font_bold_path = os.path.join(base_dir, "static", "fonts", "Prompt-Bold.ttf")
+    font_med_path = os.path.join(base_dir, "static", "fonts", "Prompt-Medium.ttf")
+
+    try:
+        font_title = ImageFont.truetype(font_bold_path, 58)
+        font_sub = ImageFont.truetype(font_med_path, 32)
+        font_badge = ImageFont.truetype(font_bold_path, 24)
+        font_hint = ImageFont.truetype(font_med_path, 28)
+    except Exception as e:
+        logger.warning(f"Could not load custom TrueType font: {e}, falling back to default")
+        font_title = ImageFont.load_default()
+        font_sub = ImageFont.load_default()
+        font_badge = ImageFont.load_default()
+        font_hint = ImageFont.load_default()
+
     cells = [
-        {"col": 0, "row": 0, "title": "สรุปวันนี้", "sub": "ดูยอดใช้จ่ายวันนี้", "color": (59, 130, 246)},
-        {"col": 1, "row": 0, "title": "สรุปเดือนนี้", "sub": "ภาพรวมทั้งเดือน", "color": (16, 185, 129)},
-        {"col": 2, "row": 0, "title": "เปิด Dashboard", "sub": "สถิติและกราฟเต็ม", "color": (99, 102, 241)},
-        {"col": 0, "row": 1, "title": "ยอดยกมา / เงินเข้า", "sub": "บันทึกเงินตั้งต้น", "color": (245, 158, 11)},
-        {"col": 1, "row": 1, "title": "เป้าหมายออมเงิน", "sub": "กระปุกสะสมเงิน", "color": (236, 72, 153)},
-        {"col": 2, "row": 1, "title": "AI Coach", "sub": "ปรึกษาการเงิน", "color": (139, 92, 246)},
+        {
+            "col": 0, "row": 0,
+            "title": "สรุปวันนี้",
+            "sub": "ยอดใช้จ่ายและรายรับวันนี้",
+            "badge": "DAILY DIGEST",
+            "hint": "แตะเพื่อดูสรุป ›",
+            "color": (59, 130, 246),  # Cobalt
+            "icon": "today"
+        },
+        {
+            "col": 1, "row": 0,
+            "title": "สรุปเดือนนี้",
+            "sub": "สถิติภาพรวมประจำเดือน",
+            "badge": "MONTHLY OVERVIEW",
+            "hint": "แตะเพื่อดูสรุป ›",
+            "color": (16, 185, 129),  # Emerald
+            "icon": "month"
+        },
+        {
+            "col": 2, "row": 0,
+            "title": "Web Dashboard",
+            "sub": "เปิดดูกราฟและจัดการข้อมูล",
+            "badge": "PRO DASHBOARD",
+            "hint": "แตะเปิดหน้าเว็บ ›",
+            "color": (99, 102, 241),  # Indigo
+            "icon": "web"
+        },
+        {
+            "col": 0, "row": 1,
+            "title": "บันทึกเงินตั้งต้น",
+            "sub": "ยอดยกมา / เงินเดือนโอนเข้า",
+            "badge": "INITIAL BALANCE",
+            "hint": "แตะเพื่อบันทึก ›",
+            "color": (245, 158, 11),  # Amber
+            "icon": "balance"
+        },
+        {
+            "col": 1, "row": 1,
+            "title": "กระปุกออมเงิน",
+            "sub": "เป้าหมายและเงินเก็บสะสม",
+            "badge": "SAVINGS GOALS",
+            "hint": "แตะดูกระปุกเงิน ›",
+            "color": (244, 63, 94),  # Rose
+            "icon": "savings"
+        },
+        {
+            "col": 2, "row": 1,
+            "title": "ปรึกษา AI Coach",
+            "sub": "วิเคราะห์และวางแผนการเงิน",
+            "badge": "SMART ADVISOR",
+            "hint": "แตะเพื่อปรึกษา ›",
+            "color": (139, 92, 246),  # Violet
+            "icon": "coach"
+        }
     ]
 
     col_w = width // 3
     row_h = height // 2
 
+    def draw_icon(draw, cx, cy, icon_type, color):
+        r = 65
+        draw.ellipse([cx - r, cy - r, cx + r, cy + r], fill=(24, 32, 50), outline=color, width=3)
+        if icon_type == 'today':
+            draw.ellipse([cx - 24, cy - 24, cx + 24, cy + 24], fill=color)
+            for dx, dy in [(0, -38), (0, 38), (-38, 0), (38, 0), (-26, -26), (26, -26), (-26, 26), (26, 26)]:
+                draw.line([cx + dx*0.7, cy + dy*0.7, cx + dx, cy + dy], fill=color, width=4)
+        elif icon_type == 'month':
+            draw.rectangle([cx - 32, cy + 8, cx - 14, cy + 28], fill=color)
+            draw.rectangle([cx - 9, cy - 10, cx + 9, cy + 28], fill=color)
+            draw.rectangle([cx + 14, cy - 28, cx + 32, cy + 28], fill=color)
+        elif icon_type == 'web':
+            draw.rectangle([cx - 28, cy - 24, cx + 28, cy + 24], outline=color, width=4)
+            draw.line([cx - 28, cy - 10, cx + 28, cy - 10], fill=color, width=4)
+            draw.line([cx - 6, cy - 10, cx - 6, cy + 24], fill=color, width=4)
+        elif icon_type == 'balance':
+            draw.rounded_rectangle([cx - 30, cy - 20, cx + 30, cy + 22], radius=6, outline=color, width=4)
+            draw.arc([cx - 20, cy - 30, cx + 20, cy - 10], start=180, end=360, fill=color, width=4)
+            draw.ellipse([cx + 10, cy - 1, cx + 18, cy + 7], fill=color)
+        elif icon_type == 'savings':
+            draw.ellipse([cx - 28, cy - 28, cx + 28, cy + 28], outline=color, width=4)
+            draw.ellipse([cx - 16, cy - 16, cx + 16, cy + 16], outline=color, width=4)
+            draw.ellipse([cx - 6, cy - 6, cx + 6, cy + 6], fill=color)
+        elif icon_type == 'coach':
+            draw.polygon([(cx, cy - 32), (cx + 8, cy - 8), (cx + 32, cy), (cx + 8, cy + 8), (cx, cy + 32), (cx - 8, cy + 8), (cx - 32, cy), (cx - 8, cy - 8)], fill=color)
+            draw.ellipse([cx - 4, cy - 4, cx + 4, cy + 4], fill=(255, 255, 255))
+
+    pad_x = 24
+    pad_y = 20
+
     for cell in cells:
-        x1 = cell["col"] * col_w
-        y1 = cell["row"] * row_h
-        x2 = x1 + col_w
-        y2 = y1 + row_h
+        x1 = cell['col'] * col_w + pad_x
+        y1 = cell['row'] * row_h + pad_y
+        x2 = (cell['col'] + 1) * col_w - pad_x
+        y2 = (cell['row'] + 1) * row_h - pad_y
 
-        pad = 18
-        # Card background
-        draw.rectangle([x1 + pad, y1 + pad, x2 - pad, y2 - pad], fill=(17, 23, 38), outline=(30, 41, 59), width=4)
-        # Top accent indicator
-        draw.rectangle([x1 + pad, y1 + pad, x2 - pad, y1 + pad + 16], fill=cell["color"])
+        # Modern minimal card container
+        draw.rounded_rectangle([x1, y1, x2, y2], radius=24, fill=(18, 25, 41), outline=(35, 48, 74), width=3)
 
-        # Center text coordinates
+        # Top accent hairline stripe
+        draw.rounded_rectangle([x1 + 30, y1 + 10, x2 - 30, y1 + 16], radius=3, fill=cell['color'])
+
         cx = (x1 + x2) // 2
-        cy = (y1 + y2) // 2
 
-        # Titles
-        draw.text((cx, cy - 40), cell["title"], fill=(241, 245, 249), anchor="mm")
-        draw.text((cx, cy + 40), cell["sub"], fill=(148, 163, 184), anchor="mm")
+        # 1. Badge Pill
+        badge_text = cell['badge']
+        try:
+            bbox = font_badge.getbbox(badge_text)
+            bw = bbox[2] - bbox[0] + 28
+            bh = bbox[3] - bbox[1] + 14
+        except Exception:
+            bw, bh = 220, 36
+        bx1 = cx - bw // 2
+        by1 = y1 + 55
+        draw.rounded_rectangle([bx1, by1, bx1 + bw, by1 + bh], radius=6, fill=(12, 17, 28), outline=cell['color'], width=2)
+        draw.text((cx, by1 + bh//2 - 2), badge_text, font=font_badge, fill=cell['color'], anchor='mm')
+
+        # 2. Icon in center
+        icon_y = y1 + 250
+        draw_icon(draw, cx, icon_y, cell['icon'], cell['color'])
+
+        # 3. Main Title
+        draw.text((cx, y1 + 430), cell['title'], font=font_title, fill=(248, 250, 252), anchor='mm')
+
+        # 4. Subtitle
+        draw.text((cx, y1 + 520), cell['sub'], font=font_sub, fill=(148, 163, 184), anchor='mm')
+
+        # 5. Bottom tap hint bar
+        hint_y = y2 - 70
+        draw.rounded_rectangle([cx - 145, hint_y - 22, cx + 145, hint_y + 22], radius=16, fill=(26, 36, 56))
+        draw.text((cx, hint_y), cell['hint'], font=font_hint, fill=(203, 213, 225), anchor='mm')
 
     buf = io.BytesIO()
     img.save(buf, format="PNG")
     return buf.getvalue()
 
-async def setup_default_rich_menu(base_url: str) -> str:
-    """สร้างและผูก Rich Menu เข้ากับ LINE Bot โดยอัตโนมัติ"""
+async def setup_default_rich_menu(base_url: str) -> dict:
+    """สร้าง ล้างเมนูเก่า และผูก Rich Menu สไตล์ Hallmark เข้ากับ LINE Bot โดยอัตโนมัติ"""
     try:
         with ApiClient(configuration) as api_client:
             line_bot_api = MessagingApi(api_client)
             blob_api = MessagingApiBlob(api_client)
 
+            # 1. ล้าง Rich Menu เดิมทั้งหมดเพื่อไม่ให้แคชเก่าค้างหรือชนขีดจำกัด
+            try:
+                old_menus = line_bot_api.get_rich_menu_list()
+                for m in old_menus.richmenus:
+                    try:
+                        line_bot_api.delete_rich_menu(m.rich_menu_id)
+                        logger.info(f"Deleted old rich menu: {m.rich_menu_id}")
+                    except Exception:
+                        pass
+            except Exception as e:
+                logger.warning(f"Could not list old rich menus: {e}")
+
+            # 2. กำหนดพื้นที่ปุ่ม 6 ช่อง
             areas = [
                 RichMenuArea(
                     bounds=RichMenuBounds(x=0, y=0, width=833, height=843),
@@ -1386,14 +1569,14 @@ async def setup_default_rich_menu(base_url: str) -> str:
                 ),
                 RichMenuArea(
                     bounds=RichMenuBounds(x=1666, y=843, width=834, height=843),
-                    action=MessageAction(text="ขอคำแนะนำการเงิน")
+                    action=MessageAction(text="ปรึกษา AI Coach")
                 )
             ]
 
             rich_menu_req = RichMenuRequest(
                 size=RichMenuSize(width=2500, height=1686),
                 selected=True,
-                name="MoneyTrackerMenu",
+                name="MoneyTrackerHallmarkMenu",
                 chat_bar_text="💰 เมนูการเงิน",
                 areas=areas
             )
@@ -1401,7 +1584,7 @@ async def setup_default_rich_menu(base_url: str) -> str:
             res = line_bot_api.create_rich_menu(rich_menu_req)
             rich_menu_id = res.rich_menu_id
 
-            # อัปโหลดภาพไปยัง LINE
+            # 3. อัปโหลดภาพ Hallmark Rich Menu ไปยัง LINE
             image_bytes = generate_rich_menu_image()
             blob_api.set_rich_menu_image(
                 rich_menu_id=rich_menu_id,
@@ -1409,11 +1592,11 @@ async def setup_default_rich_menu(base_url: str) -> str:
                 _headers={'Content-Type': 'image/png'}
             )
 
-            # ตั้งเป็นเมนูเริ่มต้นของ Bot
+            # 4. ตั้งเป็นเมนูเริ่มต้นของ Bot
             line_bot_api.set_default_rich_menu(rich_menu_id)
-            logger.info(f"Default Rich Menu setup successfully: {rich_menu_id}")
-            return rich_menu_id
+            logger.info(f"Hallmark Rich Menu setup successfully: {rich_menu_id}")
+            return {"success": True, "rich_menu_id": rich_menu_id}
     except Exception as e:
         logger.error(f"Failed to setup Rich Menu: {e}", exc_info=True)
-        raise e
+        return {"success": False, "error": str(e)}
 
