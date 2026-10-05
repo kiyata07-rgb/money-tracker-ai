@@ -61,27 +61,25 @@
 
 ---
 
+## 🌐 Production URLs (Deployed on Railway)
+
+- **Web Dashboard:** [https://money-tracker-production-b502.up.railway.app/dashboard](https://money-tracker-production-b502.up.railway.app/dashboard)
+- **LINE Webhook URL:** `https://money-tracker-production-b502.up.railway.app/callback`
+- **Database:** Supabase PostgreSQL (`vowbfesxavlcjfhjzpaj`) - Schema `money_tracker`
+- **Healthcheck:** [https://money-tracker-production-b502.up.railway.app/api/health](https://money-tracker-production-b502.up.railway.app/api/health)
+
+---
+
 ## 🚀 วิธีเปิดใช้งาน (Getting Started)
 
-### 1. รัน Server ในเครื่อง
-```powershell
-python -m uvicorn app.main:app --port 8000 --reload
-```
-- เปิดหน้า Web Dashboard ได้ที่: [http://localhost:8000/dashboard](http://localhost:8000/dashboard)
-
-### 2. เชื่อมต่อ Webhook กับ LINE Official Account
-เพื่อให้ LINE ส่งข้อความและสลิปมายังเครื่องของเรา ให้เปิด Tunnel ด้วย **Cloudflare Tunnel** หรือ **ngrok**:
-```powershell
-# ตัวอย่างการใช้ ngrok
-ngrok http 8000
-```
-คัดลอก URL แบบ HTTPS ที่ได้ (เช่น `https://xxxx.ngrok-free.app/callback`) ไปใส่ใน:
+### 1. การเชื่อมต่อกับ LINE Official Account
+นำ Webhook URL ไปใส่ใน LINE Developers Console:
 1. ไปที่ [LINE Developers Console](https://developers.line.biz/)
 2. เลือก Messaging API Channel ของคุณ
 3. ในแท็บ **Messaging API** ให้ตั้งค่า **Webhook URL** เป็น:  
-   `https://xxxx.ngrok-free.app/callback`
+   `https://money-tracker-production-b502.up.railway.app/callback`
 4. เปิดสวิตช์ **Use Webhook** เป็น **Enabled**
-5. กดปุ่ม **Verify** เพื่อทดสอบการเชื่อมต่อ
+5. กดปุ่ม **Verify** เพื่อทดสอบเชื่อมต่อ (จะขึ้น Success ทันที!)
 
 ### 3. การเชื่อมต่อ Supabase PostgreSQL
 ระบบถูกตั้งค่าให้รองรับ Supabase (Project: `vowbfesxavlcjfhjzpaj`):
