@@ -124,6 +124,39 @@ html, body {
     color: var(--color-accent);
 }
 
+.brand-logo-link {
+    text-decoration: none;
+    display: inline-block;
+    border-radius: var(--radius-full);
+}
+
+.brand-logo-box {
+    width: 46px;
+    height: 46px;
+    border-radius: var(--radius-full);
+    background: var(--color-surface);
+    border: 2px solid rgba(245, 158, 11, 0.5);
+    box-shadow: 0 0 18px rgba(16, 185, 129, 0.25), 0 0 10px rgba(59, 130, 246, 0.3);
+    overflow: hidden;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: transform 0.2s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.2s ease, border-color 0.2s ease;
+}
+
+.brand-logo-link:hover .brand-logo-box {
+    transform: scale(1.08);
+    border-color: rgba(245, 158, 11, 0.9);
+    box-shadow: 0 0 26px rgba(16, 185, 129, 0.4), 0 0 14px rgba(59, 130, 246, 0.5);
+}
+
+.brand-logo-img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+}
+
 .brand-title-wrap {
     display: flex;
     align-items: center;
