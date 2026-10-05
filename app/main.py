@@ -70,6 +70,106 @@ async def dashboard_view(request: Request):
         context={"admin_user_id": settings.LINE_ADMIN_USER_ID}
     )
 
+@app.get("/profile-images", response_class=HTMLResponse)
+async def profile_images_page():
+    html = """<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>รูปโปรไฟล์บอท | Money Tracker PRO</title>
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;600;700&family=Prompt:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        body {
+            margin: 0;
+            padding: 40px 20px;
+            background: #0B0F17;
+            color: #F8FAFC;
+            font-family: 'Prompt', 'Plus Jakarta Sans', sans-serif;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+        h1 { font-size: 28px; margin-bottom: 8px; color: #FFFFFF; text-align: center; }
+        p.sub { color: #94A3B8; margin-top: 0; margin-bottom: 32px; text-align: center; }
+        .grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+            gap: 24px;
+            max-width: 800px;
+            width: 100%;
+        }
+        .card {
+            background: #121929;
+            border: 1px solid #24324E;
+            border-radius: 24px;
+            padding: 30px 24px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.4);
+        }
+        .avatar-wrap {
+            width: 220px;
+            height: 220px;
+            border-radius: 50%;
+            overflow: hidden;
+            box-shadow: 0 8px 24px rgba(0,0,0,0.6);
+            border: 4px solid #24324E;
+            margin-bottom: 20px;
+        }
+        .avatar-wrap img {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+            display: block;
+        }
+        h2 { font-size: 20px; margin: 0 0 8px 0; color: #F8FAFC; text-align: center; }
+        p.desc { font-size: 14px; color: #94A3B8; text-align: center; line-height: 1.5; margin-bottom: 24px; }
+        .btn {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            background: #2563EB;
+            color: white;
+            text-decoration: none;
+            padding: 12px 28px;
+            border-radius: 12px;
+            font-weight: 600;
+            font-size: 15px;
+            transition: 0.2s;
+        }
+        .btn:hover { background: #1D4ED8; }
+        .btn.mascot { background: #059669; }
+        .btn.mascot:hover { background: #047857; }
+    </style>
+</head>
+<body>
+    <h1>🎨 เลือกรูปโปรไฟล์ LINE Bot</h1>
+    <p class="sub">บันทึกรูปและนำไปตั้งค่าที่ LINE Official Account Manager ได้ทันที</p>
+    <div class="grid">
+        <div class="card">
+            <div class="avatar-wrap" style="border-color: #3B82F6;">
+                <img src="/static/img/profile_emblem.jpg" alt="FinTech Growth Emblem">
+            </div>
+            <h2>แบบที่ 1: FinTech Growth Emblem</h2>
+            <p class="desc">เหรียญทองคำมรกต 3D และกราฟทะยานขึ้น สไตล์พรีเมียม ทางการ น่าเชื่อถือสูง</p>
+            <a href="/static/img/profile_emblem.jpg" download="profile_emblem.jpg" class="btn">⬇️ ดาวน์โหลดรูปที่ 1</a>
+        </div>
+        <div class="card">
+            <div class="avatar-wrap" style="border-color: #10B981;">
+                <img src="/static/img/profile_mascot.jpg" alt="AI Finance Companion">
+            </div>
+            <h2>แบบที่ 2: AI Finance Companion</h2>
+            <p class="desc">หุ่นยนต์ AI ผู้ช่วยอัจฉริยะ ยิ้มแย้มสดใส ถือเหรียญทอง เป็นมิตร ชวนบันทึกเงินทุกวัน</p>
+            <a href="/static/img/profile_mascot.jpg" download="profile_mascot.jpg" class="btn mascot">⬇️ ดาวน์โหลดรูปที่ 2</a>
+        </div>
+    </div>
+</body>
+</html>"""
+    return HTMLResponse(content=html)
+
+
 # ========================================================
 # LINE Messaging API Webhook
 # ========================================================
