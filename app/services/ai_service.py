@@ -2,6 +2,7 @@ import json
 import logging
 from datetime import datetime
 from zoneinfo import ZoneInfo
+from typing import Optional, List, Dict, Any
 from google import genai
 from google.genai import types
 from app.config import settings
@@ -15,7 +16,7 @@ def get_gemini_client():
     return genai.Client(api_key=settings.GEMINI_API_KEY)
 
 def clean_json_response(raw_text: str) -> dict:
-    """ทำความสะอาด response จาก Gemini และแปลงเป็น dict"""
+    """ทำความสะอาด response จาก Gemini และแปลงเป็น dict หรือ list"""
     text = raw_text.strip()
     if text.startswith("```json"):
         text = text[7:]
@@ -29,12 +30,13 @@ def clean_json_response(raw_text: str) -> dict:
 async def parse_text_transaction(user_text: str, current_time: datetime = None) -> dict:
     """
     วิเคราะห์ข้อความธรรมชาติภาษาไทย แปลงเป็นข้อมูลรายรับ-รายจ่าย
+    รองรับ: บันทึกรายการ, ตั้งงบประมาณ, หารบิล, ออมเงิน, หรือถามคำถามการเงิน
     """
     if current_time is None:
         current_time = datetime.now(ZoneInfo(settings.TIMEZONE))
     
     prompt = f"""
-คุณเป็นผู้ช่วยบันทึกรายรับ-รายจ่ายอัจฉริยะใน LINE
+คุณเป็นผู้ช่วยบันทึกและจัดการการเงินอัจฉริยะใน LINE (Money Tracker AI Assistant)
 เวลาปัจจุบัน: {current_time.strftime('%Y-%m-%d %H:%M:%S')} (เวลาไทย)
 
 ข้อความจากผู้ใช้: "{user_text}"
@@ -42,37 +44,70 @@ async def parse_text_transaction(user_text: str, current_time: datetime = None) 
 หมวดหมู่รายจ่ายที่แนะนำ: {json.dumps(DEFAULT_EXPENSE_CATEGORIES, ensure_ascii=False)}
 หมวดหมู่รายรับที่แนะนำ: {json.dumps(DEFAULT_INCOME_CATEGORIES, ensure_ascii=False)}
 
-วิเคราะห์เจตนาและข้อมูลจากข้อความ:
+วิเคราะห์เจตนา (intent) ของผู้ใช้:
 1. หากเป็นบันทึกรายรับหรือรายจ่าย หรือเงินคงเหลือเริ่มต้น:
-   - is_transaction: true
    - intent: "transaction"
+   - is_transaction: true
    - type: "expense" (รายจ่าย) หรือ "income" (รายรับ)
-   - กรณีเป็น "เงินคงเหลือเริ่มต้น", "เงินตั้งต้น", "ยอดยกมา", "มีเงินอยู่ตอนนี้ 50000", "เริ่มต้น 20000" -> ให้กำหนด type: "income", category: "ยอดยกมา/เงินตั้งต้น", note: "ยอดเงินคงเหลือเริ่มต้น (ยอดยกมา)"
+   - กรณีเป็น "เงินคงเหลือเริ่มต้น", "เงินตั้งต้น", "ยอดยกมา", "มีเงินอยู่ตอนนี้ 50000" -> type: "income", category: "ยอดยกมา/เงินตั้งต้น", note: "ยอดเงินคงเหลือเริ่มต้น (ยอดยกมา)"
    - amount: ตัวเลขจำนวนเงิน (float เช่น 65.0)
-   - category: หมวดหมู่ที่เหมาะสมที่สุดจากรายการด้านบน (หรือสร้างใหม่อย่างกระชับ)
-   - note: รายละเอียดสั้นๆ (เช่น "ข้าวกะเพราหมูกรอบ", "ค่าน้ำมัน", "เงินเดือน", "ยอดยกมา")
-   - payment_method: วิธีจ่ายเงิน ("เงินสด", "โอนเงิน", "บัตรเครดิต", "พร้อมเพย์") หากไม่ระบุให้เป็น "โอนเงิน" หรือ "เงินสด" ตามบริบท
-   - transaction_datetime: วันเวลาทำรายการในรูปแบบ "YYYY-MM-DDTHH:MM:SS" (อิงจากเวลาปัจจุบัน)
-2. หากเป็นคำสั่งขอดูรายงาน / สรุปยอด:
+   - category: หมวดหมู่ที่เหมาะสมที่สุด
+   - note: รายละเอียดสั้นๆ
+   - payment_method: วิธีจ่ายเงิน ("เงินสด", "โอนเงิน", "บัตรเครดิต", "พร้อมเพย์")
+   - transaction_datetime: "{current_time.strftime('%Y-%m-%dT%H:%M:%S')}"
+
+2. หากเป็นคำสั่งหารบิลกับเพื่อน (เช่น "หาร 4 คน 1200 บาท กับ บาส บิ๊ก เจษ", "แชร์ค่าข้าว 600 หาร 3"):
+   - intent: "bill_split"
    - is_transaction: false
-   - intent: "summary" (ระบุ period: "today", "yesterday", "week", "month", "all")
-3. หากเป็นคำทักทายหรือคำถามทั่วไป:
+   - total_amount: ยอดรวมทั้งหมด (float)
+   - num_people: จำนวนคนทั้งหมดที่หาร (รวมผู้ใช้ด้วย)
+   - participants: รายชื่อเพื่อน (array ของ string เช่น ["บาส", "บิ๊ก", "เจษ"])
+   - note: รายการที่หาร (เช่น "ค่าข้าว", "ค่าหมูกระทะ")
+
+3. หากเป็นการฝากเงินเข้าเป้าหมายออมเงิน (เช่น "ออมเงิน 2000 เข้าเป้าหมายเที่ยวญี่ปุ่น", "เก็บเงิน 500 ไปกองทุนฉุกเฉิน"):
+   - intent: "savings_deposit"
    - is_transaction: false
+   - goal_name: ชื่อเป้าหมายที่ต้องการฝากเข้า (เช่น "เที่ยวญี่ปุ่น", "กองทุนฉุกเฉิน")
+   - amount: จำนวนเงินที่ฝาก (float)
+
+4. หากเป็นการตั้งงบประมาณ (เช่น "ตั้งงบเดือนนี้ 25000", "คุมงบอาหาร 8000"):
+   - intent: "set_budget"
+   - is_transaction: false
+   - amount: ยอดงบประมาณ (float)
+   - category: หมวดหมู่ที่ต้องการคุมงบ (ถ้าคุมงบรวมทั้งเดือนให้เป็น null)
+
+5. หากเป็นคำสั่งขอดูรายงาน / สรุปยอด (เช่น "สรุปวันนี้", "สรุปเดือนนี้", "ขอดูยอดหน่อย"):
+   - intent: "summary"
+   - is_transaction: false
+   - period: "today" | "yesterday" | "week" | "month" | "all"
+
+6. หากเป็นคำถามเกี่ยวกับการเงินหรือขอคำแนะนำ (เช่น "เดือนนี้กินชาบูกี่บาท", "หมวดไหนใช้เยอะสุด", "ช่วยวางแผนการเงินหน่อย"):
+   - intent: "financial_query"
+   - is_transaction: false
+   - query_topic: หัวข้อที่ถาม (เช่น "อาหารและเครื่องดื่ม", "วิเคราะห์รายจ่าย", "คำแนะนำ")
+
+7. หากเป็นคำทักทายหรือช่วยเหลือทั่วไป:
    - intent: "chat" หรือ "help"
-   - reply_message: ข้อความตอบกลับสุภาพและแนะนำวิธีใช้งาน
+   - is_transaction: false
+   - reply_message: ข้อความตอบกลับสุภาพและแนะนำฟีเจอร์เด่น เช่น บันทึกด้วยเสียง, ส่งสลิป, หารบิล, ออมเงิน
 
 ตอบเป็น JSON เท่านั้น รูปแบบ:
 {{
   "is_transaction": true/false,
-  "intent": "transaction" | "summary" | "help" | "chat",
+  "intent": "transaction" | "bill_split" | "savings_deposit" | "set_budget" | "summary" | "financial_query" | "help" | "chat",
   "type": "expense" | "income",
   "amount": 0.0,
   "category": "หมวดหมู่",
   "note": "รายละเอียด",
   "payment_method": "โอนเงิน",
-  "transaction_datetime": "{current_time.strftime('%Y-%m-%d %H:%M:%S')}",
-  "period": "today" | "week" | "month" | null,
-  "reply_message": "ข้อความถ้าไม่ใช่ transaction"
+  "transaction_datetime": "{current_time.strftime('%Y-%m-%dT%H:%M:%S')}",
+  "total_amount": 0.0,
+  "num_people": 1,
+  "participants": [],
+  "goal_name": null,
+  "period": null,
+  "query_topic": null,
+  "reply_message": "ข้อความตอบกลับถ้ามี"
 }}
 """
     try:
@@ -84,8 +119,7 @@ async def parse_text_transaction(user_text: str, current_time: datetime = None) 
                 response_mime_type="application/json"
             )
         )
-        data = clean_json_response(response.text)
-        return data
+        return clean_json_response(response.text)
     except Exception as e:
         logger.error(f"Error in parse_text_transaction: {e}", exc_info=True)
         return {
@@ -94,47 +128,126 @@ async def parse_text_transaction(user_text: str, current_time: datetime = None) 
             "reply_message": "ขออภัยครับ ระบบไม่สามารถประมวลผลข้อความได้ในขณะนี้ กรุณาลองใหม่อีกครั้ง"
         }
 
-async def parse_slip_image(image_bytes: bytes, current_time: datetime = None) -> dict:
+async def parse_voice_message(audio_bytes: bytes, mime_type: str = "audio/m4a", current_time: datetime = None) -> dict:
     """
-    วิเคราะห์ภาพสลิปโอนเงินด้วย Gemini Multimodal Vision
+    วิเคราะห์คลิปเสียงพูดภาษาไทยจาก LINE ผ่าน Gemini Multimodal Audio
+    รองรับการพูดบันทึกรายรับ-รายจ่าย (1 รายการ หรือ หลายรายการพร้อมกัน)
     """
     if current_time is None:
         current_time = datetime.now(ZoneInfo(settings.TIMEZONE))
 
     prompt = f"""
-คุณเป็นผู้ช่วยอ่านและสกัดข้อมูลจากภาพสลิปโอนเงินของธนาคารไทย (Bank Transfer Slip OCR)
+คุณเป็นผู้ช่วยฟังเสียงบันทึกรายรับ-รายจ่ายภาษาไทยใน LINE (Voice-to-Expense AI)
+เวลาปัจจุบัน: {current_time.strftime('%Y-%m-%d %H:%M:%S')} (เวลาไทย)
+
+ฟังเสียงที่แนบมานี้อย่างละเอียด:
+1. ถอดเสียงภาษาไทยที่ได้ยินออกมาเป็นข้อความ (transcription)
+2. วิเคราะห์ว่าผู้ใช้แจ้งบันทึกรายรับหรือรายจ่ายอะไรบ้าง (อาจมีรายการเดียว หรือพูดหลายรายการในคลิปเดียว เช่น "เติมน้ำมัน 800 แล้วซื้อกาแฟ 60")
+3. สกัดรายการธุรกรรม (transactions array):
+   - type: "expense" (รายจ่าย) หรือ "income" (รายรับ)
+   - amount: ตัวเลขจำนวนเงิน (float)
+   - category: หมวดหมู่ที่เหมาะสม (อาหารและเครื่องดื่ม, เดินทาง, ช้อปปิ้ง, บิล/สาธารณูปโภค, สุขภาพ, บันเทิง, ฯลฯ)
+   - note: บันทึกช่วยจำ เช่น "เติมน้ำมัน", "กาแฟ", "เงินเดือน"
+   - payment_method: "โอนเงิน", "เงินสด", หรือ "บัตรเครดิต" (ค่าเริ่มต้น โอนเงิน)
+   - transaction_datetime: "{current_time.strftime('%Y-%m-%dT%H:%M:%S')}"
+
+ตอบเป็น JSON เท่านั้น รูปแบบ:
+{{
+  "transcription": "ข้อความที่ถอดเสียงได้",
+  "success": true,
+  "transactions": [
+    {{
+      "type": "expense",
+      "amount": 800.0,
+      "category": "เดินทาง",
+      "note": "เติมน้ำมัน",
+      "payment_method": "โอนเงิน",
+      "transaction_datetime": "{current_time.strftime('%Y-%m-%dT%H:%M:%S')}"
+    }}
+  ]
+}}
+"""
+    try:
+        client = get_gemini_client()
+        audio_part = types.Part.from_bytes(
+            data=audio_bytes,
+            mime_type=mime_type
+        )
+        response = client.models.generate_content(
+            model=settings.GEMINI_MODEL,
+            contents=[prompt, audio_part],
+            config=types.GenerateContentConfig(
+                response_mime_type="application/json"
+            )
+        )
+        data = clean_json_response(response.text)
+        return data
+    except Exception as e:
+        logger.error(f"Error in parse_voice_message: {e}", exc_info=True)
+        return {
+            "transcription": "",
+            "success": False,
+            "transactions": [],
+            "error": str(e)
+        }
+
+async def parse_financial_document(image_bytes: bytes, current_time: datetime = None) -> dict:
+    """
+    วิเคราะห์ภาพเอกสารการเงิน: รองรับทั้งสลิปโอนเงินธนาคาร (Bank Transfer Slip)
+    และใบเสร็จรับเงิน/ใบเสร็จ 7-11/ซูเปอร์มาร์เก็ต/ร้านอาหาร (Retail Receipt with Item Breakdown)
+    """
+    if current_time is None:
+        current_time = datetime.now(ZoneInfo(settings.TIMEZONE))
+
+    prompt = f"""
+คุณเป็นผู้เชี่ยวชาญด้านการอ่านและสกัดข้อมูลจากภาพเอกสารทางการเงินของไทย (Slip & Receipt OCR AI)
 เวลาปัจจุบัน: {current_time.strftime('%Y-%m-%d %H:%M:%S')}
 
-หมวดหมู่รายจ่ายที่แนะนำ: {json.dumps(DEFAULT_EXPENSE_CATEGORIES, ensure_ascii=False)}
+วิเคราะห์ภาพที่แนบมานี้:
+1. ภาพนี้เป็นเอกสารประเภทใด:
+   - "slip" (สลิปโอนเงินผ่านแอปธนาคาร / พร้อมเพย์)
+   - "receipt" (ใบเสร็จรับเงินจากร้านค้า เช่น 7-Eleven, Lotus, Big C, Makro, ปั๊มน้ำมัน, ร้านอาหาร)
+   - "invalid" (ไม่ใช่เอกสารการเงิน)
 
-จงวิเคราะห์ภาพนี้:
-1. ภาพนี้เป็นสลิปโอนเงิน/ใบเสร็จธุรกรรมการเงินที่ถูกต้องหรือไม่?
-   - ถ้าไม่ใช่สลิปโอนเงิน ให้กำหนด is_valid_slip: false
-2. ถ้าเป็นสลิป ให้ดึงข้อมูลสำคัญ:
-   - is_valid_slip: true
-   - amount: ยอดเงินที่โอน (ตัวเลขทศนิยม float เช่น 250.00)
-   - transaction_datetime: วันที่และเวลาที่โอนจากสลิป ในรูปแบบ "YYYY-MM-DDTHH:MM:SS" (หากไม่มีปี ค.ศ. ให้แปลง พ.ศ. เป็น ค.ศ. เช่น 2567 -> 2024, 2568 -> 2025, 2569 -> 2026)
-   - bank_name: ชื่อธนาคาร เช่น "กสิกรไทย", "ไทยพาณิชย์", "กรุงไทย", "กรุงเทพ", "ttb", "กรุงศรี", "ออมสิน", "TrueMoney"
-   - slip_ref: รหัสอ้างอิงธุรกรรม / เลขที่รายการ (สำคัญมากสำหรับการป้องกันสลิปซ้ำ เช่น 20240901... หรือรหัสอ้างอิงด้านล่าง)
+2. ถ้าเป็น "slip" (สลิปโอนเงิน):
+   - doc_type: "slip"
+   - is_valid: true
+   - amount: ยอดเงินที่โอน (float เช่น 250.00)
+   - transaction_datetime: วันที่เวลาโอนในรูปแบบ "YYYY-MM-DDTHH:MM:SS" (แปลง พ.ศ. เป็น ค.ศ.)
+   - bank_name: ชื่อธนาคาร (กสิกรไทย, ไทยพาณิชย์, กรุงไทย, กรุงเทพ, ttb, กรุงศรี, TrueMoney ฯลฯ)
+   - slip_ref: รหัสอ้างอิงธุรกรรม / เลขที่รายการ
    - sender_name: ชื่อผู้โอน
    - receiver_name: ชื่อผู้รับเงิน / ร้านค้า
-   - category: วิเคราะห์หมวดหมู่ที่เหมาะสมที่สุดจากชื่อผู้รับเงิน หรือข้อความบันทึกช่วยจำ (เช่น ร้านอาหาร -> อาหารและเครื่องดื่ม, ปั๊มน้ำมัน -> เดินทาง)
-   - note: บันทึกช่วยจำในสลิป หรือชื่อร้านค้า/ผู้รับเงิน
-   - type: "expense" (รายจ่ายปกติ) หรือ "income" (กรณีผู้รับเป็นชื่อผู้ใช้)
+   - category: หมวดหมู่ที่เหมาะสม
+   - note: บันทึกช่วยจำ หรือชื่อผู้รับเงิน
+   - type: "expense" หรือ "income" (ถ้าผู้รับเป็นชื่อผู้ใช้)
 
-ตอบกลับเป็น JSON เท่านั้น รูปแบบ:
+3. ถ้าเป็น "receipt" (ใบเสร็จรับเงินร้านค้า):
+   - doc_type: "receipt"
+   - is_valid: true
+   - store_name: ชื่อร้านค้า (เช่น "7-Eleven สาขา...", "Lotus's go fresh", "Starbucks")
+   - total_amount: ยอดเงินรวมสุทธิ (float)
+   - transaction_datetime: วันที่เวลาที่ออกใบเสร็จ (YYYY-MM-DDTHH:MM:SS)
+   - items: รายการสินค้าที่ตรวจพบ (array ของ objects: [{"name": "นมสด", "qty": 1, "price": 27.0}])
+   - category: หมวดหมู่รวม (เช่น อาหารและเครื่องดื่ม, ของใช้, ช้อปปิ้ง)
+   - note: สรุปสั้นๆ เช่น "ซื้อของ 7-Eleven 3 รายการ"
+   - type: "expense"
+   - slip_ref: เลขที่ใบเสร็จ (Receipt No / Tax Invoice No ถ้ามี)
+
+ตอบเป็น JSON เท่านั้น รูปแบบ:
 {{
-  "is_valid_slip": true,
+  "is_valid": true,
+  "doc_type": "slip" | "receipt" | "invalid",
   "type": "expense",
   "amount": 150.0,
   "category": "อาหารและเครื่องดื่ม",
-  "note": "โอนให้ กะเพราถาดยักษ์",
-  "bank_name": "กสิกรไทย",
-  "slip_ref": "2026100612345678",
-  "sender_name": "นาย ก",
-  "receiver_name": "กะเพราถาดยักษ์",
-  "payment_method": "โอนเงิน",
-  "transaction_datetime": "2026-10-06T12:00:00"
+  "note": "ซื้อของ 7-Eleven",
+  "bank_name": "กสิกรไทย / 7-Eleven",
+  "slip_ref": "REF12345678",
+  "store_name": "7-Eleven",
+  "items": [],
+  "transaction_datetime": "{current_time.strftime('%Y-%m-%dT%H:%M:%S')}",
+  "payment_method": "โอนเงิน / บัตร / เงินสด"
 }}
 """
     try:
@@ -153,8 +266,72 @@ async def parse_slip_image(image_bytes: bytes, current_time: datetime = None) ->
         data = clean_json_response(response.text)
         return data
     except Exception as e:
-        logger.error(f"Error in parse_slip_image: {e}", exc_info=True)
+        logger.error(f"Error in parse_financial_document: {e}", exc_info=True)
         return {
-            "is_valid_slip": False,
+            "is_valid": False,
+            "doc_type": "invalid",
             "error": str(e)
         }
+
+async def answer_financial_query(user_query: str, financial_context: dict) -> str:
+    """
+    ให้ Gemini ทำหน้าที่เป็นที่ปรึกษาการเงินส่วนตัว (AI Financial Advisor)
+    ตอบคำถามเกี่ยวกับข้อมูลการเงินของผู้ใช้ พร้อมให้คำแนะนำอย่างเข้าใจง่ายและเป็นกันเอง
+    """
+    prompt = f"""
+คุณเป็นที่ปรึกษาการเงินส่วนตัวอัจฉริยะ (AI Financial Coach)
+ตอบคำถามของผู้ใช้โดยอ้างอิงจากข้อมูลการเงินจริงด้านล่างนี้:
+
+ข้อมูลสรุปการเงินปัจจุบัน:
+{json.dumps(financial_context, ensure_ascii=False, indent=2)}
+
+คำถามจากผู้ใช้: "{user_query}"
+
+คำแนะนำในการตอบ:
+1. ตอบด้วยภาษาไทยที่สุภาพ เป็นกันเอง มีความกระตือรือร้นและใส่ใจ
+2. อ้างอิงตัวเลขจริงจากข้อมูลด้านบนอย่างชัดเจน
+3. หากมีจุดที่ควรระวังหรือคำแนะนำในการประหยัด ให้เสนอแนะอย่างสุภาพและสร้างสรรค์
+4. จัดรูปแบบให้อ่านง่ายใน LINE (ใช้ bullet points หรือ emoji ประกอบอย่างพอเหมาะ)
+5. ความยาวกระชับ ไม่เยิ่นเย้อ (ประมาณ 2-4 ย่อหน้า)
+"""
+    try:
+        client = get_gemini_client()
+        response = client.models.generate_content(
+            model=settings.GEMINI_MODEL,
+            contents=prompt
+        )
+        return response.text.strip()
+    except Exception as e:
+        logger.error(f"Error in answer_financial_query: {e}", exc_info=True)
+        return "ขออภัยครับ ขณะนี้ระบบไม่สามารถวิเคราะห์ข้อมูลการเงินได้ กรุณาลองใหม่อีกครั้งครับ"
+
+async def generate_financial_advice(summary_data: dict, budget_data: dict = None) -> str:
+    """
+    สร้างบทวิเคราะห์และคำแนะนำการเงิน 3 ข้อสำหรับแสดงบนหน้าเว็บ Dashboard
+    """
+    context = {
+        "summary": summary_data,
+        "budget": budget_data or {}
+    }
+    prompt = f"""
+คุณเป็น AI Financial Analyst
+วิเคราะห์ข้อมูลการเงินเดือนนี้:
+{json.dumps(context, ensure_ascii=False)}
+
+จงสร้างข้อสังเกตและคำแนะนำทางการเงินที่เจาะจง 3 ข้อสั้นๆ (ภาษาไทย) เพื่อแสดงบน Dashboard
+เน้นการชี้ให้เห็นจุดเด่น, จุดที่ใช้เงินเยอะ, และข้อเสนอแนะในการปรับปรุง
+ตอบเป็นข้อๆ เริ่มต้นด้วยหัวข้อย่อยและคำอธิบายสั้นๆ (รวมไม่เกิน 150 คำ)
+"""
+    try:
+        client = get_gemini_client()
+        response = client.models.generate_content(
+            model=settings.GEMINI_MODEL,
+            contents=prompt
+        )
+        return response.text.strip()
+    except Exception as e:
+        logger.error(f"Error in generate_financial_advice: {e}", exc_info=True)
+        return "สถานะการเงินเดือนนี้เป็นปกติ หมั่นบันทึกรายจ่ายอย่างสม่ำเสมอเพื่อสุขภาพทางการเงินที่ดียิ่งขึ้นครับ"
+
+# Backward compatibility alias
+parse_slip_image = parse_financial_document

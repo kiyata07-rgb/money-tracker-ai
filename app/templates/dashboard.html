@@ -48,6 +48,11 @@
                     <span>Push สรุป: จันทร์ 08:00 น.</span>
                 </div>
 
+                <button id="btnSetupRichMenu" class="btn btn-secondary" title="ติดตั้ง LINE Rich Menu 6 ปุ่มสำหรับผู้ใช้ทุกคน">
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="2" width="14" height="20" rx="2" ry="2"></rect><line x1="12" y1="18" x2="12.01" y2="18"></line></svg>
+                    <span>ตั้งค่า Rich Menu</span>
+                </button>
+
                 <button id="btnTestPush" class="btn btn-secondary" title="ทดสอบยิง Flex Message สรุปเข้า LINE ของคุณทันที">
                     <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"></path><path d="M13.73 21a2 2 0 0 1-3.46 0"></path></svg>
                     <span>ทดสอบ Push LINE</span>
@@ -133,6 +138,20 @@
                 </div>
             </div>
 
+            <!-- No-Spend Days KPI -->
+            <div class="kpi-card card border-card-amber">
+                <div class="kpi-header">
+                    <span class="kpi-label">วันประหยัด (No-Spend)</span>
+                    <span class="kpi-icon-pill icon-amber" aria-hidden="true">
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"></circle><polyline points="12 6 12 12 14 14"></polyline></svg>
+                    </span>
+                </div>
+                <div class="kpi-value text-amber tabular-nums" id="kpiNoSpend">0 วัน</div>
+                <div class="kpi-footer">
+                    <span id="kpiNoSpendSub">Streak ติดต่อกัน 0 วัน</span>
+                </div>
+            </div>
+
             <!-- Count KPI -->
             <div class="kpi-card card border-card-neutral">
                 <div class="kpi-header">
@@ -145,6 +164,49 @@
                 <div class="kpi-footer">
                     <span id="kpiDaysCount">ช่วงเวลา 1 วัน</span>
                 </div>
+            </div>
+        </section>
+
+        <!-- AI Financial Coach Card -->
+        <section class="ai-coach-card card" id="aiCoachSection" aria-label="คำแนะนำจาก AI Coach">
+            <div class="ai-coach-header">
+                <div style="display:flex; align-items:center; gap:8px;">
+                    <span class="ai-coach-badge">
+                        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon></svg>
+                        AI FINANCIAL COACH
+                    </span>
+                    <span style="font-weight:600; font-size:0.92rem; color:var(--color-ink);">ข้อสังเกตและคำแนะนำทางการเงิน</span>
+                </div>
+                <span style="font-size:0.75rem; color:var(--color-ink-muted);">วิเคราะห์จากพฤติกรรมใช้จ่ายจริง</span>
+            </div>
+            <ul class="ai-advice-list" id="aiAdviceList">
+                <li class="ai-advice-item">กำลังประมวลผลข้อมูลการเงิน...</li>
+            </ul>
+        </section>
+
+        <!-- Monthly Budget Tracker Card -->
+        <section class="budget-section card" aria-label="งบประมาณประจำเดือน">
+            <div class="card-header space-between" style="padding-bottom: 0;">
+                <div>
+                    <h2 class="card-title">งบประมาณประจำเดือน (Monthly Budget)</h2>
+                    <p class="card-subtitle" id="budgetSubtitle">งบประมาณเดือนนี้: ฿30,000.00</p>
+                </div>
+                <div>
+                    <button id="btnEditBudget" class="btn btn-secondary-sm">
+                        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"></path><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"></path></svg>
+                        <span>ปรับงบประมาณ</span>
+                    </button>
+                </div>
+            </div>
+
+            <div class="budget-progress-track">
+                <div class="budget-progress-fill progress-safe" id="budgetProgressBar" style="width: 0%;"></div>
+            </div>
+
+            <div class="budget-stats-row">
+                <span>ใช้ไปแล้ว: <strong id="budgetSpentText" class="tabular-nums text-rose">฿0.00</strong> (<span id="budgetPctText" class="tabular-nums">0%</span>)</span>
+                <span>คงเหลือใช้ได้: <strong id="budgetRemainingText" class="tabular-nums text-emerald">฿0.00</strong></span>
+                <span id="budgetAlertTag" class="badge">สถานะปกติ</span>
             </div>
         </section>
 
@@ -177,6 +239,41 @@
             </div>
         </section>
 
+        <!-- Savings Goals & Recurring Bills Grid -->
+        <section class="goals-bills-grid" aria-label="เป้าหมายเงินออมและบิลประจำ">
+            <!-- Left: Savings Goals (กระปุกออมเงิน) -->
+            <div class="card" style="padding: var(--space-md) var(--space-lg);">
+                <div class="card-header space-between" style="padding: 0 0 var(--space-sm) 0;">
+                    <div>
+                        <h2 class="card-title">🎯 กระปุกออมเงิน (Savings Goals)</h2>
+                        <p class="card-subtitle">เป้าหมายเงินเก็บและเงินสะสม</p>
+                    </div>
+                    <button id="btnAddSavingsGoal" class="btn btn-secondary-sm">
+                        + เพิ่มเป้าหมาย
+                    </button>
+                </div>
+                <div id="savingsGoalsList" style="display:flex; flex-direction:column; gap:8px;">
+                    <div class="text-muted text-center py-3">กำลังโหลดเป้าหมายเงินออม...</div>
+                </div>
+            </div>
+
+            <!-- Right: Recurring Bills (บิลประจำ/รายจ่ายคงที่) -->
+            <div class="card" style="padding: var(--space-md) var(--space-lg);">
+                <div class="card-header space-between" style="padding: 0 0 var(--space-sm) 0;">
+                    <div>
+                        <h2 class="card-title">🔄 รายจ่ายประจำเดือน (Fixed Costs)</h2>
+                        <p class="card-subtitle" id="recurringBillsTotal">รวม ฿0.00 / เดือน</p>
+                    </div>
+                    <button id="btnAddRecurringBill" class="btn btn-secondary-sm">
+                        + เพิ่มบิลประจำ
+                    </button>
+                </div>
+                <div id="recurringBillsList" style="display:flex; flex-direction:column; gap:8px;">
+                    <div class="text-muted text-center py-3">กำลังโหลดรายการบิลประจำ...</div>
+                </div>
+            </div>
+        </section>
+
         <!-- Transactions History Table -->
         <section class="table-section card">
             <div class="card-header space-between">
@@ -184,7 +281,11 @@
                     <h2 class="card-title">ประวัติรายการธุรกรรม</h2>
                     <p class="card-subtitle">บันทึกผ่าน LINE Text และ สลิปโอนเงิน</p>
                 </div>
-                <div class="header-tools">
+                <div class="header-tools" style="display:flex; align-items:center; gap:8px;">
+                    <button id="btnExportCSV" class="btn btn-secondary-sm" title="ดาวน์โหลดข้อมูลเป็นไฟล์ Excel / CSV พร้อมรองรับภาษาไทย">
+                        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
+                        <span>ส่งออก CSV (Excel)</span>
+                    </button>
                     <span class="badge" id="txCountBadge">0 รายการ</span>
                 </div>
             </div>
@@ -309,6 +410,105 @@
                 <div class="modal-actions mt-4">
                     <button class="btn btn-secondary" id="btnCancelCreateTx">ยกเลิก</button>
                     <button class="btn btn-primary" id="btnSubmitCreateTx">บันทึกลงระบบ</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Edit Budget Modal -->
+    <div id="budgetModal" class="modal-backdrop">
+        <div class="modal-card">
+            <div class="modal-header">
+                <h3 class="modal-title">ตั้งค่างบประมาณประจำเดือน</h3>
+                <button class="modal-close" id="btnCloseBudgetModal" aria-label="ปิด">&times;</button>
+            </div>
+            <div class="modal-body">
+                <p class="mb-3 text-muted" style="font-size:0.85rem;">ระบบจะช่วยเตือนเมื่อใช้จ่ายใกล้ครบ 80% และแจ้งเตือนทันทีเมื่อใช้เกิน 100%</p>
+                <div class="form-group mb-3">
+                    <label for="budgetLimitInput" class="form-label" style="display:block; margin-bottom: 6px; font-size: 0.85rem; color: #94A3B8;">งบประมาณรวมประจำเดือน (บาท):</label>
+                    <input type="number" id="budgetLimitInput" class="date-input w-full" placeholder="เช่น 30000" step="100" required style="font-size: 1.1rem; font-weight: 600;">
+                </div>
+                <div class="modal-actions mt-4">
+                    <button class="btn btn-secondary" id="btnCancelBudgetModal">ยกเลิก</button>
+                    <button class="btn btn-primary" id="btnSaveBudgetModal">บันทึกงบประมาณ</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Add Savings Goal Modal -->
+    <div id="savingsModal" class="modal-backdrop">
+        <div class="modal-card">
+            <div class="modal-header">
+                <h3 class="modal-title">สร้างเป้าหมายการออมเงินใหม่</h3>
+                <button class="modal-close" id="btnCloseSavingsModal" aria-label="ปิด">&times;</button>
+            </div>
+            <div class="modal-body">
+                <div class="form-group mb-3">
+                    <label for="savingsNameInput" class="form-label" style="display:block; margin-bottom: 6px; font-size: 0.85rem; color: #94A3B8;">ชื่อเป้าหมายการออม:</label>
+                    <input type="text" id="savingsNameInput" class="date-input w-full" placeholder="เช่น ท่องเที่ยวญี่ปุ่น, กองทุนฉุกเฉิน, ซื้อโน้ตบุ๊ก" required>
+                </div>
+                <div class="form-group mb-3">
+                    <label for="savingsTargetInput" class="form-label" style="display:block; margin-bottom: 6px; font-size: 0.85rem; color: #94A3B8;">ยอดเงินเป้าหมาย (บาท):</label>
+                    <input type="number" id="savingsTargetInput" class="date-input w-full" placeholder="เช่น 50000" step="100" required style="font-size: 1.1rem; font-weight: 600;">
+                </div>
+                <div class="form-group mb-3">
+                    <label for="savingsInitialInput" class="form-label" style="display:block; margin-bottom: 6px; font-size: 0.85rem; color: #94A3B8;">เงินสะสมเริ่มต้น (ถ้ามี):</label>
+                    <input type="number" id="savingsInitialInput" class="date-input w-full" placeholder="0" step="100">
+                </div>
+                <div class="modal-actions mt-4">
+                    <button class="btn btn-secondary" id="btnCancelSavingsModal">ยกเลิก</button>
+                    <button class="btn btn-primary" id="btnSaveSavingsModal">สร้างเป้าหมาย</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Deposit to Savings Goal Modal -->
+    <div id="depositModal" class="modal-backdrop">
+        <div class="modal-card">
+            <div class="modal-header">
+                <h3 class="modal-title">ฝากเงินสะสมเข้าเป้าหมาย</h3>
+                <button class="modal-close" id="btnCloseDepositModal" aria-label="ปิด">&times;</button>
+            </div>
+            <div class="modal-body">
+                <input type="hidden" id="depositGoalName">
+                <p class="mb-3 text-muted" id="depositGoalLabel">-</p>
+                <div class="form-group mb-3">
+                    <label for="depositAmountInput" class="form-label" style="display:block; margin-bottom: 6px; font-size: 0.85rem; color: #94A3B8;">จำนวนเงินที่ต้องการฝากเพิ่ม (บาท):</label>
+                    <input type="number" id="depositAmountInput" class="date-input w-full" placeholder="เช่น 1000" step="50" required style="font-size: 1.1rem; font-weight: 600;">
+                </div>
+                <div class="modal-actions mt-4">
+                    <button class="btn btn-secondary" id="btnCancelDepositModal">ยกเลิก</button>
+                    <button class="btn btn-primary" id="btnSaveDepositModal">บันทึกเงินออม</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Add Recurring Bill Modal -->
+    <div id="billModal" class="modal-backdrop">
+        <div class="modal-card">
+            <div class="modal-header">
+                <h3 class="modal-title">เพิ่มบิลประจำ / ค่าบริการรายเดือน</h3>
+                <button class="modal-close" id="btnCloseBillModal" aria-label="ปิด">&times;</button>
+            </div>
+            <div class="modal-body">
+                <div class="form-group mb-3">
+                    <label for="billNameInput" class="form-label" style="display:block; margin-bottom: 6px; font-size: 0.85rem; color: #94A3B8;">ชื่อบริการ / รายการบิล:</label>
+                    <input type="text" id="billNameInput" class="date-input w-full" placeholder="เช่น Netflix, iCloud, ค่าเน็ตบ้าน, ค่าฟิตเนส" required>
+                </div>
+                <div class="form-group mb-3">
+                    <label for="billAmountInput" class="form-label" style="display:block; margin-bottom: 6px; font-size: 0.85rem; color: #94A3B8;">จำนวนเงินต่อเดือน (บาท):</label>
+                    <input type="number" id="billAmountInput" class="date-input w-full" placeholder="เช่น 419" step="1" required style="font-size: 1.1rem; font-weight: 600;">
+                </div>
+                <div class="form-group mb-3">
+                    <label for="billDueDayInput" class="form-label" style="display:block; margin-bottom: 6px; font-size: 0.85rem; color: #94A3B8;">วันครบกำหนดชำระของทุกเดือน (วันที่ 1 - 31):</label>
+                    <input type="number" id="billDueDayInput" class="date-input w-full" min="1" max="31" value="1" required>
+                </div>
+                <div class="modal-actions mt-4">
+                    <button class="btn btn-secondary" id="btnCancelBillModal">ยกเลิก</button>
+                    <button class="btn btn-primary" id="btnSaveBillModal">บันทึกบิลประจำ</button>
                 </div>
             </div>
         </div>

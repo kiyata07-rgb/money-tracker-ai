@@ -18,12 +18,19 @@ from linebot.v3.messaging import (
     FlexContainer,
     QuickReply,
     QuickReplyItem,
-    PostbackAction
+    PostbackAction,
+    RichMenuRequest,
+    RichMenuSize,
+    RichMenuArea,
+    RichMenuBounds,
+    URIAction,
+    MessageAction
 )
 from linebot.v3.webhooks import (
     MessageEvent,
     TextMessageContent,
     ImageMessageContent,
+    AudioMessageContent,
     PostbackEvent
 )
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -579,6 +586,348 @@ def create_weekly_push_flex(weekly_data: Dict[str, Any], dashboard_url: str) -> 
     }
     return FlexContainer.from_dict(bubble)
 
+def create_bill_split_flex(total_amount: float, num_people: int, per_person: float, note: str, participants: List[str] = None) -> FlexContainer:
+    """สร้าง Flex Message สำหรับหารค่าใช้จ่ายกับเพื่อน"""
+    part_rows = []
+    if participants:
+        for p in participants:
+            part_rows.append({
+                "type": "box",
+                "layout": "horizontal",
+                "contents": [
+                    {"type": "text", "text": f"• {p}", "size": "xs", "color": "#475569", "flex": 3},
+                    {"type": "text", "text": f"฿{per_person:,.2f}", "size": "xs", "color": "#2563EB", "weight": "bold", "flex": 2, "align": "end"}
+                ]
+            })
+
+    bubble = {
+        "type": "bubble",
+        "size": "mega",
+        "header": {
+            "type": "box",
+            "layout": "vertical",
+            "backgroundColor": "#1E293B",
+            "paddingAll": "16px",
+            "contents": [
+                {
+                    "type": "text",
+                    "text": "👥 สรุปหารค่าใช้จ่าย (Bill Split)",
+                    "weight": "bold",
+                    "color": "#38BDF8",
+                    "size": "sm"
+                },
+                {
+                    "type": "text",
+                    "text": note or "ค่าใช้จ่ายร่วมกัน",
+                    "size": "xxs",
+                    "color": "#94A3B8",
+                    "margin": "xs"
+                },
+                {
+                    "type": "text",
+                    "text": f"คนละ ฿{per_person:,.2f}",
+                    "weight": "bold",
+                    "size": "2xl",
+                    "color": "#FFFFFF",
+                    "margin": "sm"
+                }
+            ]
+        },
+        "body": {
+            "type": "box",
+            "layout": "vertical",
+            "spacing": "md",
+            "paddingAll": "16px",
+            "contents": [
+                {
+                    "type": "box",
+                    "layout": "horizontal",
+                    "contents": [
+                        {"type": "text", "text": "ยอดรวมทั้งหมด:", "size": "xs", "color": "#64748B"},
+                        {"type": "text", "text": f"฿{total_amount:,.2f}", "size": "xs", "color": "#0F172A", "weight": "bold", "align": "end"}
+                    ]
+                },
+                {
+                    "type": "box",
+                    "layout": "horizontal",
+                    "contents": [
+                        {"type": "text", "text": "จำนวนคนหาร:", "size": "xs", "color": "#64748B"},
+                        {"type": "text", "text": f"{num_people} คน", "size": "xs", "color": "#0F172A", "weight": "bold", "align": "end"}
+                    ]
+                },
+                {"type": "separator"},
+                *(part_rows if part_rows else []),
+                {
+                    "type": "box",
+                    "layout": "vertical",
+                    "backgroundColor": "#F8FAFC",
+                    "paddingAll": "10px",
+                    "cornerRadius": "6px",
+                    "contents": [
+                        {"type": "text", "text": "💡 ส่งต่อข้อความนี้ให้เพื่อนเพื่อโอนเงินได้เลยครับ", "size": "xxs", "color": "#64748B", "align": "center"}
+                    ]
+                }
+            ]
+        }
+    }
+    return FlexContainer.from_dict(bubble)
+
+def create_savings_goal_flex(goal: Any, deposit_amount: float) -> FlexContainer:
+    """สร้าง Flex Message แจ้งเตือนการออมเงินเข้าเป้าหมาย"""
+    pct = goal.progress_percentage if hasattr(goal, "progress_percentage") else min(100.0, round(goal.current_amount / goal.target_amount * 100, 1))
+    remaining = max(0.0, goal.target_amount - goal.current_amount)
+
+    bubble = {
+        "type": "bubble",
+        "size": "mega",
+        "header": {
+            "type": "box",
+            "layout": "vertical",
+            "backgroundColor": "#0F172A",
+            "paddingAll": "16px",
+            "contents": [
+                {
+                    "type": "text",
+                    "text": "🎯 ออมเงินสำเร็จ (Savings Goal)",
+                    "weight": "bold",
+                    "color": "#10B981",
+                    "size": "sm"
+                },
+                {
+                    "type": "text",
+                    "text": f"เป้าหมาย: {goal.name}",
+                    "size": "md",
+                    "color": "#FFFFFF",
+                    "weight": "bold",
+                    "margin": "xs"
+                },
+                {
+                    "type": "text",
+                    "text": f"+฿{deposit_amount:,.2f}",
+                    "weight": "bold",
+                    "size": "2xl",
+                    "color": "#34D399",
+                    "margin": "sm"
+                }
+            ]
+        },
+        "body": {
+            "type": "box",
+            "layout": "vertical",
+            "spacing": "md",
+            "paddingAll": "16px",
+            "contents": [
+                {
+                    "type": "box",
+                    "layout": "horizontal",
+                    "contents": [
+                        {"type": "text", "text": "สะสมแล้ว:", "size": "xs", "color": "#64748B"},
+                        {"type": "text", "text": f"฿{goal.current_amount:,.2f}", "size": "xs", "color": "#0F172A", "weight": "bold", "align": "end"}
+                    ]
+                },
+                {
+                    "type": "box",
+                    "layout": "horizontal",
+                    "contents": [
+                        {"type": "text", "text": "เป้าหมายทั้งหมด:", "size": "xs", "color": "#64748B"},
+                        {"type": "text", "text": f"฿{goal.target_amount:,.2f}", "size": "xs", "color": "#0F172A", "weight": "bold", "align": "end"}
+                    ]
+                },
+                {
+                    "type": "box",
+                    "layout": "horizontal",
+                    "contents": [
+                        {"type": "text", "text": "ความคืบหน้า:", "size": "xs", "color": "#64748B"},
+                        {"type": "text", "text": f"{pct}%", "size": "xs", "color": "#059669", "weight": "bold", "align": "end"}
+                    ]
+                },
+                {"type": "separator"},
+                {
+                    "type": "box",
+                    "layout": "horizontal",
+                    "contents": [
+                        {"type": "text", "text": "เหลืออีกเพียง:", "size": "xs", "color": "#64748B"},
+                        {"type": "text", "text": f"฿{remaining:,.2f}", "size": "xs", "color": "#EF4444", "weight": "bold", "align": "end"}
+                    ]
+                }
+            ]
+        }
+    }
+    return FlexContainer.from_dict(bubble)
+
+def create_receipt_success_flex(store_name: str, total_amount: float, items: List[Dict[str, Any]], category: str, dashboard_url: str) -> FlexContainer:
+    """สร้าง Flex Message บันทึกใบเสร็จร้านค้าพร้อมรายการย่อย"""
+    item_rows = []
+    for item in items[:5]:  # แสดงสูงสุด 5 รายการแรก
+        name = item.get("name", "สินค้า")
+        price = float(item.get("price", 0))
+        item_rows.append({
+            "type": "box",
+            "layout": "horizontal",
+            "contents": [
+                {"type": "text", "text": f"• {name}", "size": "xxs", "color": "#475569", "flex": 3, "wrap": True},
+                {"type": "text", "text": f"฿{price:,.2f}", "size": "xxs", "color": "#0F172A", "flex": 2, "align": "end"}
+            ]
+        })
+
+    bubble = {
+        "type": "bubble",
+        "size": "mega",
+        "header": {
+            "type": "box",
+            "layout": "vertical",
+            "backgroundColor": "#1E293B",
+            "paddingAll": "16px",
+            "contents": [
+                {
+                    "type": "text",
+                    "text": "🧾 บันทึกใบเสร็จร้านค้าสำเร็จ",
+                    "weight": "bold",
+                    "color": "#F59E0B",
+                    "size": "sm"
+                },
+                {
+                    "type": "text",
+                    "text": store_name or "ร้านค้า",
+                    "size": "md",
+                    "color": "#FFFFFF",
+                    "weight": "bold",
+                    "margin": "xs"
+                },
+                {
+                    "type": "text",
+                    "text": f"-฿{total_amount:,.2f}",
+                    "weight": "bold",
+                    "size": "2xl",
+                    "color": "#F87171",
+                    "margin": "sm"
+                }
+            ]
+        },
+        "body": {
+            "type": "box",
+            "layout": "vertical",
+            "spacing": "sm",
+            "paddingAll": "16px",
+            "contents": [
+                {
+                    "type": "box",
+                    "layout": "horizontal",
+                    "contents": [
+                        {"type": "text", "text": "หมวดหมู่:", "size": "xs", "color": "#64748B"},
+                        {"type": "text", "text": category, "size": "xs", "color": "#0F172A", "weight": "bold", "align": "end"}
+                    ]
+                },
+                {"type": "separator"},
+                *(item_rows if item_rows else []),
+                {
+                    "type": "button",
+                    "style": "secondary",
+                    "height": "sm",
+                    "action": {
+                        "type": "uri",
+                        "label": "📊 ดูประวัติใน Dashboard",
+                        "uri": dashboard_url
+                    },
+                    "margin": "md"
+                }
+            ]
+        }
+    }
+    return FlexContainer.from_dict(bubble)
+
+def create_budget_status_flex(status: Dict[str, Any], dashboard_url: str) -> FlexContainer:
+    """สร้าง Flex Message สรุปสถานะงบประมาณรายเดือน"""
+    is_over = status.get("is_over_budget", False)
+    header_color = "#DC2626" if is_over else "#2563EB"
+    badge_text = "⚠️ ใช้งบเกินกำหนดแล้ว!" if is_over else "🎯 สถานะงบประมาณรายเดือน"
+
+    bubble = {
+        "type": "bubble",
+        "size": "mega",
+        "header": {
+            "type": "box",
+            "layout": "vertical",
+            "backgroundColor": header_color,
+            "paddingAll": "16px",
+            "contents": [
+                {
+                    "type": "text",
+                    "text": badge_text,
+                    "weight": "bold",
+                    "color": "#FFFFFF",
+                    "size": "sm"
+                },
+                {
+                    "type": "text",
+                    "text": f"เดือน {status.get('month_year')}",
+                    "size": "xxs",
+                    "color": "#E0E7FF",
+                    "margin": "xs"
+                },
+                {
+                    "type": "text",
+                    "text": f"ใช้ไปแล้ว {status.get('percentage_used')}%",
+                    "weight": "bold",
+                    "size": "2xl",
+                    "color": "#FFFFFF",
+                    "margin": "sm"
+                }
+            ]
+        },
+        "body": {
+            "type": "box",
+            "layout": "vertical",
+            "spacing": "md",
+            "paddingAll": "16px",
+            "contents": [
+                {
+                    "type": "box",
+                    "layout": "horizontal",
+                    "contents": [
+                        {"type": "text", "text": "งบประมาณที่ตั้งไว้:", "size": "xs", "color": "#64748B"},
+                        {"type": "text", "text": f"฿{status.get('budget_amount', 0):,.2f}", "size": "xs", "color": "#0F172A", "weight": "bold", "align": "end"}
+                    ]
+                },
+                {
+                    "type": "box",
+                    "layout": "horizontal",
+                    "contents": [
+                        {"type": "text", "text": "ใช้จ่ายไปแล้ว:", "size": "xs", "color": "#64748B"},
+                        {"type": "text", "text": f"฿{status.get('actual_expense', 0):,.2f}", "size": "xs", "color": "#EF4444", "weight": "bold", "align": "end"}
+                    ]
+                },
+                {
+                    "type": "box",
+                    "layout": "horizontal",
+                    "contents": [
+                        {"type": "text", "text": "คงเหลือที่ใช้ได้:", "size": "xs", "color": "#64748B"},
+                        {"type": "text", "text": f"฿{status.get('remaining_amount', 0):,.2f}", "size": "xs", "color": "#059669", "weight": "bold", "align": "end"}
+                    ]
+                }
+            ]
+        },
+        "footer": {
+            "type": "box",
+            "layout": "vertical",
+            "paddingAll": "14px",
+            "contents": [
+                {
+                    "type": "button",
+                    "style": "primary",
+                    "height": "sm",
+                    "color": "#2563EB",
+                    "action": {
+                        "type": "uri",
+                        "label": "📊 ดูรายละเอียดใน Dashboard",
+                        "uri": dashboard_url
+                    }
+                }
+            ]
+        }
+    }
+    return FlexContainer.from_dict(bubble)
+
 async def reply_message(reply_token: str, messages: List[Any]):
     """ส่งข้อความตอบกลับผ่าน LINE Messaging API"""
     with ApiClient(configuration) as api_client:
@@ -670,6 +1019,7 @@ async def handle_line_event(event: Any, session: AsyncSession, base_url: str):
 
         # ถ้าไม่ใช่คำสั่งลัด ให้ AI วิเคราะห์ข้อความ
         ai_res = await ai_service.parse_text_transaction(text, current_time=current_time)
+        intent = ai_res.get("intent")
 
         if ai_res.get("is_transaction") and ai_res.get("amount", 0) > 0:
             tx_data = {
@@ -687,7 +1037,59 @@ async def handle_line_event(event: Any, session: AsyncSession, base_url: str):
             await reply_message(event.reply_token, [FlexMessage(alt_text=f"บันทึก {tx.category} ฿{tx.amount:,.2f}", contents=flex)])
             return
 
-        elif ai_res.get("intent") == "summary":
+        elif intent == "bill_split":
+            total = float(ai_res.get("total_amount") or 0.0)
+            num = int(ai_res.get("num_people") or 2)
+            per_person = round(total / num, 2) if num > 0 else total
+            participants = ai_res.get("participants", [])
+            note = ai_res.get("note", "ค่าใช้จ่ายร่วมกัน")
+            flex = create_bill_split_flex(total, num, per_person, note, participants)
+            await reply_message(event.reply_token, [
+                FlexMessage(alt_text=f"สรุปหารบิล คนละ ฿{per_person:,.2f}", contents=flex)
+            ])
+            return
+
+        elif intent == "savings_deposit":
+            goal_name = ai_res.get("goal_name") or "ออมเงินทั่วไป"
+            amount = float(ai_res.get("amount") or 0.0)
+            goal = await expense_service.deposit_to_savings_goal(session, user_id, goal_name, amount)
+            if not goal:
+                goal = await expense_service.create_savings_goal(session, user_id, goal_name, target_amount=50000.0, current_amount=amount)
+            flex = create_savings_goal_flex(goal, amount)
+            await reply_message(event.reply_token, [
+                FlexMessage(alt_text=f"ออมเงินเข้าเป้าหมาย {goal.name} +฿{amount:,.2f}", contents=flex)
+            ])
+            return
+
+        elif intent == "set_budget":
+            amount = float(ai_res.get("amount") or 0.0)
+            cat = ai_res.get("category")
+            month_year = current_time.strftime("%Y-%m")
+            await expense_service.set_monthly_budget(session, user_id, month_year, amount, cat)
+            b_status = await expense_service.get_budget_status(session, user_id, month_year)
+            flex = create_budget_status_flex(b_status, dashboard_url)
+            await reply_message(event.reply_token, [
+                FlexMessage(alt_text=f"ตั้งงบประมาณเดือน {month_year} เรียบร้อย ฿{amount:,.2f}", contents=flex)
+            ])
+            return
+
+        elif intent == "financial_query":
+            start_dt = datetime(current_time.year, current_time.month, 1, tzinfo=tz)
+            summary = await expense_service.get_summary(session, user_id=user_id, start_date=start_dt, end_date=current_time)
+            b_status = await expense_service.get_budget_status(session, user_id, current_time.strftime("%Y-%m"))
+            fin_context = {
+                "period": f"เดือน {current_time.strftime('%m/%Y')}",
+                "total_income": summary.get("total_income", 0.0),
+                "total_expense": summary.get("total_expense", 0.0),
+                "balance": summary.get("balance", 0.0),
+                "budget": b_status,
+                "top_categories": summary.get("category_breakdown", [])[:5]
+            }
+            advice = await ai_service.answer_financial_query(text, fin_context)
+            await reply_message(event.reply_token, [TextMessage(text=advice)])
+            return
+
+        elif intent == "summary":
             # AI วิเคราะห์ว่าผู้ใช้ต้องการดูสรุป
             period = ai_res.get("period", "today")
             if period == "month":
@@ -709,7 +1111,7 @@ async def handle_line_event(event: Any, session: AsyncSession, base_url: str):
             return
         else:
             # ตอบข้อความปกติจาก AI หรือแจ้งเตือน
-            reply_msg = ai_res.get("reply_message") or "รับทราบครับ หากต้องการบันทึกรายรับหรือรายจ่าย สามารถพิมพ์จำนวนเงิน เช่น 'กินข้าว 60' หรือส่งรูปสลิปเข้ามาได้เลยครับ"
+            reply_msg = ai_res.get("reply_message") or "รับทราบครับ หากต้องการบันทึกรายรับหรือรายจ่าย สามารถพิมพ์จำนวนเงิน เช่น 'กินข้าว 60' ส่งรูปสลิป หรืออัดเสียงพูดบอกบอทได้เลยครับ"
             await reply_message(event.reply_token, [TextMessage(text=reply_msg)])
             return
 
@@ -728,46 +1130,124 @@ async def handle_line_event(event: Any, session: AsyncSession, base_url: str):
         
         slip_web_url = f"{base_url}/static/slips/{file_name}"
 
-        # สกัดข้อมูลจากสลิปด้วย AI
-        slip_info = await ai_service.parse_slip_image(image_bytes, current_time=current_time)
+        # สกัดข้อมูลจากสลิปหรือใบเสร็จด้วย AI
+        doc_info = await ai_service.parse_financial_document(image_bytes, current_time=current_time)
 
-        if not slip_info.get("is_valid_slip"):
+        if not doc_info.get("is_valid"):
             await reply_message(event.reply_token, [
-                TextMessage(text="📷 ขออภัยครับ รูปนี้อาจไม่ใช่สลิปโอนเงินของธนาคาร หรือภาพไม่ชัดเจน กรุณาลองส่งรูปใหม่อีกครั้ง หรือพิมพ์บันทึกเป็นข้อความแทนได้ครับ")
+                TextMessage(text="📷 ขออภัยครับ รูปนี้อาจไม่ใช่สลิปโอนเงินหรือใบเสร็จรับเงินที่ชัดเจน กรุณาลองส่งรูปใหม่อีกครั้ง หรือพิมพ์บันทึกเป็นข้อความแทนได้ครับ")
             ])
             return
 
-        slip_ref = slip_info.get("slip_ref")
+        doc_type = doc_info.get("doc_type", "slip")
+        slip_ref = doc_info.get("slip_ref")
 
-        # ตรวจสอบสลิปซ้ำ
+        # ตรวจสอบเอกสารซ้ำ
         if slip_ref:
             duplicate = await expense_service.check_duplicate_slip(session, slip_ref)
             if duplicate:
                 dup_flex = create_duplicate_slip_flex(duplicate, dashboard_url)
                 await reply_message(event.reply_token, [
-                    FlexMessage(alt_text="สลิปนี้ถูกบันทึกไปแล้ว", contents=dup_flex)
+                    FlexMessage(alt_text="เอกสารนี้ถูกบันทึกไปแล้ว", contents=dup_flex)
                 ])
                 return
 
-        # บันทึกรายการใหม่จากสลิป
-        tx_data = {
-            "user_id": user_id,
-            "type": slip_info.get("type", "expense"),
-            "category": slip_info.get("category", "อื่นๆ"),
-            "amount": float(slip_info.get("amount", 0.0)),
-            "note": slip_info.get("note") or f"โอนเงินให้ {slip_info.get('receiver_name', '')}".strip(),
-            "payment_method": "โอนเงิน",
-            "transaction_datetime": slip_info.get("transaction_datetime"),
-            "slip_url": slip_web_url,
-            "slip_ref": slip_ref,
-            "bank_name": slip_info.get("bank_name"),
-            "source": "slip"
-        }
-        tx = await expense_service.create_transaction(session, tx_data)
-        flex = create_transaction_success_flex(tx, dashboard_url)
-        await reply_message(event.reply_token, [
-            FlexMessage(alt_text=f"บันทึกสลิป {tx.category} ฿{tx.amount:,.2f} เรียบร้อย", contents=flex)
-        ])
+        # กรณีใบเสร็จร้านค้า / ซูเปอร์มาร์เก็ต
+        if doc_type == "receipt":
+            store_name = doc_info.get("store_name", "ร้านค้า")
+            total_amount = float(doc_info.get("total_amount") or doc_info.get("amount") or 0.0)
+            items = doc_info.get("items", [])
+            item_summary = ", ".join([it.get("name", "") for it in items[:3]]) if items else ""
+            note = f"ซื้อของ {store_name}" + (f" ({item_summary})" if item_summary else "")
+
+            tx_data = {
+                "user_id": user_id,
+                "type": "expense",
+                "category": doc_info.get("category", "ช้อปปิ้ง"),
+                "amount": total_amount,
+                "note": note,
+                "payment_method": doc_info.get("payment_method", "โอนเงิน"),
+                "transaction_datetime": doc_info.get("transaction_datetime"),
+                "slip_url": slip_web_url,
+                "slip_ref": slip_ref,
+                "bank_name": store_name,
+                "source": "receipt"
+            }
+            tx = await expense_service.create_transaction(session, tx_data)
+            flex = create_receipt_success_flex(store_name, total_amount, items, tx.category, dashboard_url)
+            await reply_message(event.reply_token, [
+                FlexMessage(alt_text=f"บันทึกใบเสร็จ {store_name} ฿{total_amount:,.2f}", contents=flex)
+            ])
+            return
+        else:
+            # สลิปโอนเงินธนาคารปกติ
+            tx_data = {
+                "user_id": user_id,
+                "type": doc_info.get("type", "expense"),
+                "category": doc_info.get("category", "อื่นๆ"),
+                "amount": float(doc_info.get("amount", 0.0)),
+                "note": doc_info.get("note") or f"โอนเงินให้ {doc_info.get('receiver_name', '')}".strip(),
+                "payment_method": "โอนเงิน",
+                "transaction_datetime": doc_info.get("transaction_datetime"),
+                "slip_url": slip_web_url,
+                "slip_ref": slip_ref,
+                "bank_name": doc_info.get("bank_name"),
+                "source": "slip"
+            }
+            tx = await expense_service.create_transaction(session, tx_data)
+            flex = create_transaction_success_flex(tx, dashboard_url)
+            await reply_message(event.reply_token, [
+                FlexMessage(alt_text=f"บันทึกสลิป {tx.category} ฿{tx.amount:,.2f} เรียบร้อย", contents=flex)
+            ])
+            return
+
+    # ========================================================
+    # 3. ข้อความเสียง (Voice-to-Expense Multimodal AI)
+    # ========================================================
+    elif isinstance(event, MessageEvent) and isinstance(event.message, AudioMessageContent):
+        msg_id = event.message.id
+        with ApiClient(configuration) as api_client:
+            blob_api = MessagingApiBlob(api_client)
+            audio_bytes = blob_api.get_message_content(msg_id)
+
+        voice_res = await ai_service.parse_voice_message(audio_bytes, mime_type="audio/m4a", current_time=current_time)
+        transcription = voice_res.get("transcription", "")
+        transactions = voice_res.get("transactions", [])
+
+        if not transactions:
+            await reply_message(event.reply_token, [
+                TextMessage(text=f"🎙️ ได้ยินว่า: \"{transcription}\"\nแต่ไม่พบจำนวนเงินหรือรายการรายรับ-รายจ่ายที่ชัดเจน กรุณาลองพูดอีกครั้ง เช่น 'เติมน้ำมัน 800 บาท' หรือ 'กินข้าว 60' ครับ")
+            ])
+            return
+
+        saved_txs = []
+        for item in transactions:
+            tx_data = {
+                "user_id": user_id,
+                "type": item.get("type", "expense"),
+                "category": item.get("category", "อื่นๆ"),
+                "amount": float(item.get("amount", 0.0)),
+                "note": item.get("note", transcription),
+                "payment_method": item.get("payment_method", "โอนเงิน"),
+                "transaction_datetime": item.get("transaction_datetime") or current_time.isoformat(),
+                "source": "voice"
+            }
+            tx = await expense_service.create_transaction(session, tx_data)
+            saved_txs.append(tx)
+
+        if len(saved_txs) == 1:
+            flex = create_transaction_success_flex(saved_txs[0], dashboard_url)
+            await reply_message(event.reply_token, [
+                TextMessage(text=f"🎙️ ถอดเสียง: \"{transcription}\""),
+                FlexMessage(alt_text=f"บันทึกเสียง {saved_txs[0].category} ฿{saved_txs[0].amount:,.2f}", contents=flex)
+            ])
+        else:
+            lines = [f"🎙️ ถอดเสียง: \"{transcription}\"", f"บันทึกสำเร็จ {len(saved_txs)} รายการ:"]
+            for idx, tx in enumerate(saved_txs, 1):
+                sign = "+" if tx.type == "income" else "-"
+                lines.append(f"{idx}. {tx.category} ({tx.note}): {sign}฿{tx.amount:,.2f}")
+            lines.append(f"\n📊 ดูสรุปทั้งหมด: {dashboard_url}")
+            await reply_message(event.reply_token, [TextMessage(text="\n".join(lines))])
         return
 
     # ========================================================
@@ -826,3 +1306,114 @@ async def handle_line_event(event: Any, session: AsyncSession, base_url: str):
                     TextMessage(text="⚠️ ไม่สามารถอัปเดตรายการได้")
                 ])
             return
+
+# ========================================================
+# 4. LINE Rich Menu Auto-Setup
+# ========================================================
+
+def generate_rich_menu_image() -> bytes:
+    """สร้างภาพ Rich Menu ขนาด 2500x1686 สไตล์ Dark Modern-Minimal สำหรับ LINE Bot"""
+    from PIL import Image, ImageDraw
+    import io
+
+    width, height = 2500, 1686
+    img = Image.new("RGB", (width, height), color=(11, 15, 23))  # #0B0F17
+    draw = ImageDraw.Draw(img)
+
+    cells = [
+        {"col": 0, "row": 0, "title": "สรุปวันนี้", "sub": "ดูยอดใช้จ่ายวันนี้", "color": (59, 130, 246)},
+        {"col": 1, "row": 0, "title": "สรุปเดือนนี้", "sub": "ภาพรวมทั้งเดือน", "color": (16, 185, 129)},
+        {"col": 2, "row": 0, "title": "เปิด Dashboard", "sub": "สถิติและกราฟเต็ม", "color": (99, 102, 241)},
+        {"col": 0, "row": 1, "title": "ยอดยกมา / เงินเข้า", "sub": "บันทึกเงินตั้งต้น", "color": (245, 158, 11)},
+        {"col": 1, "row": 1, "title": "เป้าหมายออมเงิน", "sub": "กระปุกสะสมเงิน", "color": (236, 72, 153)},
+        {"col": 2, "row": 1, "title": "AI Coach", "sub": "ปรึกษาการเงิน", "color": (139, 92, 246)},
+    ]
+
+    col_w = width // 3
+    row_h = height // 2
+
+    for cell in cells:
+        x1 = cell["col"] * col_w
+        y1 = cell["row"] * row_h
+        x2 = x1 + col_w
+        y2 = y1 + row_h
+
+        pad = 18
+        # Card background
+        draw.rectangle([x1 + pad, y1 + pad, x2 - pad, y2 - pad], fill=(17, 23, 38), outline=(30, 41, 59), width=4)
+        # Top accent indicator
+        draw.rectangle([x1 + pad, y1 + pad, x2 - pad, y1 + pad + 16], fill=cell["color"])
+
+        # Center text coordinates
+        cx = (x1 + x2) // 2
+        cy = (y1 + y2) // 2
+
+        # Titles
+        draw.text((cx, cy - 40), cell["title"], fill=(241, 245, 249), anchor="mm")
+        draw.text((cx, cy + 40), cell["sub"], fill=(148, 163, 184), anchor="mm")
+
+    buf = io.BytesIO()
+    img.save(buf, format="PNG")
+    return buf.getvalue()
+
+async def setup_default_rich_menu(base_url: str) -> str:
+    """สร้างและผูก Rich Menu เข้ากับ LINE Bot โดยอัตโนมัติ"""
+    try:
+        with ApiClient(configuration) as api_client:
+            line_bot_api = MessagingApi(api_client)
+            blob_api = MessagingApiBlob(api_client)
+
+            areas = [
+                RichMenuArea(
+                    bounds=RichMenuBounds(x=0, y=0, width=833, height=843),
+                    action=MessageAction(text="สรุปวันนี้")
+                ),
+                RichMenuArea(
+                    bounds=RichMenuBounds(x=833, y=0, width=833, height=843),
+                    action=MessageAction(text="สรุปเดือนนี้")
+                ),
+                RichMenuArea(
+                    bounds=RichMenuBounds(x=1666, y=0, width=834, height=843),
+                    action=URIAction(uri=f"{base_url}/dashboard")
+                ),
+                RichMenuArea(
+                    bounds=RichMenuBounds(x=0, y=843, width=833, height=843),
+                    action=MessageAction(text="ยอดยกมา")
+                ),
+                RichMenuArea(
+                    bounds=RichMenuBounds(x=833, y=843, width=833, height=843),
+                    action=MessageAction(text="เป้าหมายออมเงิน")
+                ),
+                RichMenuArea(
+                    bounds=RichMenuBounds(x=1666, y=843, width=834, height=843),
+                    action=MessageAction(text="ขอคำแนะนำการเงิน")
+                )
+            ]
+
+            rich_menu_req = RichMenuRequest(
+                size=RichMenuSize(width=2500, height=1686),
+                selected=True,
+                name="MoneyTrackerMenu",
+                chat_bar_text="💰 เมนูการเงิน",
+                areas=areas
+            )
+
+            res = line_bot_api.create_rich_menu(rich_menu_req)
+            rich_menu_id = res.rich_menu_id
+
+            # อัปโหลดภาพไปยัง LINE
+            image_bytes = generate_rich_menu_image()
+            blob_api.set_rich_menu_image(
+                rich_menu_id=rich_menu_id,
+                body=image_bytes,
+                _headers={'Content-Type': 'image/png'}
+            )
+
+            # ตั้งเป็นเมนูเริ่มต้นของ Bot
+            line_bot_api.set_default_rich_menu(rich_menu_id)
+            logger.info(f"Default Rich Menu setup successfully: {rich_menu_id}")
+            return rich_menu_id
+    except Exception as e:
+        logger.error(f"Failed to setup Rich Menu: {e}", exc_info=True)
+        raise e
+

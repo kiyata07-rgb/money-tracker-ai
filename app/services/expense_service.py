@@ -4,7 +4,7 @@ from zoneinfo import ZoneInfo
 from typing import Optional, List, Dict, Any
 from sqlalchemy import select, func, and_, desc, delete
 from sqlalchemy.ext.asyncio import AsyncSession
-from app.models import Transaction
+from app.models import Transaction, Budget, SavingsGoal, RecurringBill
 from app.config import settings
 
 logger = logging.getLogger("money_tracker.expense")
@@ -238,3 +238,288 @@ async def update_transaction_category(session: AsyncSession, transaction_id: int
         await session.commit()
         await session.refresh(tx)
     return tx
+
+# ========================================================
+# Budget Management Functions
+# ========================================================
+
+async def set_monthly_budget(session: AsyncSession, user_id: str, month_year: str, amount: float, category: Optional[str] = None) -> Budget:
+    """ตั้งงบประมาณรายเดือน (รวม หรือ แยกหมวด)"""
+    stmt = select(Budget).where(
+        and_(
+            Budget.user_id == user_id,
+            Budget.month_year == month_year,
+            Budget.category == category
+        )
+    ).limit(1)
+    res = await session.execute(stmt)
+    budget = res.scalar_one_or_none()
+    if budget:
+        budget.amount = float(amount)
+    else:
+        budget = Budget(
+            user_id=user_id,
+            month_year=month_year,
+            amount=float(amount),
+            category=category
+        )
+        session.add(budget)
+    await session.commit()
+    await session.refresh(budget)
+    return budget
+
+async def get_budget_status(session: AsyncSession, user_id: str, month_year: str) -> Dict[str, Any]:
+    """ตรวจสอบสถานะงบประมาณของเดือนที่กำหนด เทียบกับรายจ่ายจริง"""
+    tz = ZoneInfo(settings.TIMEZONE)
+    # ดึงงบประมาณรวม
+    stmt = select(Budget).where(
+        and_(
+            Budget.user_id == user_id,
+            Budget.month_year == month_year,
+            Budget.category == None
+        )
+    ).limit(1)
+    res = await session.execute(stmt)
+    budget_row = res.scalar_one_or_none()
+    budget_amount = budget_row.amount if budget_row else 30000.0  # ค่าเริ่มต้นแนะนำ 30,000 บาท
+
+    # คำนวณรายจ่ายจริงในเดือนนั้น
+    y, m = map(int, month_year.split('-'))
+    start_dt = datetime(y, m, 1, 0, 0, 0, tzinfo=tz)
+    # หาวันสิ้นเดือน
+    if m == 12:
+        next_dt = datetime(y + 1, 1, 1, 0, 0, 0, tzinfo=tz)
+    else:
+        next_dt = datetime(y, m + 1, 1, 0, 0, 0, tzinfo=tz)
+    end_dt = next_dt - timedelta(seconds=1)
+
+    exp_stmt = (
+        select(func.coalesce(func.sum(Transaction.amount), 0.0))
+        .where(
+            and_(
+                Transaction.user_id == user_id,
+                Transaction.type == "expense",
+                Transaction.transaction_datetime >= start_dt,
+                Transaction.transaction_datetime <= end_dt
+            )
+        )
+    )
+    actual_expense = float((await session.execute(exp_stmt)).scalar() or 0.0)
+    remaining = max(0.0, budget_amount - actual_expense)
+    pct = round((actual_expense / budget_amount * 100), 1) if budget_amount > 0 else 0.0
+
+    return {
+        "month_year": month_year,
+        "budget_amount": budget_amount,
+        "actual_expense": actual_expense,
+        "remaining_amount": remaining,
+        "percentage_used": min(100.0, pct),
+        "is_over_budget": actual_expense > budget_amount,
+        "is_alert_80": pct >= 80.0,
+        "is_alert_100": pct >= 100.0
+    }
+
+# ========================================================
+# Savings Goals (กระปุกออมเงิน) Functions
+# ========================================================
+
+async def get_savings_goals(session: AsyncSession, user_id: str) -> List[Dict[str, Any]]:
+    """ดึงรายการเป้าหมายการออมเงินทั้งหมด"""
+    stmt = select(SavingsGoal).where(SavingsGoal.user_id == user_id).order_by(SavingsGoal.id)
+    res = await session.execute(stmt)
+    goals = res.scalars().all()
+    return [g.to_dict() for g in goals]
+
+async def create_savings_goal(
+    session: AsyncSession,
+    user_id: str,
+    name: str,
+    target_amount: float,
+    current_amount: float = 0.0,
+    target_date: Optional[str] = None,
+    note: Optional[str] = None
+) -> SavingsGoal:
+    """สร้างเป้าหมายการออมเงินใหม่"""
+    dt = None
+    if target_date:
+        try:
+            d = datetime.strptime(target_date, "%Y-%m-%d").date()
+            dt = datetime.combine(d, time.min, tzinfo=ZoneInfo(settings.TIMEZONE))
+        except Exception:
+            pass
+
+    goal = SavingsGoal(
+        user_id=user_id,
+        name=name.strip(),
+        target_amount=float(target_amount),
+        current_amount=float(current_amount),
+        target_date=dt,
+        note=note.strip() if note else ""
+    )
+    session.add(goal)
+    await session.commit()
+    await session.refresh(goal)
+    return goal
+
+async def deposit_to_savings_goal(
+    session: AsyncSession,
+    user_id: str,
+    goal_name: str,
+    amount: float
+) -> Optional[SavingsGoal]:
+    """ฝากเงินสะสมเข้าเป้าหมายการออมเงิน"""
+    stmt = select(SavingsGoal).where(
+        and_(
+            SavingsGoal.user_id == user_id,
+            SavingsGoal.name.ilike(f"%{goal_name.strip()}%")
+        )
+    ).limit(1)
+    res = await session.execute(stmt)
+    goal = res.scalar_one_or_none()
+    if goal:
+        goal.current_amount += float(amount)
+        if goal.current_amount >= goal.target_amount:
+            goal.is_completed = 1
+        await session.commit()
+        await session.refresh(goal)
+    return goal
+
+# ========================================================
+# Recurring Bills (ค่าบริการรายเดือน / บิลประจำ) Functions
+# ========================================================
+
+async def get_recurring_bills(session: AsyncSession, user_id: str) -> List[Dict[str, Any]]:
+    """ดึงรายการบิลประจำและคำนวณยอดรวมรายเดือน"""
+    stmt = select(RecurringBill).where(RecurringBill.user_id == user_id).order_by(RecurringBill.due_day)
+    res = await session.execute(stmt)
+    bills = res.scalars().all()
+    return [b.to_dict() for b in bills]
+
+async def create_recurring_bill(
+    session: AsyncSession,
+    user_id: str,
+    name: str,
+    amount: float,
+    category: str = "บิล/สาธารณูปโภค",
+    due_day: int = 1,
+    note: Optional[str] = None
+) -> RecurringBill:
+    """สร้างรายการบิลประจำใหม่"""
+    bill = RecurringBill(
+        user_id=user_id,
+        name=name.strip(),
+        amount=float(amount),
+        category=category,
+        due_day=due_day,
+        note=note.strip() if note else ""
+    )
+    session.add(bill)
+    await session.commit()
+    await session.refresh(bill)
+    return bill
+
+async def delete_recurring_bill(session: AsyncSession, bill_id: int) -> bool:
+    """ลบรายการบิลประจำ"""
+    stmt = delete(RecurringBill).where(RecurringBill.id == bill_id)
+    res = await session.execute(stmt)
+    await session.commit()
+    return res.rowcount > 0
+
+# ========================================================
+# No-Spend Days Streak Functions
+# ========================================================
+
+async def get_no_spend_stats(session: AsyncSession, user_id: str, month_year: str) -> Dict[str, Any]:
+    """คำนวณวันที่ไม่ได้ใช้เงินเลย (No-Spend Days) และ Streak ปัจจุบันในเดือนนี้"""
+    tz = ZoneInfo(settings.TIMEZONE)
+    y, m = map(int, month_year.split('-'))
+    start_dt = datetime(y, m, 1, 0, 0, 0, tzinfo=tz)
+    now = datetime.now(tz)
+    today = now.date()
+
+    # หาวันที่มีรายจ่ายในเดือนนี้
+    stmt = (
+        select(func.date(Transaction.transaction_datetime))
+        .where(
+            and_(
+                Transaction.user_id == user_id,
+                Transaction.type == "expense",
+                Transaction.transaction_datetime >= start_dt,
+                Transaction.transaction_datetime <= now
+            )
+        )
+        .distinct()
+    )
+    spend_dates = {str(r[0]) for r in (await session.execute(stmt)).all()}
+
+    # คำนวณตั้งแต่วันที่ 1 ถึงวันนี้
+    days_elapsed = (today - start_dt.date()).days + 1
+    no_spend_count = 0
+    current_streak = 0
+    streak_active = True
+
+    # ตรวจสอบย้อนหลังนับ Streak
+    for i in range(days_elapsed):
+        day_date = today - timedelta(days=i)
+        day_str = day_date.strftime("%Y-%m-%d")
+        if day_str not in spend_dates:
+            no_spend_count += 1
+            if streak_active:
+                current_streak += 1
+        else:
+            if i > 0:  # ถ้าวันนี้ใช้เงิน แต่เมื่อวานไม่ใช้
+                streak_active = False
+
+    return {
+        "month_year": month_year,
+        "no_spend_days": no_spend_count,
+        "days_elapsed": days_elapsed,
+        "current_streak": current_streak
+    }
+
+# ========================================================
+# CSV Export Helper
+# ========================================================
+
+def generate_transactions_csv(transactions: List[Transaction]) -> str:
+    """สร้างเนื้อหาไฟล์ CSV พร้อม BOM ภาษาไทยสำหรับเปิดใน Excel ได้ถูกต้อง 100%"""
+    import io
+    import csv
+
+    output = io.StringIO()
+    # Write UTF-8 BOM for Thai Excel compatibility
+    output.write('\ufeff')
+    writer = csv.writer(output)
+
+    # Header
+    writer.writerow([
+        "รหัสรายการ",
+        "วัน-เวลา",
+        "ประเภท",
+        "หมวดหมู่",
+        "รายละเอียด/บันทึก",
+        "จำนวนเงิน (บาท)",
+        "ช่องทางชำระ",
+        "แหล่งที่มา",
+        "รหัสอ้างอิงสลิป",
+        "ธนาคาร/ร้านค้า"
+    ])
+
+    for tx in transactions:
+        t_type = "รายรับ" if tx.type == "income" else "รายจ่าย"
+        dt_str = tx.transaction_datetime.strftime("%Y-%m-%d %H:%M:%S") if tx.transaction_datetime else ""
+        writer.writerow([
+            tx.id,
+            dt_str,
+            t_type,
+            tx.category,
+            tx.note or "",
+            f"{tx.amount:.2f}",
+            tx.payment_method or "โอนเงิน",
+            tx.source or "text",
+            tx.slip_ref or "",
+            tx.bank_name or ""
+        ])
+
+    return output.getvalue()
+

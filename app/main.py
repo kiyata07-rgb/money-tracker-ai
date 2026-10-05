@@ -6,7 +6,7 @@ from zoneinfo import ZoneInfo
 from typing import Optional, List, Dict, Any
 
 from fastapi import FastAPI, Request, Header, HTTPException, Depends, Query, status
-from fastapi.responses import HTMLResponse, RedirectResponse, JSONResponse
+from fastapi.responses import HTMLResponse, RedirectResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from pydantic import BaseModel
@@ -20,7 +20,7 @@ from linebot.v3.exceptions import InvalidSignatureError
 from app.config import settings
 from app.database import init_db, get_db, AsyncSessionLocal
 from app.models import Transaction
-from app.services import expense_service, line_service, scheduler_service
+from app.services import expense_service, line_service, scheduler_service, ai_service
 
 # Logging Setup
 logging.basicConfig(
@@ -303,10 +303,231 @@ async def get_dashboard_data_api(
         end_date=end_dt
     )
 
+    # 4. Advanced Financial Modules (Budget, Savings, Recurring, No-Spend)
+    effective_user = user_id or settings.LINE_ADMIN_USER_ID or "default_user"
+    month_year = start_date[:7] if start_date and len(start_date) >= 7 else datetime.now(tz).strftime("%Y-%m")
+
+    budget_status = await expense_service.get_budget_status(session, effective_user, month_year)
+    savings_goals = await expense_service.get_savings_goals(session, effective_user)
+    recurring_bills = await expense_service.get_recurring_bills(session, effective_user)
+    no_spend_stats = await expense_service.get_no_spend_stats(session, effective_user, month_year)
+
+    # 5. Smart AI Financial Advice
+    total_exp = summary.get("total_expense", 0.0)
+    total_inc = summary.get("total_income", 0.0)
+    top_cat = summary.get("category_breakdown", [{}])[0] if summary.get("category_breakdown") else {}
+    top_cat_name = top_cat.get("category", "ทั่วไป")
+    top_cat_amt = top_cat.get("amount", 0.0)
+    top_cat_pct = top_cat.get("percentage", 0.0)
+
+    advice_items = []
+    if total_exp > 0 and top_cat_amt > 0:
+        advice_items.append(f"หมวดที่ใช้จ่ายสูงสุดคือ **{top_cat_name}** จำนวน ฿{top_cat_amt:,.2f} ({top_cat_pct}% ของรายจ่ายทั้งหมด)")
+    if budget_status.get("percentage_used", 0) > 80:
+        advice_items.append(f"⚠️ ใช้งบประมาณเดือนนี้ไปแล้ว **{budget_status.get('percentage_used')}%** เหลือให้ใช้ได้อีก ฿{budget_status.get('remaining_amount', 0):,.2f}")
+    else:
+        advice_items.append(f"✅ คุมงบได้ยอดเยี่ยม ใช้งบไปเพียง **{budget_status.get('percentage_used')}%** ยังเหลือสภาพคล่องอีก ฿{budget_status.get('remaining_amount', 0):,.2f}")
+    
+    if no_spend_stats.get("no_spend_days", 0) > 0:
+        advice_items.append(f"🎯 เยี่ยมมาก! มีวันประหยัดไม่ใช้เงินเลย (No-Spend Days) สะสมแล้ว **{no_spend_stats.get('no_spend_days')} วัน** ในเดือนนี้")
+    else:
+        advice_items.append("💡 เคล็ดลับ: ลองตั้งเป้าหมาย 'No-Spend Day' สัปดาห์ละ 1-2 วัน จะช่วยประหยัดเงินได้เฉลี่ย 15-20% ต่อเดือน")
+
     return {
         "summary": summary,
-        "transactions": [t.to_dict() for t in txs]
+        "transactions": [t.to_dict() for t in txs],
+        "budget": budget_status,
+        "savings_goals": savings_goals,
+        "recurring_bills": recurring_bills,
+        "no_spend_stats": no_spend_stats,
+        "ai_advice": advice_items
     }
+
+# ========================================================
+# CSV Export Endpoint
+# ========================================================
+
+@app.get("/api/export-csv")
+async def export_csv_api(
+    start_date: Optional[str] = Query(None),
+    end_date: Optional[str] = Query(None),
+    type: Optional[str] = Query(None),
+    category: Optional[str] = Query(None),
+    search: Optional[str] = Query(None),
+    user_id: Optional[str] = Query(None),
+    session: AsyncSession = Depends(get_db)
+):
+    """ดาวน์โหลดข้อมูลรายรับ-รายจ่ายเป็นไฟล์ CSV (UTF-8 BOM ภาษาไทยสำหรับ Excel 100%)"""
+    tz = ZoneInfo(settings.TIMEZONE)
+    start_dt = None
+    end_dt = None
+    if start_date:
+        d = datetime.strptime(start_date, "%Y-%m-%d").date()
+        start_dt = datetime.combine(d, time.min, tzinfo=tz)
+    if end_date:
+        d = datetime.strptime(end_date, "%Y-%m-%d").date()
+        end_dt = datetime.combine(d, time.max, tzinfo=tz)
+
+    txs = await expense_service.get_transactions(
+        session,
+        user_id=user_id,
+        limit=5000,
+        offset=0,
+        tx_type=type,
+        category=category,
+        search=search,
+        start_date=start_dt,
+        end_date=end_dt
+    )
+    csv_text = expense_service.generate_transactions_csv(txs)
+    filename = f"money_tracker_export_{datetime.now(tz).strftime('%Y%m%d_%H%M%S')}.csv"
+    return Response(
+        content=csv_text.encode("utf-8-sig"),
+        media_type="text/csv; charset=utf-8",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'}
+    )
+
+# ========================================================
+# Pydantic Request Models
+# ========================================================
+
+class BudgetUpdateRequest(BaseModel):
+    monthly_limit: float
+    category: Optional[str] = None
+    month_year: Optional[str] = None
+
+class SavingsGoalCreateRequest(BaseModel):
+    name: str
+    target_amount: float
+    current_amount: Optional[float] = 0.0
+    target_date: Optional[str] = None
+    note: Optional[str] = ""
+
+class SavingsDepositRequest(BaseModel):
+    goal_name: str
+    amount: float
+
+class RecurringBillCreateRequest(BaseModel):
+    name: str
+    amount: float
+    category: Optional[str] = "บิล/สาธารณูปโภค"
+    due_day: Optional[int] = 1
+    note: Optional[str] = ""
+
+# ========================================================
+# Budgets API
+# ========================================================
+
+@app.get("/api/budgets")
+async def get_budget_api(
+    month_year: Optional[str] = Query(None),
+    user_id: Optional[str] = Query(None),
+    session: AsyncSession = Depends(get_db)
+):
+    tz = ZoneInfo(settings.TIMEZONE)
+    my = month_year or datetime.now(tz).strftime("%Y-%m")
+    uid = user_id or settings.LINE_ADMIN_USER_ID or "default_user"
+    status_data = await expense_service.get_budget_status(session, uid, my)
+    return status_data
+
+@app.post("/api/budgets")
+async def set_budget_api(
+    req: BudgetUpdateRequest,
+    session: AsyncSession = Depends(get_db)
+):
+    tz = ZoneInfo(settings.TIMEZONE)
+    my = req.month_year or datetime.now(tz).strftime("%Y-%m")
+    uid = settings.LINE_ADMIN_USER_ID or "default_user"
+    await expense_service.set_monthly_budget(session, uid, my, req.monthly_limit, req.category)
+    status_data = await expense_service.get_budget_status(session, uid, my)
+    return {"success": True, "budget": status_data}
+
+# ========================================================
+# Savings Goals API
+# ========================================================
+
+@app.get("/api/savings-goals")
+async def get_savings_goals_api(
+    user_id: Optional[str] = Query(None),
+    session: AsyncSession = Depends(get_db)
+):
+    uid = user_id or settings.LINE_ADMIN_USER_ID or "default_user"
+    goals = await expense_service.get_savings_goals(session, uid)
+    return {"goals": goals}
+
+@app.post("/api/savings-goals")
+async def create_savings_goal_api(
+    req: SavingsGoalCreateRequest,
+    session: AsyncSession = Depends(get_db)
+):
+    uid = settings.LINE_ADMIN_USER_ID or "default_user"
+    goal = await expense_service.create_savings_goal(
+        session, uid, req.name, req.target_amount, req.current_amount or 0.0, req.target_date, req.note
+    )
+    return {"success": True, "goal": goal.to_dict()}
+
+@app.post("/api/savings-goals/deposit")
+async def deposit_savings_goal_api(
+    req: SavingsDepositRequest,
+    session: AsyncSession = Depends(get_db)
+):
+    uid = settings.LINE_ADMIN_USER_ID or "default_user"
+    goal = await expense_service.deposit_to_savings_goal(
+        session, uid, req.goal_name, req.amount
+    )
+    if not goal:
+        raise HTTPException(status_code=404, detail="ไม่พบเป้าหมายการออมเงินที่ระบุ")
+    return {"success": True, "goal": goal.to_dict()}
+
+# ========================================================
+# Recurring Bills API
+# ========================================================
+
+@app.get("/api/recurring-bills")
+async def get_recurring_bills_api(
+    user_id: Optional[str] = Query(None),
+    session: AsyncSession = Depends(get_db)
+):
+    uid = user_id or settings.LINE_ADMIN_USER_ID or "default_user"
+    bills = await expense_service.get_recurring_bills(session, uid)
+    return {"bills": bills}
+
+@app.post("/api/recurring-bills")
+async def create_recurring_bill_api(
+    req: RecurringBillCreateRequest,
+    session: AsyncSession = Depends(get_db)
+):
+    uid = settings.LINE_ADMIN_USER_ID or "default_user"
+    bill = await expense_service.create_recurring_bill(
+        session, uid, req.name, req.amount, req.category or "บิล/สาธารณูปโภค", req.due_day or 1, req.note
+    )
+    return {"success": True, "bill": bill.to_dict()}
+
+@app.delete("/api/recurring-bills/{bill_id}")
+async def delete_recurring_bill_api(
+    bill_id: int,
+    session: AsyncSession = Depends(get_db)
+):
+    deleted = await expense_service.delete_recurring_bill(session, bill_id)
+    if not deleted:
+        raise HTTPException(status_code=404, detail="Recurring bill not found")
+    return {"success": True, "id": bill_id}
+
+# ========================================================
+# LINE Rich Menu Setup Endpoint
+# ========================================================
+
+@app.post("/api/setup-rich-menu")
+async def setup_rich_menu_endpoint(request: Request):
+    """สั่งสร้างและตั้งค่า LINE Rich Menu 6 ปุ่มสำหรับผู้ใช้ทุกคน"""
+    base_url = str(request.base_url).rstrip("/")
+    if "localhost" not in base_url and not base_url.startswith("https"):
+        forwarded_proto = request.headers.get("x-forwarded-proto", "https")
+        forwarded_host = request.headers.get("x-forwarded-host", request.headers.get("host"))
+        base_url = f"{forwarded_proto}://{forwarded_host}"
+
+    result = await line_service.setup_default_rich_menu(base_url)
+    return result
 
 class CreateTransactionRequest(BaseModel):
     type: str = "income"  # 'income' or 'expense'

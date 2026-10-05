@@ -47,7 +47,7 @@ class Transaction(Base):
     slip_ref = Column(String(100), index=True, nullable=True)  # รหัสอ้างอิงสลิป ป้องกันบันทึกซ้ำ
     bank_name = Column(String(50), nullable=True)
     
-    source = Column(String(20), default="text")  # 'text' | 'slip' | 'manual'
+    source = Column(String(20), default="text")  # 'text' | 'slip' | 'receipt' | 'voice' | 'manual'
     created_at = Column(DateTime(timezone=True), server_default=func.now())
     updated_at = Column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
 
@@ -67,3 +67,79 @@ class Transaction(Base):
             "source": self.source,
             "created_at": self.created_at.isoformat() if self.created_at else None
         }
+
+class Budget(Base):
+    __tablename__ = "budgets"
+
+    id = Column(Integer, primary_key=True, index=True, autoincrement=True)
+    user_id = Column(String(100), index=True, nullable=False)
+    month_year = Column(String(7), nullable=False, index=True)  # Format 'YYYY-MM'
+    amount = Column(Float, nullable=False, default=0.0)
+    category = Column(String(50), nullable=True)  # None for overall, or specific category
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+    updated_at = Column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
+
+    def to_dict(self):
+        return {
+            "id": self.id,
+            "user_id": self.user_id,
+            "month_year": self.month_year,
+            "amount": self.amount,
+            "category": self.category
+        }
+
+class SavingsGoal(Base):
+    __tablename__ = "savings_goals"
+
+    id = Column(Integer, primary_key=True, index=True, autoincrement=True)
+    user_id = Column(String(100), index=True, nullable=False)
+    name = Column(String(100), nullable=False)
+    target_amount = Column(Float, nullable=False)
+    current_amount = Column(Float, nullable=False, default=0.0)
+    target_date = Column(DateTime(timezone=True), nullable=True)
+    note = Column(Text, nullable=True)
+    is_completed = Column(Integer, default=0)
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+    updated_at = Column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
+
+    def to_dict(self):
+        pct = round((self.current_amount / self.target_amount * 100), 1) if self.target_amount > 0 else 0.0
+        remaining = max(0.0, self.target_amount - self.current_amount)
+        return {
+            "id": self.id,
+            "user_id": self.user_id,
+            "name": self.name,
+            "target_amount": self.target_amount,
+            "current_amount": self.current_amount,
+            "remaining_amount": remaining,
+            "progress_percentage": min(100.0, pct),
+            "target_date": self.target_date.strftime('%Y-%m-%d') if self.target_date else None,
+            "note": self.note or "",
+            "is_completed": bool(self.is_completed)
+        }
+
+class RecurringBill(Base):
+    __tablename__ = "recurring_bills"
+
+    id = Column(Integer, primary_key=True, index=True, autoincrement=True)
+    user_id = Column(String(100), index=True, nullable=False)
+    name = Column(String(100), nullable=False)
+    amount = Column(Float, nullable=False)
+    category = Column(String(50), default="บิล/สาธารณูปโภค", nullable=False)
+    due_day = Column(Integer, nullable=False, default=1)  # Day of month (1-31)
+    is_active = Column(Integer, default=1)
+    note = Column(Text, nullable=True)
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+
+    def to_dict(self):
+        return {
+            "id": self.id,
+            "user_id": self.user_id,
+            "name": self.name,
+            "amount": self.amount,
+            "category": self.category,
+            "due_day": self.due_day,
+            "is_active": bool(self.is_active),
+            "note": self.note or ""
+        }
+

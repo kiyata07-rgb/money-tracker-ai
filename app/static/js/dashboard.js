@@ -28,6 +28,8 @@ const kpiBalance = document.getElementById('kpiBalance');
 const kpiBalanceStatus = document.getElementById('kpiBalanceStatus');
 const kpiCount = document.getElementById('kpiCount');
 const kpiDaysCount = document.getElementById('kpiDaysCount');
+const kpiNoSpend = document.getElementById('kpiNoSpend');
+const kpiNoSpendSub = document.getElementById('kpiNoSpendSub');
 
 const transactionList = document.getElementById('transactionList');
 const txCountBadge = document.getElementById('txCountBadge');
@@ -141,9 +143,7 @@ async function loadDashboardData(skipCache = false) {
             if (cachedStr) {
                 const cached = JSON.parse(cachedStr);
                 if (cached && cached.summary) {
-                    renderKPIs(cached.summary);
-                    renderCharts(cached.summary);
-                    renderTable(cached.transactions || []);
+                    renderAllModules(cached);
                 }
             }
         } catch (e) {
@@ -163,12 +163,7 @@ async function loadDashboardData(skipCache = false) {
         if (!res.ok) throw new Error(`HTTP error ${res.status}`);
         const data = await res.json();
 
-        const summaryData = data.summary || {};
-        const transactions = data.transactions || [];
-
-        renderKPIs(summaryData);
-        renderCharts(summaryData);
-        renderTable(transactions);
+        renderAllModules(data);
 
         // Update SWR cache
         try {
@@ -181,8 +176,22 @@ async function loadDashboardData(skipCache = false) {
     }
 }
 
+// Master Render Function
+function renderAllModules(data) {
+    if (!data) return;
+    const summaryData = data.summary || {};
+    const transactions = data.transactions || [];
+    renderKPIs(summaryData, data.no_spend_stats);
+    renderCharts(summaryData);
+    renderTable(transactions);
+    renderAICoach(data.ai_advice || []);
+    renderBudget(data.budget || {});
+    renderSavingsGoals(data.savings_goals || []);
+    renderRecurringBills(data.recurring_bills || []);
+}
+
 // Render KPI Cards
-function renderKPIs(data) {
+function renderKPIs(data, noSpendStats) {
     const expense = data.total_expense || 0;
     const income = data.total_income || 0;
     const balance = data.balance || 0;
@@ -205,8 +214,138 @@ function renderKPIs(data) {
         kpiBalanceStatus.textContent = 'สถานะการเงินปกติ';
     }
 
+    if (kpiNoSpend) {
+        const noSpendDays = noSpendStats ? (noSpendStats.no_spend_days || 0) : 0;
+        const currentStreak = noSpendStats ? (noSpendStats.current_streak || 0) : 0;
+        kpiNoSpend.textContent = `${noSpendDays} วัน`;
+        if (kpiNoSpendSub) {
+            kpiNoSpendSub.textContent = `Streak ติดต่อกัน ${currentStreak} วัน`;
+        }
+    }
+
     kpiCount.textContent = `${count.toLocaleString()} รายการ`;
     kpiDaysCount.textContent = `ช่วงเวลา ${days} วัน`;
+}
+
+// Render AI Financial Coach Callout
+function renderAICoach(adviceList) {
+    const container = document.getElementById('aiAdviceList');
+    if (!container) return;
+    if (!adviceList || adviceList.length === 0) {
+        container.innerHTML = `<li class="ai-advice-item">พฤติกรรมการเงินอยู่ในเกณฑ์ปกติ บันทึกรายจ่ายสม่ำเสมอเพื่อสุขภาพทางการเงินที่ดีครับ</li>`;
+        return;
+    }
+    container.innerHTML = adviceList.map(item => {
+        const cleanHtml = escapeHtml(item).replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>');
+        return `<li class="ai-advice-item">${cleanHtml}</li>`;
+    }).join('');
+}
+
+// Render Monthly Budget Tracker
+let currentBudgetAmount = 30000;
+function renderBudget(budget) {
+    const subtitle = document.getElementById('budgetSubtitle');
+    const bar = document.getElementById('budgetProgressBar');
+    const spentText = document.getElementById('budgetSpentText');
+    const pctText = document.getElementById('budgetPctText');
+    const remText = document.getElementById('budgetRemainingText');
+    const alertTag = document.getElementById('budgetAlertTag');
+
+    if (!subtitle || !bar) return;
+    currentBudgetAmount = budget.budget_amount || 30000;
+    const pct = budget.percentage_used || 0;
+    const actual = budget.actual_expense || 0;
+    const remaining = budget.remaining_amount || 0;
+
+    subtitle.textContent = `งบประมาณเดือนนี้: ${formatCurrency(currentBudgetAmount)}`;
+    if (spentText) spentText.textContent = formatCurrency(actual);
+    if (pctText) pctText.textContent = `${pct}%`;
+    if (remText) remText.textContent = formatCurrency(remaining);
+
+    bar.style.width = `${Math.min(100, pct)}%`;
+
+    if (alertTag) {
+        if (pct >= 100) {
+            bar.className = 'budget-progress-fill progress-danger';
+            alertTag.className = 'badge border-card-rose text-rose';
+            alertTag.textContent = '⚠️ เกินงบประมาณแล้ว!';
+        } else if (pct >= 80) {
+            bar.className = 'budget-progress-fill progress-warning';
+            alertTag.className = 'badge text-amber';
+            alertTag.textContent = '⚡ ใกล้ครบงบ (80%+)';
+        } else {
+            bar.className = 'budget-progress-fill progress-safe';
+            alertTag.className = 'badge text-emerald';
+            alertTag.textContent = '✅ ปลอดภัย (ต่ำกว่า 80%)';
+        }
+    }
+}
+
+// Render Savings Goals
+function renderSavingsGoals(goals) {
+    const container = document.getElementById('savingsGoalsList');
+    if (!container) return;
+    if (!goals || goals.length === 0) {
+        container.innerHTML = `<div class="text-muted text-center py-3">ยังไม่มีเป้าหมายเงินออม กด "+ เพิ่มเป้าหมาย" เพื่อเริ่มต้น</div>`;
+        return;
+    }
+    container.innerHTML = goals.map(g => {
+        const pct = g.percentage || 0;
+        const isDone = g.is_completed || pct >= 100;
+        return `
+            <div class="savings-card-item">
+                <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:4px;">
+                    <div>
+                        <strong style="color:var(--color-ink); font-size:0.88rem;">${escapeHtml(g.name)}</strong>
+                        <span class="text-muted" style="font-size:0.75rem; margin-left:6px;">เป้าหมาย ${formatCurrency(g.target_amount)}</span>
+                    </div>
+                    <div style="display:flex; align-items:center; gap:6px;">
+                        <span class="tabular-nums" style="font-weight:600; font-size:0.85rem; color:${isDone ? 'var(--color-income)' : 'var(--color-accent)'};">
+                            ${formatCurrency(g.current_amount)} (${pct}%)
+                        </span>
+                        <button class="btn-secondary-sm" onclick="window.openDepositModal('${escapeHtml(g.name)}', ${g.current_amount}, ${g.target_amount})" title="ฝากเงินเพิ่ม">
+                            + ฝาก
+                        </button>
+                    </div>
+                </div>
+                <div class="savings-progress-bar">
+                    <div class="savings-progress-fill" style="width:${Math.min(100, pct)}%; background-color:${isDone ? 'var(--color-income)' : 'var(--color-accent)'};"></div>
+                </div>
+            </div>
+        `;
+    }).join('');
+}
+
+// Render Recurring Bills
+function renderRecurringBills(bills) {
+    const container = document.getElementById('recurringBillsList');
+    const totalEl = document.getElementById('recurringBillsTotal');
+    if (!container) return;
+    if (!bills || bills.length === 0) {
+        container.innerHTML = `<div class="text-muted text-center py-3">ยังไม่มีบิลประจำ กด "+ เพิ่มบิลประจำ" เพื่อติดตามค่าบริการรายเดือน</div>`;
+        if (totalEl) totalEl.textContent = 'รวม ฿0.00 / เดือน';
+        return;
+    }
+    const total = bills.reduce((sum, b) => sum + (b.amount || 0), 0);
+    if (totalEl) totalEl.textContent = `รวม ${formatCurrency(total)} / เดือน`;
+
+    container.innerHTML = bills.map(b => {
+        return `
+            <div class="bill-card-item">
+                <div style="display:flex; align-items:center; gap:8px;">
+                    <span class="bill-due-badge">ทุกวันที่ ${b.due_day || 1}</span>
+                    <span style="font-weight:500; font-size:0.86rem; color:var(--color-ink);">${escapeHtml(b.name)}</span>
+                    <span class="cat-pill" style="font-size:0.72rem;">${escapeHtml(b.category || 'บิล')}</span>
+                </div>
+                <div style="display:flex; align-items:center; gap:8px;">
+                    <strong class="tabular-nums text-rose" style="font-size:0.88rem;">${formatCurrency(b.amount)}</strong>
+                    <button class="action-btn btn-delete" onclick="window.deleteRecurringBill(${b.id})" title="ลบบิล" aria-label="ลบบิล">
+                        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+                    </button>
+                </div>
+            </div>
+        `;
+    }).join('');
 }
 
 // Render Charts
@@ -638,6 +777,284 @@ if (btnSubmitCreateTx) {
         }
     };
 }
+
+// ========================================================
+// CSV Export Action
+// ========================================================
+const btnExportCSV = document.getElementById('btnExportCSV');
+if (btnExportCSV) {
+    btnExportCSV.addEventListener('click', () => {
+        const params = new URLSearchParams();
+        if (state.startDate) params.append('start_date', state.startDate);
+        if (state.endDate) params.append('end_date', state.endDate);
+        if (state.type) params.append('type', state.type);
+        if (state.search) params.append('search', state.search);
+        showToast('📥 กำลังดาวน์โหลดไฟล์ CSV สำหรับ Excel...');
+        window.location.href = `/api/export-csv?${params.toString()}`;
+    });
+}
+
+// ========================================================
+// LINE Rich Menu Setup Action
+// ========================================================
+const btnSetupRichMenu = document.getElementById('btnSetupRichMenu');
+if (btnSetupRichMenu) {
+    btnSetupRichMenu.addEventListener('click', async () => {
+        if (!confirm('ต้องการสร้างและติดตั้ง LINE Rich Menu 6 ปุ่มสำหรับผู้ใช้ทุกคนหรือไม่?')) return;
+        try {
+            btnSetupRichMenu.disabled = true;
+            btnSetupRichMenu.innerHTML = '<span>กำลังติดตั้ง...</span>';
+            const res = await fetch('/api/setup-rich-menu', { method: 'POST' });
+            const data = await res.json();
+            if (res.ok && data.success) {
+                showToast('✅ ติดตั้ง LINE Rich Menu สำเร็จแล้ว! ลองเปิดแอป LINE ดูได้เลยครับ');
+            } else {
+                showToast('⚠️ ติดตั้งไม่สำเร็จ: ' + (data.error || 'โปรดตรวจสอบ Channel Token'));
+            }
+        } catch (e) {
+            showToast('⚠️ เกิดข้อผิดพลาดในการติดตั้ง Rich Menu');
+        } finally {
+            btnSetupRichMenu.disabled = false;
+            btnSetupRichMenu.innerHTML = `
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="2" width="14" height="20" rx="2" ry="2"></rect><line x1="12" y1="18" x2="12.01" y2="18"></line></svg>
+                <span>ตั้งค่า Rich Menu</span>
+            `;
+        }
+    });
+}
+
+// ========================================================
+// Budget Modal Logic
+// ========================================================
+const budgetModal = document.getElementById('budgetModal');
+const btnEditBudget = document.getElementById('btnEditBudget');
+const btnCloseBudgetModal = document.getElementById('btnCloseBudgetModal');
+const btnCancelBudgetModal = document.getElementById('btnCancelBudgetModal');
+const btnSaveBudgetModal = document.getElementById('btnSaveBudgetModal');
+const budgetLimitInput = document.getElementById('budgetLimitInput');
+
+if (btnEditBudget) {
+    btnEditBudget.onclick = () => {
+        budgetLimitInput.value = currentBudgetAmount || 30000;
+        budgetModal.classList.add('show');
+    };
+}
+if (btnCloseBudgetModal) btnCloseBudgetModal.onclick = () => budgetModal.classList.remove('show');
+if (btnCancelBudgetModal) btnCancelBudgetModal.onclick = () => budgetModal.classList.remove('show');
+
+if (btnSaveBudgetModal) {
+    btnSaveBudgetModal.onclick = async () => {
+        const val = parseFloat(budgetLimitInput.value);
+        if (!val || val <= 0) {
+            alert('กรุณากรอกงบประมาณให้ถูกต้อง');
+            return;
+        }
+        try {
+            btnSaveBudgetModal.disabled = true;
+            btnSaveBudgetModal.textContent = 'กำลังบันทึก...';
+            const res = await fetch('/api/budgets', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ monthly_limit: val })
+            });
+            if (res.ok) {
+                budgetModal.classList.remove('show');
+                showToast('✅ บันทึกงบประมาณประจำเดือนเรียบร้อยแล้ว');
+                clearAllDashboardCache();
+                loadDashboardData(true);
+            } else {
+                showToast('⚠️ ไม่สามารถบันทึกงบประมาณได้');
+            }
+        } catch (e) {
+            showToast('⚠️ เกิดข้อผิดพลาด');
+        } finally {
+            btnSaveBudgetModal.disabled = false;
+            btnSaveBudgetModal.textContent = 'บันทึกงบประมาณ';
+        }
+    };
+}
+
+// ========================================================
+// Savings Goals Modal Logic
+// ========================================================
+const savingsModal = document.getElementById('savingsModal');
+const btnAddSavingsGoal = document.getElementById('btnAddSavingsGoal');
+const btnCloseSavingsModal = document.getElementById('btnCloseSavingsModal');
+const btnCancelSavingsModal = document.getElementById('btnCancelSavingsModal');
+const btnSaveSavingsModal = document.getElementById('btnSaveSavingsModal');
+const savingsNameInput = document.getElementById('savingsNameInput');
+const savingsTargetInput = document.getElementById('savingsTargetInput');
+const savingsInitialInput = document.getElementById('savingsInitialInput');
+
+if (btnAddSavingsGoal) {
+    btnAddSavingsGoal.onclick = () => {
+        savingsNameInput.value = '';
+        savingsTargetInput.value = '';
+        savingsInitialInput.value = '';
+        savingsModal.classList.add('show');
+    };
+}
+if (btnCloseSavingsModal) btnCloseSavingsModal.onclick = () => savingsModal.classList.remove('show');
+if (btnCancelSavingsModal) btnCancelSavingsModal.onclick = () => savingsModal.classList.remove('show');
+
+if (btnSaveSavingsModal) {
+    btnSaveSavingsModal.onclick = async () => {
+        const name = savingsNameInput.value.trim();
+        const target = parseFloat(savingsTargetInput.value);
+        const initAmt = parseFloat(savingsInitialInput.value) || 0;
+        if (!name || !target || target <= 0) {
+            alert('กรุณากรอกชื่อและยอดเงินเป้าหมายให้ถูกต้อง');
+            return;
+        }
+        try {
+            btnSaveSavingsModal.disabled = true;
+            btnSaveSavingsModal.textContent = 'กำลังสร้าง...';
+            const res = await fetch('/api/savings-goals', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ name: name, target_amount: target, current_amount: initAmt })
+            });
+            if (res.ok) {
+                savingsModal.classList.remove('show');
+                showToast(`🎯 สร้างเป้าหมาย "${name}" สำเร็จแล้ว!`);
+                clearAllDashboardCache();
+                loadDashboardData(true);
+            } else {
+                showToast('⚠️ ไม่สามารถสร้างเป้าหมายได้');
+            }
+        } catch (e) {
+            showToast('⚠️ เกิดข้อผิดพลาด');
+        } finally {
+            btnSaveSavingsModal.disabled = false;
+            btnSaveSavingsModal.textContent = 'สร้างเป้าหมาย';
+        }
+    };
+}
+
+// Deposit Modal Logic
+const depositModal = document.getElementById('depositModal');
+const btnCloseDepositModal = document.getElementById('btnCloseDepositModal');
+const btnCancelDepositModal = document.getElementById('btnCancelDepositModal');
+const btnSaveDepositModal = document.getElementById('btnSaveDepositModal');
+const depositGoalName = document.getElementById('depositGoalName');
+const depositGoalLabel = document.getElementById('depositGoalLabel');
+const depositAmountInput = document.getElementById('depositAmountInput');
+
+window.openDepositModal = function(name, current, target) {
+    depositGoalName.value = name;
+    depositGoalLabel.textContent = `เป้าหมาย: "${name}" (ปัจจุบัน ${formatCurrency(current)} / ${formatCurrency(target)})`;
+    depositAmountInput.value = '';
+    depositModal.classList.add('show');
+};
+
+if (btnCloseDepositModal) btnCloseDepositModal.onclick = () => depositModal.classList.remove('show');
+if (btnCancelDepositModal) btnCancelDepositModal.onclick = () => depositModal.classList.remove('show');
+
+if (btnSaveDepositModal) {
+    btnSaveDepositModal.onclick = async () => {
+        const name = depositGoalName.value;
+        const amt = parseFloat(depositAmountInput.value);
+        if (!amt || amt <= 0) {
+            alert('กรุณากรอกจำนวนเงินให้ถูกต้อง');
+            return;
+        }
+        try {
+            btnSaveDepositModal.disabled = true;
+            btnSaveDepositModal.textContent = 'กำลังฝาก...';
+            const res = await fetch('/api/savings-goals/deposit', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ goal_name: name, amount: amt })
+            });
+            if (res.ok) {
+                depositModal.classList.remove('show');
+                showToast(`💰 ฝากเงินเข้าเป้าหมาย ${name} +${formatCurrency(amt)} สำเร็จ!`);
+                clearAllDashboardCache();
+                loadDashboardData(true);
+            } else {
+                showToast('⚠️ ไม่สามารถฝากเงินได้');
+            }
+        } catch (e) {
+            showToast('⚠️ เกิดข้อผิดพลาด');
+        } finally {
+            btnSaveDepositModal.disabled = false;
+            btnSaveDepositModal.textContent = 'บันทึกเงินออม';
+        }
+    };
+}
+
+// ========================================================
+// Recurring Bills Modal Logic
+// ========================================================
+const billModal = document.getElementById('billModal');
+const btnAddRecurringBill = document.getElementById('btnAddRecurringBill');
+const btnCloseBillModal = document.getElementById('btnCloseBillModal');
+const btnCancelBillModal = document.getElementById('btnCancelBillModal');
+const btnSaveBillModal = document.getElementById('btnSaveBillModal');
+const billNameInput = document.getElementById('billNameInput');
+const billAmountInput = document.getElementById('billAmountInput');
+const billDueDayInput = document.getElementById('billDueDayInput');
+
+if (btnAddRecurringBill) {
+    btnAddRecurringBill.onclick = () => {
+        billNameInput.value = '';
+        billAmountInput.value = '';
+        billDueDayInput.value = '1';
+        billModal.classList.add('show');
+    };
+}
+if (btnCloseBillModal) btnCloseBillModal.onclick = () => billModal.classList.remove('show');
+if (btnCancelBillModal) btnCancelBillModal.onclick = () => billModal.classList.remove('show');
+
+if (btnSaveBillModal) {
+    btnSaveBillModal.onclick = async () => {
+        const name = billNameInput.value.trim();
+        const amt = parseFloat(billAmountInput.value);
+        const day = parseInt(billDueDayInput.value) || 1;
+        if (!name || !amt || amt <= 0) {
+            alert('กรุณากรอกชื่อและจำนวนเงินให้ถูกต้อง');
+            return;
+        }
+        try {
+            btnSaveBillModal.disabled = true;
+            btnSaveBillModal.textContent = 'กำลังบันทึก...';
+            const res = await fetch('/api/recurring-bills', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ name: name, amount: amt, due_day: day })
+            });
+            if (res.ok) {
+                billModal.classList.remove('show');
+                showToast(`🔄 เพิ่มบิล "${name}" เรียบร้อยแล้ว`);
+                clearAllDashboardCache();
+                loadDashboardData(true);
+            } else {
+                showToast('⚠️ ไม่สามารถเพิ่มบิลได้');
+            }
+        } catch (e) {
+            showToast('⚠️ เกิดข้อผิดพลาด');
+        } finally {
+            btnSaveBillModal.disabled = false;
+            btnSaveBillModal.textContent = 'บันทึกบิลประจำ';
+        }
+    };
+}
+
+window.deleteRecurringBill = async function(billId) {
+    if (!confirm('คุณต้องการลบรายการบิลประจำนี้ใช่หรือไม่?')) return;
+    try {
+        const res = await fetch(`/api/recurring-bills/${billId}`, { method: 'DELETE' });
+        if (res.ok) {
+            showToast('ลบบิลประจำเรียบร้อยแล้ว');
+            clearAllDashboardCache();
+            loadDashboardData(true);
+        } else {
+            showToast('⚠️ ไม่สามารถลบบิลได้');
+        }
+    } catch (e) {
+        showToast('⚠️ เกิดข้อผิดพลาด');
+    }
+};
 
 // Initial Load - Set default to "This Month" (เดือนนี้)
 document.addEventListener('DOMContentLoaded', () => {

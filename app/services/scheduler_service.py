@@ -38,10 +38,41 @@ async def send_weekly_summary_to_admin():
     except Exception as e:
         logger.error(f"Error executing weekly summary push: {e}", exc_info=True)
 
+async def send_evening_nudge_to_admin():
+    """ส่ง Push Message เตือนบันทึกรายจ่ายตอน 21:00 น. ทุกวัน"""
+    admin_id = settings.LINE_ADMIN_USER_ID
+    if not admin_id:
+        return
+    tz = ZoneInfo(settings.TIMEZONE)
+    now = datetime.now(tz)
+    start_dt = datetime.combine(now.date(), time.min, tzinfo=tz)
+    end_dt = datetime.combine(now.date(), time.max, tzinfo=tz)
+
+    try:
+        async with AsyncSessionLocal() as session:
+            summary = await expense_service.get_summary(session, user_id=admin_id, start_date=start_dt, end_date=end_dt)
+            expense = summary.get("total_expense", 0.0)
+            count = summary.get("transaction_count", 0)
+            dashboard_url = f"{settings.BASE_URL}/dashboard"
+
+            msg_text = (
+                f"🌙 เช็คอินยามค่ำ (21:00 น.)\n\n"
+                f"วันนี้บันทึกไปแล้ว {count} รายการ (ยอดรวม ฿{expense:,.2f})\n"
+                f"มีสลิปโอนเงินหรือรายจ่ายไหนตกหล่นที่ยังไม่ได้ส่งมั้ยครับ? ส่งรูปสลิปหรือพิมพ์บอกบอทได้เลยครับ!\n\n"
+                f"🔗 ดูแดชบอร์ด: {dashboard_url}"
+            )
+            await line_service.push_message(
+                to_user_id=admin_id,
+                messages=[line_service.TextMessage(text=msg_text)]
+            )
+            logger.info("Successfully pushed evening nudge to LINE Admin.")
+    except Exception as e:
+        logger.error(f"Error in evening nudge push: {e}", exc_info=True)
+
 def start_scheduler():
     """เริ่มต้น APScheduler และตั้งเวลาทำงาน"""
     try:
-        # ตั้งเวลารันทุกวันจันทร์ เวลา 08:00 น.
+        # 1. ตั้งเวลารันทุกวันจันทร์ เวลา 08:00 น. (Weekly Summary)
         scheduler.add_job(
             send_weekly_summary_to_admin,
             trigger="cron",
@@ -51,8 +82,17 @@ def start_scheduler():
             id="weekly_summary_monday",
             replace_existing=True
         )
+        # 2. ตั้งเวลาเตือนก่อนนอนทุกวัน เวลา 21:00 น. (Daily Evening Nudge)
+        scheduler.add_job(
+            send_evening_nudge_to_admin,
+            trigger="cron",
+            hour=21,
+            minute=0,
+            id="evening_nudge_daily",
+            replace_existing=True
+        )
         scheduler.start()
-        logger.info("Scheduler started: Weekly summary set for every Monday at 08:00 AM (Asia/Bangkok).")
+        logger.info("Scheduler started: Weekly summary (Mon 08:00) & Evening nudge (Daily 21:00) active.")
     except Exception as e:
         logger.error(f"Failed to start scheduler: {e}", exc_info=True)
 
