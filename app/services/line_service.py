@@ -1363,6 +1363,67 @@ async def handle_line_event(event: Any, session: AsyncSession, base_url: str):
 # 4. LINE Rich Menu Auto-Setup
 # ========================================================
 
+def draw_shaped_text(img, draw, x, y, text, font_path, size_px, fill_color, fallback_font, anchor='mm'):
+    """Draw text with HarfBuzz OpenType shaping & FreeType rasterization, with fallback to PIL draw.text."""
+    try:
+        import io
+        import uharfbuzz as hb
+        import freetype
+        from PIL import Image
+
+        with open(font_path, 'rb') as f:
+            font_data = f.read()
+
+        ft_face = freetype.Face(io.BytesIO(font_data))
+        ft_face.set_pixel_sizes(0, size_px)
+
+        hb_face = hb.Face(font_data)
+        hb_font = hb.Font(hb_face)
+        hb_font.scale = (size_px * 64, size_px * 64)
+
+        buf = hb.Buffer()
+        buf.add_str(text)
+        buf.guess_segment_properties()
+        hb.shape(hb_font, buf)
+
+        infos = buf.glyph_infos
+        positions = buf.glyph_positions
+
+        total_w = sum(pos.x_advance for pos in positions) / 64.0
+
+        cur_x = x
+        if 'm' in anchor or 'c' in anchor:
+            cur_x -= total_w / 2.0
+        elif 'r' in anchor:
+            cur_x -= total_w
+
+        cur_y = y
+        if 'm' in anchor:
+            cur_y += size_px * 0.32
+
+        rgba_color = (*fill_color, 255) if len(fill_color) == 3 else fill_color
+
+        for info, pos in zip(infos, positions):
+            gid = info.codepoint
+            ft_face.load_glyph(gid, freetype.FT_LOAD_RENDER | freetype.FT_LOAD_TARGET_NORMAL)
+            slot = ft_face.glyph
+            bitmap = slot.bitmap
+
+            gx = int(cur_x + (pos.x_offset / 64.0) + slot.bitmap_left)
+            gy = int(cur_y - (pos.y_offset / 64.0) - slot.bitmap_top)
+
+            if bitmap.width > 0 and bitmap.rows > 0:
+                glyph_img = Image.frombytes('L', (bitmap.width, bitmap.rows), bytes(bitmap.buffer))
+                color_img = Image.new('RGBA', (bitmap.width, bitmap.rows), rgba_color)
+                color_img.putalpha(glyph_img)
+                img.paste(color_img, (gx, gy), color_img)
+
+            cur_x += pos.x_advance / 64.0
+            cur_y -= pos.y_advance / 64.0
+    except Exception as e:
+        logger.warning(f"HarfBuzz shaping failed for '{text}': {e}, falling back to PIL text")
+        draw.text((x, y), text, font=fallback_font, fill=fill_color, anchor=anchor)
+
 def generate_rich_menu_image() -> bytes:
     """สร้างภาพ Rich Menu ขนาด 2500x1686 สไตล์ Hallmark Dark Modern-Minimal ขนาดตัวหนังสือใหญ่ คมชัดพิเศษ"""
     import io
@@ -1379,7 +1440,7 @@ def generate_rich_menu_image() -> bytes:
     font_med_path = os.path.join(base_dir, "static", "fonts", "Prompt-Medium.ttf")
 
     try:
-        font_title = ImageFont.truetype(font_bold_path, 105)
+        font_title = ImageFont.truetype(font_bold_path, 110)
         font_sub = ImageFont.truetype(font_med_path, 52)
         font_tag = ImageFont.truetype(font_bold_path, 38)
     except Exception as e:
@@ -1484,18 +1545,16 @@ def generate_rich_menu_image() -> bytes:
         icon_y = y1 + 250
         draw_icon(draw, cx, icon_y, cell['icon'], cell['color'])
 
-        # Main Title - HUGE (105px)
-        draw.text((cx, y1 + 500), cell['title'], font=font_title, fill=(255, 255, 255), anchor='mm')
-
-        # Subtitle - Crisp and legible (52px)
-        draw.text((cx, y1 + 625), cell['sub'], font=font_sub, fill=(160, 174, 192), anchor='mm')
-
         # Sleek bottom action tag
-        btn_w = 320
-        btn_h = 74
+        btn_w = 340
+        btn_h = 76
         btn_y = y2 - 75
-        draw.rounded_rectangle([cx - btn_w//2, btn_y - btn_h//2, cx + btn_w//2, btn_y + btn_h//2], radius=20, fill=(27, 38, 60), outline=(48, 64, 96), width=2)
-        draw.text((cx, btn_y - 2), 'แตะเพื่อเลือก ›', font=font_tag, fill=cell['color'], anchor='mm')
+        draw.rounded_rectangle([cx - btn_w//2, btn_y - btn_h//2, cx + btn_w//2, btn_y + btn_h//2], radius=22, fill=(27, 38, 60), outline=(48, 64, 96), width=2)
+
+        # Draw OpenType shaped texts
+        draw_shaped_text(img, draw, cx, y1 + 490, cell['title'], font_bold_path, 110, (255, 255, 255), font_title, anchor='mm')
+        draw_shaped_text(img, draw, cx, y1 + 620, cell['sub'], font_med_path, 52, (160, 174, 192), font_sub, anchor='mm')
+        draw_shaped_text(img, draw, cx, btn_y - 2, 'แตะเพื่อเลือก ›', font_bold_path, 38, cell['color'], font_tag, anchor='mm')
 
     buf = io.BytesIO()
     img.save(buf, format="PNG")
