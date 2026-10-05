@@ -471,6 +471,87 @@ btnTestPush.addEventListener('click', async () => {
     }
 });
 
+// Add Transaction / Initial Balance Modal Logic
+const createTxModal = document.getElementById('createTxModal');
+const btnAddTransaction = document.getElementById('btnAddTransaction');
+const btnCloseCreateTxModal = document.getElementById('btnCloseCreateTxModal');
+const btnCancelCreateTx = document.getElementById('btnCancelCreateTx');
+const btnSubmitCreateTx = document.getElementById('btnSubmitCreateTx');
+const btnTypeIncome = document.getElementById('btnTypeIncome');
+const btnTypeExpense = document.getElementById('btnTypeExpense');
+const createAmount = document.getElementById('createAmount');
+const createCategory = document.getElementById('createCategory');
+const createNote = document.getElementById('createNote');
+
+let newTxType = 'income';
+
+if (btnTypeIncome && btnTypeExpense) {
+    btnTypeIncome.onclick = () => {
+        newTxType = 'income';
+        btnTypeIncome.classList.add('active');
+        btnTypeExpense.classList.remove('active');
+        createCategory.value = 'ยอดยกมา/เงินตั้งต้น';
+    };
+
+    btnTypeExpense.onclick = () => {
+        newTxType = 'expense';
+        btnTypeExpense.classList.add('active');
+        btnTypeIncome.classList.remove('active');
+        createCategory.value = 'อาหารและเครื่องดื่ม';
+    };
+}
+
+if (btnAddTransaction) {
+    btnAddTransaction.onclick = () => {
+        createAmount.value = '';
+        createNote.value = '';
+        createTxModal.classList.add('show');
+    };
+}
+
+if (btnCloseCreateTxModal) btnCloseCreateTxModal.onclick = () => createTxModal.classList.remove('show');
+if (btnCancelCreateTx) btnCancelCreateTx.onclick = () => createTxModal.classList.remove('show');
+
+if (btnSubmitCreateTx) {
+    btnSubmitCreateTx.onclick = async () => {
+        const amt = parseFloat(createAmount.value);
+        if (!amt || amt <= 0) {
+            alert('กรุณากรอกจำนวนเงินให้ถูกต้อง');
+            return;
+        }
+        const cat = createCategory.value;
+        const note = createNote.value.trim() || (cat === 'ยอดยกมา/เงินตั้งต้น' ? 'ยอดยกมาเริ่มต้น' : '');
+
+        try {
+            btnSubmitCreateTx.disabled = true;
+            btnSubmitCreateTx.textContent = 'กำลังบันทึก...';
+            const res = await fetch('/api/transactions', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    type: newTxType,
+                    amount: amt,
+                    category: cat,
+                    note: note,
+                    payment_method: 'โอนเงิน'
+                })
+            });
+            if (res.ok) {
+                createTxModal.classList.remove('show');
+                showToast('✅ บันทึกรายการสำเร็จเรียบร้อย');
+                loadDashboardData();
+            } else {
+                showToast('⚠️ ไม่สามารถบันทึกรายการได้');
+            }
+        } catch (e) {
+            showToast('⚠️ เกิดข้อผิดพลาด');
+        } finally {
+            btnSubmitCreateTx.disabled = false;
+            btnSubmitCreateTx.textContent = 'บันทึกลงระบบ';
+        }
+    };
+}
+
 // Initial Load
 document.addEventListener('DOMContentLoaded', () => {
     setDatePreset('today');

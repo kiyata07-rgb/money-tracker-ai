@@ -19,6 +19,7 @@ DEFAULT_EXPENSE_CATEGORIES = [
 ]
 
 DEFAULT_INCOME_CATEGORIES = [
+    "ยอดยกมา/เงินตั้งต้น",
     "เงินเดือน",
     "โบนัส/คอมมิชชั่น",
     "ธุรกิจ/ขายของ",

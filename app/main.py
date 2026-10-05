@@ -211,6 +211,41 @@ async def get_transactions_api(
     )
     return {"transactions": [t.to_dict() for t in txs]}
 
+class CreateTransactionRequest(BaseModel):
+    type: str = "income"  # 'income' or 'expense'
+    category: str = "ยอดยกมา/เงินตั้งต้น"
+    amount: float
+    note: Optional[str] = "ยอดยกมาเริ่มต้น"
+    payment_method: Optional[str] = "โอนเงิน"
+    transaction_datetime: Optional[str] = None
+
+@app.post("/api/transactions")
+async def create_transaction_api(
+    req: CreateTransactionRequest,
+    session: AsyncSession = Depends(get_db)
+):
+    """สร้างรายการธุรกรรมใหม่จากหน้าเว็บ Dashboard"""
+    tz = ZoneInfo(settings.TIMEZONE)
+    dt = datetime.now(tz)
+    if req.transaction_datetime:
+        try:
+            dt = datetime.fromisoformat(req.transaction_datetime)
+        except Exception:
+            pass
+
+    tx_data = {
+        "user_id": settings.LINE_ADMIN_USER_ID or "default_user",
+        "type": req.type,
+        "category": req.category,
+        "amount": req.amount,
+        "note": req.note,
+        "payment_method": req.payment_method,
+        "transaction_datetime": dt,
+        "source": "manual"
+    }
+    tx = await expense_service.create_transaction(session, tx_data)
+    return {"success": True, "transaction": tx.to_dict()}
+
 class UpdateCategoryRequest(BaseModel):
     category: str
 

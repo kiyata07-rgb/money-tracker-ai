@@ -36,6 +36,10 @@
             </div>
 
             <div class="header-actions">
+                <button id="btnAddTransaction" class="btn btn-primary">
+                    <span>➕ บันทึกยอดยกมา / รายรับ</span>
+                </button>
+
                 <div class="schedule-pill" title="ระบบจะส่งรายงานสรุปสัปดาห์เข้า LINE ทุกวันจันทร์ เวลา 08:00 น.">
                     <span class="pulsing-dot"></span>
                     <span>Push สรุป: จันทร์ 08:00 น.</span>
@@ -240,6 +244,59 @@
                 <div class="modal-actions mt-4">
                     <button class="btn btn-secondary" id="btnCancelEditCat">ยกเลิก</button>
                     <button class="btn btn-primary" id="btnSaveEditCat">บันทึกการเปลี่ยนแปลง</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Add Transaction / Initial Balance Modal -->
+    <div id="createTxModal" class="modal-backdrop">
+        <div class="modal-card">
+            <div class="modal-header">
+                <h3 class="modal-title">➕ บันทึกรายการใหม่ / ยอดยกมา</h3>
+                <button class="modal-close" id="btnCloseCreateTxModal">&times;</button>
+            </div>
+            <div class="modal-body">
+                <div class="form-group mb-3">
+                    <label class="form-label" style="display:block; margin-bottom: 6px; font-size: 0.85rem; color: #94A3B8;">ประเภทรายการ:</label>
+                    <div class="date-presets" style="display:flex; width: 100%;">
+                        <button type="button" class="preset-btn active" id="btnTypeIncome" style="flex:1;">🟢 รายรับ / ยอดยกมา (+)</button>
+                        <button type="button" class="preset-btn" id="btnTypeExpense" style="flex:1;">🔴 รายจ่าย (-)</button>
+                    </div>
+                </div>
+
+                <div class="form-group mb-3">
+                    <label for="createAmount" class="form-label" style="display:block; margin-bottom: 6px; font-size: 0.85rem; color: #94A3B8;">จำนวนเงิน (บาท):</label>
+                    <input type="number" id="createAmount" class="date-input w-full" placeholder="เช่น 25000" step="0.01" required style="font-size: 1.1rem; font-weight: 600;">
+                </div>
+
+                <div class="form-group mb-3">
+                    <label for="createCategory" class="form-label" style="display:block; margin-bottom: 6px; font-size: 0.85rem; color: #94A3B8;">หมวดหมู่:</label>
+                    <select id="createCategory" class="select-input w-full">
+                        <option value="ยอดยกมา/เงินตั้งต้น" selected>ยอดยกมา/เงินตั้งต้น</option>
+                        <option value="เงินเดือน">เงินเดือน</option>
+                        <option value="โบนัส/คอมมิชชั่น">โบนัส/คอมมิชชั่น</option>
+                        <option value="ธุรกิจ/ขายของ">ธุรกิจ/ขายของ</option>
+                        <option value="เงินปันผล/ลงทุน">เงินปันผล/ลงทุน</option>
+                        <option value="ได้รับโอน/เงินคืน">ได้รับโอน/เงินคืน</option>
+                        <option value="รายรับอื่นๆ">รายรับอื่นๆ</option>
+                        <option value="อาหารและเครื่องดื่ม">อาหารและเครื่องดื่ม</option>
+                        <option value="เดินทาง">เดินทาง</option>
+                        <option value="ช้อปปิ้ง">ช้อปปิ้ง</option>
+                        <option value="บิล/สาธารณูปโภค">บิล/สาธารณูปโภค</option>
+                        <option value="ที่อยู่อาศัย">ที่อยู่อาศัย</option>
+                        <option value="อื่นๆ">อื่นๆ</option>
+                    </select>
+                </div>
+
+                <div class="form-group mb-3">
+                    <label for="createNote" class="form-label" style="display:block; margin-bottom: 6px; font-size: 0.85rem; color: #94A3B8;">รายละเอียด / บันทึก:</label>
+                    <input type="text" id="createNote" class="date-input w-full" placeholder="เช่น ยอดเงินคงเหลือเริ่มต้นก่อนเริ่มบันทึก">
+                </div>
+
+                <div class="modal-actions mt-4">
+                    <button class="btn btn-secondary" id="btnCancelCreateTx">ยกเลิก</button>
+                    <button class="btn btn-primary" id="btnSubmitCreateTx">บันทึกลงระบบ</button>
                 </div>
             </div>
         </div>
