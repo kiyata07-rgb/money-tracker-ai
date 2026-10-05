@@ -1,14 +1,18 @@
 /**
- * Money Tracker PRO - Dashboard JavaScript
- * Handles live data fetching, Chart.js visualizations, modals, and filters.
+ * Money Tracker PRO - Modern-Minimal Dashboard JavaScript
+ * Hallmark Anti-AI-Slop Architecture:
+ * - Single-flight API endpoint (/api/dashboard-data) for ultra-low latency
+ * - Client-side SWR (Stale-While-Revalidate) localStorage cache for 0ms instant paint
+ * - Default range set permanently to 'month' (This Month)
+ * - Tabular figures & precision formatting
  */
 
 let categoryChartInstance = null;
 let trendChartInstance = null;
 
-// State
+// State (Default to 'month')
 const state = {
-    preset: 'today',
+    preset: 'month',
     startDate: '',
     endDate: '',
     type: '',
@@ -46,7 +50,7 @@ const btnSaveEditCat = document.getElementById('btnSaveEditCat');
 const toast = document.getElementById('toast');
 const btnTestPush = document.getElementById('btnTestPush');
 
-// Format Currency
+// Format Currency (Thai Baht with Tabular Figures)
 function formatCurrency(amount) {
     return '฿' + Number(amount || 0).toLocaleString('th-TH', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 }
@@ -68,11 +72,31 @@ function updateClock() {
 setInterval(updateClock, 1000);
 updateClock();
 
-// Preset Date Calculations
+// SWR Cache Helpers
+function getCacheKey() {
+    return `mt_cache_v2_${state.preset}_${state.startDate}_${state.endDate}_${state.type}_${state.search}`;
+}
+
+function clearAllDashboardCache() {
+    try {
+        Object.keys(localStorage).forEach(k => {
+            if (k.startsWith('mt_cache_')) {
+                localStorage.removeItem(k);
+            }
+        });
+    } catch (e) {
+        console.warn('Cache clear error:', e);
+    }
+}
+
+// Preset Date Calculations (Always Default to This Month)
 function setDatePreset(preset) {
     state.preset = preset;
     const now = new Date();
-    const todayStr = now.toISOString().split('T')[0];
+    const year = now.getFullYear();
+    const month = String(now.getMonth() + 1).padStart(2, '0');
+    const day = String(now.getDate()).padStart(2, '0');
+    const todayStr = `${year}-${month}-${day}`;
 
     document.querySelectorAll('.preset-btn').forEach(btn => {
         btn.classList.toggle('active', btn.dataset.preset === preset);
@@ -84,25 +108,50 @@ function setDatePreset(preset) {
     } else if (preset === 'week') {
         const last7 = new Date();
         last7.setDate(now.getDate() - 6);
-        state.startDate = last7.toISOString().split('T')[0];
+        const y7 = last7.getFullYear();
+        const m7 = String(last7.getMonth() + 1).padStart(2, '0');
+        const d7 = String(last7.getDate()).padStart(2, '0');
+        state.startDate = `${y7}-${m7}-${d7}`;
         state.endDate = todayStr;
     } else if (preset === 'month') {
-        const firstDay = new Date(now.getFullYear(), now.getMonth(), 1);
-        state.startDate = firstDay.toISOString().split('T')[0];
+        // First day of current month to today
+        state.startDate = `${year}-${month}-01`;
         state.endDate = todayStr;
     } else if (preset === 'all') {
         state.startDate = '';
         state.endDate = '';
     }
 
-    document.getElementById('startDate').value = state.startDate;
-    document.getElementById('endDate').value = state.endDate;
+    const startInput = document.getElementById('startDate');
+    const endInput = document.getElementById('endDate');
+    if (startInput) startInput.value = state.startDate;
+    if (endInput) endInput.value = state.endDate;
 
     loadDashboardData();
 }
 
-// Fetch and Render Dashboard Data
-async function loadDashboardData() {
+// Fast Unified Fetch + SWR Cache
+async function loadDashboardData(skipCache = false) {
+    const cacheKey = getCacheKey();
+
+    // 1. Instant SWR Render from local storage (0ms perceptible delay)
+    if (!skipCache) {
+        try {
+            const cachedStr = localStorage.getItem(cacheKey);
+            if (cachedStr) {
+                const cached = JSON.parse(cachedStr);
+                if (cached && cached.summary) {
+                    renderKPIs(cached.summary);
+                    renderCharts(cached.summary);
+                    renderTable(cached.transactions || []);
+                }
+            }
+        } catch (e) {
+            console.warn('SWR read error:', e);
+        }
+    }
+
+    // 2. Single-flight API call
     try {
         const params = new URLSearchParams();
         if (state.startDate) params.append('start_date', state.startDate);
@@ -110,17 +159,21 @@ async function loadDashboardData() {
         if (state.type) params.append('type', state.type);
         if (state.search) params.append('search', state.search);
 
-        // Fetch Summary & Trend
-        const summaryRes = await fetch(`/api/summary?${params.toString()}`);
-        const summaryData = await summaryRes.json();
+        const res = await fetch(`/api/dashboard-data?${params.toString()}`);
+        if (!res.ok) throw new Error(`HTTP error ${res.status}`);
+        const data = await res.json();
 
-        // Fetch Transactions
-        const txRes = await fetch(`/api/transactions?${params.toString()}`);
-        const txData = await txRes.json();
+        const summaryData = data.summary || {};
+        const transactions = data.transactions || [];
 
         renderKPIs(summaryData);
         renderCharts(summaryData);
-        renderTable(txData.transactions || []);
+        renderTable(transactions);
+
+        // Update SWR cache
+        try {
+            localStorage.setItem(cacheKey, JSON.stringify(data));
+        } catch (e) {}
 
     } catch (err) {
         console.error('Failed to load dashboard data:', err);
@@ -145,29 +198,32 @@ function renderKPIs(data) {
 
     kpiBalance.textContent = formatCurrency(balance);
     if (balance < 0) {
-        kpiBalance.className = 'kpi-value text-rose';
-        kpiBalanceStatus.textContent = '⚠️ รายจ่ายเกินรายรับ';
+        kpiBalance.className = 'kpi-value text-rose tabular-nums';
+        kpiBalanceStatus.textContent = 'รายจ่ายเกินรายรับ';
     } else {
-        kpiBalance.className = 'kpi-value text-emerald';
-        kpiBalanceStatus.textContent = '✅ สถานะการเงินเป็นบวก';
+        kpiBalance.className = 'kpi-value text-emerald tabular-nums';
+        kpiBalanceStatus.textContent = 'สถานะการเงินปกติ';
     }
 
-    kpiCount.textContent = `${count} รายการ`;
+    kpiCount.textContent = `${count.toLocaleString()} รายการ`;
     kpiDaysCount.textContent = `ช่วงเวลา ${days} วัน`;
 }
 
 // Render Charts
 function renderCharts(summaryData) {
     // 1. Donut Chart - Category Breakdown
-    const categoryCtx = document.getElementById('categoryChart').getContext('2d');
+    const categoryCanvas = document.getElementById('categoryChart');
+    if (!categoryCanvas) return;
+    const categoryCtx = categoryCanvas.getContext('2d');
     const breakdown = summaryData.category_breakdown || [];
 
     const labels = breakdown.map(item => item.category);
     const values = breakdown.map(item => item.amount);
 
+    // High-precision curated palette (Hallmark Cobalt modern-minimal)
     const colors = [
-        '#6366F1', '#EC4899', '#10B981', '#F59E0B', '#3B82F6',
-        '#8B5CF6', '#14B8A6', '#F43F5E', '#A855F7', '#64748B'
+        '#3B82F6', '#10B981', '#F43F5E', '#F59E0B', '#8B5CF6',
+        '#06B6D4', '#EC4899', '#6366F1', '#14B8A6', '#64748B'
     ];
 
     if (categoryChartInstance) {
@@ -181,14 +237,14 @@ function renderCharts(summaryData) {
                 labels: ['ยังไม่มีข้อมูล'],
                 datasets: [{
                     data: [1],
-                    backgroundColor: ['#1E293B']
+                    backgroundColor: ['#1A2234']
                 }]
             },
             options: {
                 responsive: true,
                 maintainAspectRatio: false,
                 plugins: {
-                    legend: { position: 'bottom', labels: { color: '#94A3B8' } },
+                    legend: { position: 'bottom', labels: { color: '#64748B', font: { family: 'Prompt', size: 12 } } },
                     tooltip: { enabled: false }
                 }
             }
@@ -201,21 +257,22 @@ function renderCharts(summaryData) {
                 datasets: [{
                     data: values,
                     backgroundColor: colors.slice(0, values.length),
-                    borderWidth: 2,
-                    borderColor: '#111827'
+                    borderWidth: 1.5,
+                    borderColor: '#131926'
                 }]
             },
             options: {
                 responsive: true,
                 maintainAspectRatio: false,
-                cutout: '70%',
+                cutout: '72%',
                 plugins: {
                     legend: {
                         position: 'bottom',
                         labels: {
-                            color: '#CBD5E1',
+                            color: '#94A3B8',
                             font: { family: 'Prompt', size: 12 },
-                            boxWidth: 14
+                            boxWidth: 12,
+                            padding: 12
                         }
                     },
                     tooltip: {
@@ -234,10 +291,16 @@ function renderCharts(summaryData) {
     }
 
     // 2. Trend Chart - Daily Spending
-    const trendCtx = document.getElementById('trendChart').getContext('2d');
+    const trendCanvas = document.getElementById('trendChart');
+    if (!trendCanvas) return;
+    const trendCtx = trendCanvas.getContext('2d');
     const trendData = summaryData.daily_trend || [];
 
-    const trendLabels = trendData.map(d => d.date);
+    const trendLabels = trendData.map(d => {
+        const parts = d.date.split('-');
+        if (parts.length === 3) return `${parts[2]}/${parts[1]}`;
+        return d.date;
+    });
     const expenseTrend = trendData.map(d => d.expense);
     const incomeTrend = trendData.map(d => d.income);
 
@@ -253,14 +316,14 @@ function renderCharts(summaryData) {
                 {
                     label: 'รายจ่าย',
                     data: expenseTrend,
-                    backgroundColor: 'rgba(244, 63, 94, 0.75)',
-                    borderRadius: 6
+                    backgroundColor: 'rgba(244, 63, 94, 0.85)',
+                    borderRadius: 4
                 },
                 {
                     label: 'รายรับ',
                     data: incomeTrend,
-                    backgroundColor: 'rgba(16, 185, 129, 0.75)',
-                    borderRadius: 6
+                    backgroundColor: 'rgba(16, 185, 129, 0.85)',
+                    borderRadius: 4
                 }
             ]
         },
@@ -269,14 +332,14 @@ function renderCharts(summaryData) {
             maintainAspectRatio: false,
             scales: {
                 x: {
-                    grid: { color: 'rgba(255, 255, 255, 0.05)' },
-                    ticks: { color: '#94A3B8', font: { family: 'Prompt', size: 11 } }
+                    grid: { color: 'rgba(255, 255, 255, 0.04)' },
+                    ticks: { color: '#64748B', font: { family: 'Space Grotesk', size: 11 } }
                 },
                 y: {
-                    grid: { color: 'rgba(255, 255, 255, 0.05)' },
+                    grid: { color: 'rgba(255, 255, 255, 0.04)' },
                     ticks: {
-                        color: '#94A3B8',
-                        font: { family: 'Outfit', size: 11 },
+                        color: '#64748B',
+                        font: { family: 'Space Grotesk', size: 11 },
                         callback: function(value) { return '฿' + value.toLocaleString(); }
                     }
                 }
@@ -284,7 +347,7 @@ function renderCharts(summaryData) {
             plugins: {
                 legend: {
                     position: 'top',
-                    labels: { color: '#CBD5E1', font: { family: 'Prompt', size: 12 } }
+                    labels: { color: '#94A3B8', font: { family: 'Prompt', size: 12 }, boxWidth: 12 }
                 },
                 tooltip: {
                     callbacks: {
@@ -300,13 +363,13 @@ function renderCharts(summaryData) {
 
 // Render Transactions Table
 function renderTable(transactions) {
-    txCountBadge.textContent = `${transactions.length} รายการ`;
+    txCountBadge.textContent = `${transactions.length.toLocaleString()} รายการ`;
 
     if (transactions.length === 0) {
         transactionList.innerHTML = `
             <tr>
                 <td colspan="8" class="text-center py-4 text-muted">
-                    📭 ไม่พบรายการบันทึกในช่วงเวลานี้
+                    ไม่พบรายการบันทึกในช่วงเวลานี้
                 </td>
             </tr>
         `;
@@ -329,27 +392,28 @@ function renderTable(transactions) {
 
         const slipButton = tx.slip_url
             ? `<button class="slip-thumb-btn" onclick="openSlipModal('${tx.slip_url}', '${encodeURIComponent(tx.note || '')}', '${tx.amount}', '${tx.slip_ref || ''}')">
-                 🧾 ดูสลิป
+                 <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"></path></svg>
+                 <span>สลิป</span>
                </button>`
-            : '<span class="source-tag">💬 แชท</span>';
+            : '<span class="source-tag">แชท LINE</span>';
 
         return `
             <tr>
-                <td class="font-mono text-muted">${formattedDate}</td>
+                <td class="tabular-nums text-muted">${formattedDate}</td>
                 <td>${typeBadge}</td>
-                <td><span class="cat-pill">${tx.category}</span></td>
-                <td><strong>${escapeHtml(tx.note || '-')}</strong></td>
-                <td class="${amountClass} font-mono" style="font-weight: 600;">
+                <td><span class="cat-pill">${escapeHtml(tx.category)}</span></td>
+                <td><span class="tx-note-text">${escapeHtml(tx.note || '-')}</span></td>
+                <td class="${amountClass} tabular-nums" style="font-weight: 600;">
                     ${amountSign}${formatCurrency(tx.amount)}
                 </td>
-                <td class="text-muted">${tx.payment_method || 'โอนเงิน'}</td>
+                <td class="text-muted">${escapeHtml(tx.payment_method || 'โอนเงิน')}</td>
                 <td>${slipButton}</td>
                 <td class="text-right">
-                    <button class="action-btn btn-edit" title="เปลี่ยนหมวดหมู่" onclick="openEditCatModal(${tx.id}, '${escapeHtml(tx.category)}', '${escapeHtml(tx.note || '')}')">
-                        ✏️
+                    <button class="action-btn btn-edit" title="เปลี่ยนหมวดหมู่" onclick="openEditCatModal(${tx.id}, '${escapeHtml(tx.category)}', '${escapeHtml(tx.note || '')}')" aria-label="เปลี่ยนหมวดหมู่">
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"></path><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"></path></svg>
                     </button>
-                    <button class="action-btn btn-delete" title="ลบรายการ" onclick="confirmDeleteTx(${tx.id})">
-                        🗑️
+                    <button class="action-btn btn-delete" title="ลบรายการ" onclick="confirmDeleteTx(${tx.id})" aria-label="ลบรายการ">
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg>
                     </button>
                 </td>
             </tr>
@@ -358,7 +422,7 @@ function renderTable(transactions) {
 }
 
 function escapeHtml(str) {
-    return String(str).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+    return String(str || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 }
 
 // Modal Handlers
@@ -373,8 +437,8 @@ window.openSlipModal = function(url, encodedNote, amount, ref) {
     slipModal.classList.add('show');
 };
 
-btnCloseSlipModal.onclick = () => slipModal.classList.remove('show');
-slipModal.onclick = (e) => { if (e.target === slipModal) slipModal.classList.remove('show'); };
+if (btnCloseSlipModal) btnCloseSlipModal.onclick = () => slipModal.classList.remove('show');
+if (slipModal) slipModal.onclick = (e) => { if (e.target === slipModal) slipModal.classList.remove('show'); };
 
 // Edit Category Modal
 window.openEditCatModal = function(id, currentCat, note) {
@@ -384,29 +448,37 @@ window.openEditCatModal = function(id, currentCat, note) {
     editCatModal.classList.add('show');
 };
 
-btnCloseEditCatModal.onclick = () => editCatModal.classList.remove('show');
-btnCancelEditCat.onclick = () => editCatModal.classList.remove('show');
+if (btnCloseEditCatModal) btnCloseEditCatModal.onclick = () => editCatModal.classList.remove('show');
+if (btnCancelEditCat) btnCancelEditCat.onclick = () => editCatModal.classList.remove('show');
 
-btnSaveEditCat.onclick = async () => {
-    const id = editTxId.value;
-    const newCat = editCategorySelect.value;
-    try {
-        const res = await fetch(`/api/transactions/${id}/category`, {
-            method: 'PATCH',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ category: newCat })
-        });
-        if (res.ok) {
-            editCatModal.classList.remove('show');
-            showToast('✅ เปลี่ยนหมวดหมู่เรียบร้อยแล้ว');
-            loadDashboardData();
-        } else {
-            showToast('⚠️ ไม่สามารถแก้ไขได้');
+if (btnSaveEditCat) {
+    btnSaveEditCat.onclick = async () => {
+        const id = editTxId.value;
+        const newCat = editCategorySelect.value;
+        try {
+            btnSaveEditCat.disabled = true;
+            btnSaveEditCat.textContent = 'กำลังบันทึก...';
+            const res = await fetch(`/api/transactions/${id}/category`, {
+                method: 'PATCH',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ category: newCat })
+            });
+            if (res.ok) {
+                editCatModal.classList.remove('show');
+                showToast('✅ เปลี่ยนหมวดหมู่เรียบร้อยแล้ว');
+                clearAllDashboardCache();
+                loadDashboardData(true);
+            } else {
+                showToast('⚠️ ไม่สามารถแก้ไขได้');
+            }
+        } catch (err) {
+            showToast('⚠️ เกิดข้อผิดพลาด');
+        } finally {
+            btnSaveEditCat.disabled = false;
+            btnSaveEditCat.textContent = 'บันทึกการเปลี่ยนแปลง';
         }
-    } catch (err) {
-        showToast('⚠️ เกิดข้อผิดพลาด');
-    }
-};
+    };
+}
 
 // Delete Transaction
 window.confirmDeleteTx = async function(id) {
@@ -414,8 +486,9 @@ window.confirmDeleteTx = async function(id) {
     try {
         const res = await fetch(`/api/transactions/${id}`, { method: 'DELETE' });
         if (res.ok) {
-            showToast('🗑️ ลบรายการเรียบร้อยแล้ว');
-            loadDashboardData();
+            showToast('ลบรายการเรียบร้อยแล้ว');
+            clearAllDashboardCache();
+            loadDashboardData(true);
         } else {
             showToast('⚠️ ไม่สามารถลบรายการได้');
         }
@@ -429,47 +502,61 @@ document.querySelectorAll('.preset-btn').forEach(btn => {
     btn.addEventListener('click', () => setDatePreset(btn.dataset.preset));
 });
 
-document.getElementById('btnApplyDate').addEventListener('click', () => {
-    state.startDate = document.getElementById('startDate').value;
-    state.endDate = document.getElementById('endDate').value;
-    document.querySelectorAll('.preset-btn').forEach(b => b.classList.remove('active'));
-    loadDashboardData();
-});
+const btnApplyDate = document.getElementById('btnApplyDate');
+if (btnApplyDate) {
+    btnApplyDate.addEventListener('click', () => {
+        state.startDate = document.getElementById('startDate').value;
+        state.endDate = document.getElementById('endDate').value;
+        document.querySelectorAll('.preset-btn').forEach(b => b.classList.remove('active'));
+        loadDashboardData(true);
+    });
+}
 
-document.getElementById('filterType').addEventListener('change', (e) => {
-    state.type = e.target.value;
-    loadDashboardData();
-});
+const filterType = document.getElementById('filterType');
+if (filterType) {
+    filterType.addEventListener('change', (e) => {
+        state.type = e.target.value;
+        loadDashboardData();
+    });
+}
 
 let debounceTimer = null;
-document.getElementById('searchInput').addEventListener('input', (e) => {
-    clearTimeout(debounceTimer);
-    debounceTimer = setTimeout(() => {
-        state.search = e.target.value;
-        loadDashboardData();
-    }, 400);
-});
+const searchInput = document.getElementById('searchInput');
+if (searchInput) {
+    searchInput.addEventListener('input', (e) => {
+        clearTimeout(debounceTimer);
+        debounceTimer = setTimeout(() => {
+            state.search = e.target.value;
+            loadDashboardData();
+        }, 300);
+    });
+}
 
 // Test Weekly Push Button
-btnTestPush.addEventListener('click', async () => {
-    if (!confirm('ต้องการทดสอบยิง Flex Message สรุปการใช้จ่ายเข้า LINE ของคุณทันทีหรือไม่?')) return;
-    try {
-        btnTestPush.disabled = true;
-        btnTestPush.innerHTML = '<span>⏳ กำลังส่ง...</span>';
-        const res = await fetch('/api/test-weekly-push', { method: 'POST' });
-        const data = await res.json();
-        if (res.ok && data.success) {
-            showToast('🚀 ส่ง Flex Message สรุปเข้า LINE สำเร็จแล้ว! ตรวจสอบที่ห้องแชทได้เลยครับ');
-        } else {
-            showToast('⚠️ ส่งไม่สำเร็จ: ' + (data.detail || data.error || 'โปรดตรวจสอบ Channel Token'));
+if (btnTestPush) {
+    btnTestPush.addEventListener('click', async () => {
+        if (!confirm('ต้องการทดสอบยิง Flex Message สรุปการใช้จ่ายเข้า LINE ของคุณทันทีหรือไม่?')) return;
+        try {
+            btnTestPush.disabled = true;
+            btnTestPush.innerHTML = '<span>กำลังส่ง...</span>';
+            const res = await fetch('/api/test-weekly-push', { method: 'POST' });
+            const data = await res.json();
+            if (res.ok && data.success) {
+                showToast('ส่ง Flex Message สรุปเข้า LINE สำเร็จแล้ว! ตรวจสอบที่ห้องแชทได้เลยครับ');
+            } else {
+                showToast('⚠️ ส่งไม่สำเร็จ: ' + (data.detail || data.error || 'โปรดตรวจสอบ Channel Token'));
+            }
+        } catch (err) {
+            showToast('⚠️ เกิดข้อผิดพลาดในการส่งข้อความ');
+        } finally {
+            btnTestPush.disabled = false;
+            btnTestPush.innerHTML = `
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"></path><path d="M13.73 21a2 2 0 0 1-3.46 0"></path></svg>
+                <span>ทดสอบ Push LINE</span>
+            `;
         }
-    } catch (err) {
-        showToast('⚠️ เกิดข้อผิดพลาดในการส่งข้อความ');
-    } finally {
-        btnTestPush.disabled = false;
-        btnTestPush.innerHTML = '<span>🔔 ทดสอบ Push LINE</span>';
-    }
-});
+    });
+}
 
 // Add Transaction / Initial Balance Modal Logic
 const createTxModal = document.getElementById('createTxModal');
@@ -492,7 +579,6 @@ if (btnTypeIncome && btnTypeExpense) {
         btnTypeExpense.classList.remove('active');
         createCategory.value = 'ยอดยกมา/เงินตั้งต้น';
     };
-
     btnTypeExpense.onclick = () => {
         newTxType = 'expense';
         btnTypeExpense.classList.add('active');
@@ -538,8 +624,9 @@ if (btnSubmitCreateTx) {
             });
             if (res.ok) {
                 createTxModal.classList.remove('show');
-                showToast('✅ บันทึกรายการสำเร็จเรียบร้อย');
-                loadDashboardData();
+                showToast('บันทึกรายการสำเร็จเรียบร้อย');
+                clearAllDashboardCache();
+                loadDashboardData(true);
             } else {
                 showToast('⚠️ ไม่สามารถบันทึกรายการได้');
             }
@@ -552,7 +639,7 @@ if (btnSubmitCreateTx) {
     };
 }
 
-// Initial Load
+// Initial Load - Set default to "This Month" (เดือนนี้)
 document.addEventListener('DOMContentLoaded', () => {
-    setDatePreset('today');
+    setDatePreset('month');
 });

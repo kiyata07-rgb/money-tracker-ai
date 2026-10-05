@@ -13,6 +13,8 @@ from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select, func, and_, desc
 
+from starlette.middleware.gzip import GZipMiddleware
+
 from linebot.v3.exceptions import InvalidSignatureError
 
 from app.config import settings
@@ -42,6 +44,8 @@ app = FastAPI(
     version="1.0.0",
     lifespan=lifespan
 )
+# GZip compression for faster JSON transfers
+app.add_middleware(GZipMiddleware, minimum_size=500)
 
 # Mount Static Files
 app.mount("/static", StaticFiles(directory="app/static"), name="static")
@@ -210,6 +214,99 @@ async def get_transactions_api(
         end_date=end_dt
     )
     return {"transactions": [t.to_dict() for t in txs]}
+
+@app.get("/api/dashboard-data")
+async def get_dashboard_data_api(
+    start_date: Optional[str] = Query(None),
+    end_date: Optional[str] = Query(None),
+    type: Optional[str] = Query(None),
+    category: Optional[str] = Query(None),
+    search: Optional[str] = Query(None),
+    limit: int = Query(100),
+    offset: int = Query(0),
+    user_id: Optional[str] = Query(None),
+    session: AsyncSession = Depends(get_db)
+):
+    """
+    ดึงข้อมูล Dashboard ทั้งหมดแบบรวมศูนย์ใน Endpoint เดียว (Summary, Daily Trend, และ Transactions)
+    เพื่อลด latency และตัด Network Round-trips
+    """
+    tz = ZoneInfo(settings.TIMEZONE)
+    start_dt = None
+    end_dt = None
+
+    if start_date:
+        d = datetime.strptime(start_date, "%Y-%m-%d").date()
+        start_dt = datetime.combine(d, time.min, tzinfo=tz)
+    if end_date:
+        d = datetime.strptime(end_date, "%Y-%m-%d").date()
+        end_dt = datetime.combine(d, time.max, tzinfo=tz)
+
+    # 1. Summary
+    summary = await expense_service.get_summary(session, user_id=user_id, start_date=start_dt, end_date=end_dt)
+
+    # 2. Daily Trend
+    trend_conditions = []
+    if user_id:
+        trend_conditions.append(Transaction.user_id == user_id)
+    if start_dt:
+        trend_conditions.append(Transaction.transaction_datetime >= start_dt)
+    if end_dt:
+        trend_conditions.append(Transaction.transaction_datetime <= end_dt)
+
+    where_clause = and_(*trend_conditions) if trend_conditions else True
+
+    trend_stmt = (
+        select(
+            func.date(Transaction.transaction_datetime).label("t_date"),
+            Transaction.type,
+            func.sum(Transaction.amount).label("amount")
+        )
+        .where(where_clause)
+        .group_by("t_date", Transaction.type)
+        .order_by("t_date")
+    )
+    trend_rows = (await session.execute(trend_stmt)).all()
+
+    daily_dict: Dict[str, Dict[str, float]] = {}
+    for r in trend_rows:
+        d_str = str(r[0])
+        t_type = r[1]
+        amt = float(r[2] or 0.0)
+        if d_str not in daily_dict:
+            daily_dict[d_str] = {"expense": 0.0, "income": 0.0}
+        if t_type == "expense":
+            daily_dict[d_str]["expense"] += amt
+        elif t_type == "income":
+            daily_dict[d_str]["income"] += amt
+
+    daily_trend = []
+    for d_str in sorted(daily_dict.keys()):
+        daily_trend.append({
+            "date": d_str,
+            "expense": daily_dict[d_str]["expense"],
+            "income": daily_dict[d_str]["income"]
+        })
+
+    summary["daily_trend"] = daily_trend
+
+    # 3. Transactions
+    txs = await expense_service.get_transactions(
+        session,
+        user_id=user_id,
+        limit=limit,
+        offset=offset,
+        tx_type=type,
+        category=category,
+        search=search,
+        start_date=start_dt,
+        end_date=end_dt
+    )
+
+    return {
+        "summary": summary,
+        "transactions": [t.to_dict() for t in txs]
+    }
 
 class CreateTransactionRequest(BaseModel):
     type: str = "income"  # 'income' or 'expense'

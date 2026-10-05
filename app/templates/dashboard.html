@@ -6,62 +6,66 @@
     <title>Money Tracker Pro | แดชบอร์ดสรุปรายรับ-รายจ่าย</title>
     <meta name="description" content="ระบบจัดการและวิเคราะห์รายรับรายจ่ายอัจฉริยะ เชื่อมต่อ LINE Bot และ AI สลิปโอนเงิน">
     
-    <!-- Google Fonts: Outfit & Prompt (Thai) -->
+    <!-- Google Fonts: Space Grotesk, Prompt, Outfit, JetBrains Mono -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700&family=Prompt:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Outfit:wght@400;500;600;700&family=Prompt:wght@300;400;500;600&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
     
     <!-- Chart.js CDN -->
     <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
     
-    <!-- Vanilla CSS -->
+    <!-- Hallmark Modern-Minimal CSS -->
     <link rel="stylesheet" href="/static/css/dashboard.css">
 </head>
 <body class="dark-theme">
-    <!-- Background Glow Effects -->
-    <div class="glow-bg glow-purple"></div>
-    <div class="glow-bg glow-emerald"></div>
-
     <div class="app-container">
         <!-- Header -->
         <header class="dashboard-header">
             <div class="brand-group">
-                <div class="brand-icon-box">
-                    <span class="brand-emoji">💸</span>
+                <div class="brand-icon-box" aria-hidden="true">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                        <line x1="12" y1="1" x2="12" y2="23"></line>
+                        <path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"></path>
+                    </svg>
                 </div>
                 <div>
-                    <h1 class="brand-title">Money Tracker <span class="badge-pro">PRO</span></h1>
+                    <div class="brand-title-wrap">
+                        <h1 class="brand-title">Money Tracker</h1>
+                        <span class="badge-pro">PRO</span>
+                    </div>
                     <p class="brand-subtitle">AI Financial Assistant & LINE Bot</p>
                 </div>
             </div>
 
             <div class="header-actions">
                 <button id="btnAddTransaction" class="btn btn-primary">
-                    <span>➕ บันทึกยอดยกมา / รายรับ</span>
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
+                    <span>บันทึกยอดยกมา / รายรับ</span>
                 </button>
 
                 <div class="schedule-pill" title="ระบบจะส่งรายงานสรุปสัปดาห์เข้า LINE ทุกวันจันทร์ เวลา 08:00 น.">
-                    <span class="pulsing-dot"></span>
+                    <span class="pulsing-dot" aria-hidden="true"></span>
                     <span>Push สรุป: จันทร์ 08:00 น.</span>
                 </div>
 
                 <button id="btnTestPush" class="btn btn-secondary" title="ทดสอบยิง Flex Message สรุปเข้า LINE ของคุณทันที">
-                    <span>🔔 ทดสอบ Push LINE</span>
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"></path><path d="M13.73 21a2 2 0 0 1-3.46 0"></path></svg>
+                    <span>ทดสอบ Push LINE</span>
                 </button>
 
-                <div class="datetime-pill" id="liveClock">
+                <div class="datetime-pill" id="liveClock" aria-label="เวลาปัจจุบัน">
                     --:--:--
                 </div>
             </div>
         </header>
 
         <!-- Filter Controls -->
-        <section class="filter-section card glass">
+        <section class="filter-section card" aria-label="ตัวกรองช่วงเวลา">
             <div class="filter-row">
-                <div class="date-presets" id="presetGroup">
-                    <button class="preset-btn active" data-preset="today" id="presetToday">วันนี้</button>
+                <div class="date-presets" id="presetGroup" role="group" aria-label="เลือกช่วงเวลาด่วน">
+                    <button class="preset-btn" data-preset="today" id="presetToday">วันนี้</button>
                     <button class="preset-btn" data-preset="week" id="presetWeek">7 วันล่าสุด</button>
-                    <button class="preset-btn" data-preset="month" id="presetMonth">เดือนนี้</button>
+                    <button class="preset-btn active" data-preset="month" id="presetMonth">เดือนนี้</button>
                     <button class="preset-btn" data-preset="all" id="presetAll">ทั้งหมด</button>
                 </div>
 
@@ -74,62 +78,70 @@
                 </div>
 
                 <div class="filter-dropdowns">
-                    <select id="filterType" class="select-input">
+                    <select id="filterType" class="select-input" aria-label="กรองประเภทธุรกรรม">
                         <option value="">ทุกประเภท (ทั้งหมด)</option>
                         <option value="expense">เฉพาะรายจ่าย (-)</option>
                         <option value="income">เฉพาะรายรับ (+)</option>
                     </select>
 
-                    <input type="text" id="searchInput" class="search-input" placeholder="🔍 ค้นหาบันทึก / ร้านค้า...">
+                    <input type="text" id="searchInput" class="search-input" placeholder="ค้นหาบันทึก / ร้านค้า..." aria-label="ค้นหารายการ">
                 </div>
             </div>
         </section>
 
         <!-- KPI Cards Grid -->
-        <section class="kpi-grid">
+        <section class="kpi-grid" aria-label="สรุปตัวเลขสำคัญ">
             <!-- Expense KPI -->
-            <div class="kpi-card card glass border-glow-rose">
+            <div class="kpi-card card border-card-rose">
                 <div class="kpi-header">
                     <span class="kpi-label">รายจ่ายรวม</span>
-                    <span class="kpi-icon-pill icon-rose">📉</span>
+                    <span class="kpi-icon-pill icon-rose" aria-hidden="true">
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="7" y1="7" x2="17" y2="17"></line><polyline points="17 7 17 17 7 17"></polyline></svg>
+                    </span>
                 </div>
-                <div class="kpi-value text-rose" id="kpiExpense">฿0.00</div>
+                <div class="kpi-value text-rose tabular-nums" id="kpiExpense">฿0.00</div>
                 <div class="kpi-footer">
                     <span id="kpiExpenseSub">เฉลี่ยต่อวัน ฿0.00</span>
                 </div>
             </div>
 
             <!-- Income KPI -->
-            <div class="kpi-card card glass border-glow-emerald">
+            <div class="kpi-card card border-card-emerald">
                 <div class="kpi-header">
                     <span class="kpi-label">รายรับรวม</span>
-                    <span class="kpi-icon-pill icon-emerald">📈</span>
+                    <span class="kpi-icon-pill icon-emerald" aria-hidden="true">
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="7" y1="17" x2="17" y2="7"></line><polyline points="7 7 17 7 17 17"></polyline></svg>
+                    </span>
                 </div>
-                <div class="kpi-value text-emerald" id="kpiIncome">฿0.00</div>
+                <div class="kpi-value text-emerald tabular-nums" id="kpiIncome">฿0.00</div>
                 <div class="kpi-footer">
                     <span id="kpiIncomeSub">จากเงินเดือน/โอนเข้า</span>
                 </div>
             </div>
 
             <!-- Balance KPI -->
-            <div class="kpi-card card glass border-glow-indigo">
+            <div class="kpi-card card border-card-cobalt">
                 <div class="kpi-header">
                     <span class="kpi-label">ยอดคงเหลือสุทธิ</span>
-                    <span class="kpi-icon-pill icon-indigo">💎</span>
+                    <span class="kpi-icon-pill icon-cobalt" aria-hidden="true">
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="16" rx="2"></rect><line x1="2" y1="10" x2="22" y2="10"></line></svg>
+                    </span>
                 </div>
-                <div class="kpi-value text-indigo" id="kpiBalance">฿0.00</div>
+                <div class="kpi-value text-cobalt tabular-nums" id="kpiBalance">฿0.00</div>
                 <div class="kpi-footer">
                     <span id="kpiBalanceStatus">สถานะการเงินปกติ</span>
                 </div>
             </div>
 
             <!-- Count KPI -->
-            <div class="kpi-card card glass border-glow-amber">
+            <div class="kpi-card card border-card-neutral">
                 <div class="kpi-header">
                     <span class="kpi-label">จำนวนรายการ</span>
-                    <span class="kpi-icon-pill icon-amber">🧾</span>
+                    <span class="kpi-icon-pill icon-neutral" aria-hidden="true">
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="8" y1="6" x2="21" y2="6"></line><line x1="8" y1="12" x2="21" y2="12"></line><line x1="8" y1="18" x2="21" y2="18"></line><line x1="3" y1="6" x2="3.01" y2="6"></line><line x1="3" y1="12" x2="3.01" y2="12"></line><line x1="3" y1="18" x2="3.01" y2="18"></line></svg>
+                    </span>
                 </div>
-                <div class="kpi-value text-amber" id="kpiCount">0 รายการ</div>
+                <div class="kpi-value text-neutral tabular-nums" id="kpiCount">0 รายการ</div>
                 <div class="kpi-footer">
                     <span id="kpiDaysCount">ช่วงเวลา 1 วัน</span>
                 </div>
@@ -139,7 +151,7 @@
         <!-- Analytics Charts Grid -->
         <section class="charts-grid">
             <!-- Category Donut Chart -->
-            <div class="chart-card card glass">
+            <div class="chart-card card">
                 <div class="card-header">
                     <div>
                         <h2 class="card-title">สัดส่วนค่าใช้จ่ายตามหมวดหมู่</h2>
@@ -152,7 +164,7 @@
             </div>
 
             <!-- Daily Spending Trend Chart -->
-            <div class="chart-card card glass">
+            <div class="chart-card card">
                 <div class="card-header">
                     <div>
                         <h2 class="card-title">แนวโน้มการใช้จ่ายรายวัน</h2>
@@ -166,7 +178,7 @@
         </section>
 
         <!-- Transactions History Table -->
-        <section class="table-section card glass">
+        <section class="table-section card">
             <div class="card-header space-between">
                 <div>
                     <h2 class="card-title">ประวัติรายการธุรกรรม</h2>
@@ -206,8 +218,8 @@
     <div id="slipModal" class="modal-backdrop">
         <div class="modal-card">
             <div class="modal-header">
-                <h3 class="modal-title">🧾 ภาพสลิปโอนเงิน</h3>
-                <button class="modal-close" id="btnCloseSlipModal">&times;</button>
+                <h3 class="modal-title">ภาพสลิปโอนเงิน</h3>
+                <button class="modal-close" id="btnCloseSlipModal" aria-label="ปิด">&times;</button>
             </div>
             <div class="modal-body text-center">
                 <img id="slipModalImage" src="" alt="ภาพสลิปโอนเงิน" class="slip-large-img">
@@ -220,8 +232,8 @@
     <div id="editCatModal" class="modal-backdrop">
         <div class="modal-card">
             <div class="modal-header">
-                <h3 class="modal-title">🏷️ เปลี่ยนหมวดหมู่รายการ</h3>
-                <button class="modal-close" id="btnCloseEditCatModal">&times;</button>
+                <h3 class="modal-title">เปลี่ยนหมวดหมู่รายการ</h3>
+                <button class="modal-close" id="btnCloseEditCatModal" aria-label="ปิด">&times;</button>
             </div>
             <div class="modal-body">
                 <p class="mb-3 text-muted" id="editModalItemName">-</p>
@@ -253,15 +265,15 @@
     <div id="createTxModal" class="modal-backdrop">
         <div class="modal-card">
             <div class="modal-header">
-                <h3 class="modal-title">➕ บันทึกรายการใหม่ / ยอดยกมา</h3>
-                <button class="modal-close" id="btnCloseCreateTxModal">&times;</button>
+                <h3 class="modal-title">บันทึกรายการใหม่ / ยอดยกมา</h3>
+                <button class="modal-close" id="btnCloseCreateTxModal" aria-label="ปิด">&times;</button>
             </div>
             <div class="modal-body">
                 <div class="form-group mb-3">
-                    <label class="form-label" style="display:block; margin-bottom: 6px; font-size: 0.85rem; color: #94A3B8;">ประเภทรายการ:</label>
+                    <label class="form-label" style="display:block; margin-bottom: 6px; font-size: 0.85rem; color: var(--color-ink-muted);">ประเภทรายการ:</label>
                     <div class="date-presets" style="display:flex; width: 100%;">
-                        <button type="button" class="preset-btn active" id="btnTypeIncome" style="flex:1;">🟢 รายรับ / ยอดยกมา (+)</button>
-                        <button type="button" class="preset-btn" id="btnTypeExpense" style="flex:1;">🔴 รายจ่าย (-)</button>
+                        <button type="button" class="preset-btn active" id="btnTypeIncome" style="flex:1;">รายรับ / ยอดยกมา (+)</button>
+                        <button type="button" class="preset-btn" id="btnTypeExpense" style="flex:1;">รายจ่าย (-)</button>
                     </div>
                 </div>
 
