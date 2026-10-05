@@ -1,0 +1,76 @@
+import logging
+from sqlalchemy.ext.asyncio import create_async_engine, async_sessionmaker, AsyncSession
+from sqlalchemy import text
+from app.config import settings
+from app.models import Base
+
+logger = logging.getLogger("money_tracker.database")
+
+db_url = settings.DATABASE_URL.strip() if settings.DATABASE_URL else ""
+
+# ตรวจสอบและแปลง URL สำหรับ asyncpg
+if db_url:
+    if db_url.startswith("postgres://"):
+        db_url = db_url.replace("postgres://", "postgresql+asyncpg://", 1)
+    elif db_url.startswith("postgresql://") and not db_url.startswith("postgresql+asyncpg://"):
+        db_url = db_url.replace("postgresql://", "postgresql+asyncpg://", 1)
+
+    # asyncpg expects 'ssl=' rather than 'sslmode='
+    if "postgresql+asyncpg" in db_url and "sslmode=" in db_url:
+        db_url = db_url.replace("sslmode=require", "ssl=require").replace("sslmode=prefer", "ssl=prefer").replace("sslmode=disable", "ssl=disable")
+else:
+    # Fallback to local SQLite if DATABASE_URL is not yet provided
+    logger.info("DATABASE_URL is empty, using local SQLite (money_tracker.db)")
+    db_url = "sqlite+aiosqlite:///money_tracker.db"
+
+is_postgres = "postgresql" in db_url
+connect_args = {}
+
+if is_postgres:
+    connect_args = {
+        "server_settings": {
+            "search_path": f"{settings.DB_SCHEMA}, public"
+        }
+    }
+
+engine = create_async_engine(
+    db_url,
+    echo=False,
+    connect_args=connect_args,
+    pool_pre_ping=True
+)
+
+AsyncSessionLocal = async_sessionmaker(
+    bind=engine,
+    class_=AsyncSession,
+    expire_on_commit=False,
+    autoflush=False
+)
+
+async def get_db():
+    async with AsyncSessionLocal() as session:
+        try:
+            yield session
+        finally:
+            await session.close()
+
+async def init_db():
+    """สร้างตารางใน Database หากยังไม่มี"""
+    global engine, AsyncSessionLocal
+    try:
+        async with engine.begin() as conn:
+            # ถ้าเป็น Postgres และ schema ไม่ใช่ public ให้สร้าง schema ก่อน
+            if is_postgres and settings.DB_SCHEMA != "public":
+                await conn.execute(text(f"CREATE SCHEMA IF NOT EXISTS {settings.DB_SCHEMA};"))
+            await conn.run_sync(Base.metadata.create_all)
+        logger.info(f"Database initialized successfully. Target: {'Supabase PostgreSQL' if is_postgres else 'Local SQLite'}")
+    except Exception as e:
+        logger.error(f"Error initializing database: {e}", exc_info=True)
+        # หากต่อ Postgres ไม่ผ่าน ให้สลับไป SQLite อัตโนมัติ เพื่อให้ระบบไม่ล่ม
+        if is_postgres and settings.USE_SQLITE_FALLBACK:
+            logger.warning("Falling back to local SQLite due to database connection error...")
+            engine = create_async_engine("sqlite+aiosqlite:///money_tracker.db", echo=False)
+            AsyncSessionLocal = async_sessionmaker(bind=engine, class_=AsyncSession, expire_on_commit=False)
+            async with engine.begin() as conn:
+                await conn.run_sync(Base.metadata.create_all)
+            logger.info("Initialized fallback SQLite database successfully.")

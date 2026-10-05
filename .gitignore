@@ -1,0 +1,11 @@
+.env
+__pycache__/
+*.pyc
+venv/
+.venv/
+.DS_Store
+storage/
+*.log
+*.db
+scratch/
+seed_demo.py
