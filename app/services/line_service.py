@@ -1364,7 +1364,7 @@ async def handle_line_event(event: Any, session: AsyncSession, base_url: str):
 # ========================================================
 
 def generate_rich_menu_image() -> bytes:
-    """สร้างภาพ Rich Menu ขนาด 2500x1686 สไตล์ Hallmark Dark Modern-Minimal สำหรับ LINE Bot"""
+    """สร้างภาพ Rich Menu ขนาด 2500x1686 สไตล์ Hallmark Dark Modern-Minimal ขนาดตัวหนังสือใหญ่ คมชัดพิเศษ"""
     import io
     import os
     from PIL import Image, ImageDraw, ImageFont
@@ -1379,70 +1379,56 @@ def generate_rich_menu_image() -> bytes:
     font_med_path = os.path.join(base_dir, "static", "fonts", "Prompt-Medium.ttf")
 
     try:
-        font_title = ImageFont.truetype(font_bold_path, 58)
-        font_sub = ImageFont.truetype(font_med_path, 32)
-        font_badge = ImageFont.truetype(font_bold_path, 24)
-        font_hint = ImageFont.truetype(font_med_path, 28)
+        font_title = ImageFont.truetype(font_bold_path, 105)
+        font_sub = ImageFont.truetype(font_med_path, 52)
+        font_tag = ImageFont.truetype(font_bold_path, 38)
     except Exception as e:
         logger.warning(f"Could not load custom TrueType font: {e}, falling back to default")
         font_title = ImageFont.load_default()
         font_sub = ImageFont.load_default()
-        font_badge = ImageFont.load_default()
-        font_hint = ImageFont.load_default()
+        font_tag = ImageFont.load_default()
 
     cells = [
         {
             "col": 0, "row": 0,
             "title": "สรุปวันนี้",
-            "sub": "ยอดใช้จ่ายและรายรับวันนี้",
-            "badge": "DAILY DIGEST",
-            "hint": "แตะเพื่อดูสรุป ›",
-            "color": (59, 130, 246),  # Cobalt
+            "sub": "ยอดใช้จ่ายและรายรับ",
+            "color": (59, 130, 246),  # Cobalt #3B82F6
             "icon": "today"
         },
         {
             "col": 1, "row": 0,
             "title": "สรุปเดือนนี้",
-            "sub": "สถิติภาพรวมประจำเดือน",
-            "badge": "MONTHLY OVERVIEW",
-            "hint": "แตะเพื่อดูสรุป ›",
-            "color": (16, 185, 129),  # Emerald
+            "sub": "สถิติภาพรวมทั้งเดือน",
+            "color": (16, 185, 129),  # Emerald #10B981
             "icon": "month"
         },
         {
             "col": 2, "row": 0,
-            "title": "Web Dashboard",
-            "sub": "เปิดดูกราฟและจัดการข้อมูล",
-            "badge": "PRO DASHBOARD",
-            "hint": "แตะเปิดหน้าเว็บ ›",
-            "color": (99, 102, 241),  # Indigo
+            "title": "Dashboard",
+            "sub": "กราฟและจัดการข้อมูล",
+            "color": (99, 102, 241),  # Indigo #6366F1
             "icon": "web"
         },
         {
             "col": 0, "row": 1,
-            "title": "บันทึกเงินตั้งต้น",
-            "sub": "ยอดยกมา / เงินเดือนโอนเข้า",
-            "badge": "INITIAL BALANCE",
-            "hint": "แตะเพื่อบันทึก ›",
-            "color": (245, 158, 11),  # Amber
+            "title": "เงินตั้งต้น",
+            "sub": "ยอดยกมา / เงินเข้า",
+            "color": (245, 158, 11),  # Amber #F59E0B
             "icon": "balance"
         },
         {
             "col": 1, "row": 1,
-            "title": "กระปุกออมเงิน",
-            "sub": "เป้าหมายและเงินเก็บสะสม",
-            "badge": "SAVINGS GOALS",
-            "hint": "แตะดูกระปุกเงิน ›",
-            "color": (244, 63, 94),  # Rose
+            "title": "ออมเงิน",
+            "sub": "กระปุกเป้าหมายเงินเก็บ",
+            "color": (244, 63, 94),  # Rose #F43F5E
             "icon": "savings"
         },
         {
             "col": 2, "row": 1,
-            "title": "ปรึกษา AI Coach",
-            "sub": "วิเคราะห์และวางแผนการเงิน",
-            "badge": "SMART ADVISOR",
-            "hint": "แตะเพื่อปรึกษา ›",
-            "color": (139, 92, 246),  # Violet
+            "title": "AI Coach",
+            "sub": "วิเคราะห์และวางแผน",
+            "color": (139, 92, 246),  # Violet #8B5CF6
             "icon": "coach"
         }
     ]
@@ -1451,34 +1437,34 @@ def generate_rich_menu_image() -> bytes:
     row_h = height // 2
 
     def draw_icon(draw, cx, cy, icon_type, color):
-        r = 65
-        draw.ellipse([cx - r, cy - r, cx + r, cy + r], fill=(24, 32, 50), outline=color, width=3)
+        r = 115
+        draw.ellipse([cx - r, cy - r, cx + r, cy + r], fill=(22, 30, 48), outline=color, width=5)
         if icon_type == 'today':
-            draw.ellipse([cx - 24, cy - 24, cx + 24, cy + 24], fill=color)
-            for dx, dy in [(0, -38), (0, 38), (-38, 0), (38, 0), (-26, -26), (26, -26), (-26, 26), (26, 26)]:
-                draw.line([cx + dx*0.7, cy + dy*0.7, cx + dx, cy + dy], fill=color, width=4)
+            draw.ellipse([cx - 42, cy - 42, cx + 42, cy + 42], fill=color)
+            for dx, dy in [(0, -68), (0, 68), (-68, 0), (68, 0), (-48, -48), (48, -48), (-48, 48), (48, 48)]:
+                draw.line([cx + dx*0.75, cy + dy*0.75, cx + dx, cy + dy], fill=color, width=7)
         elif icon_type == 'month':
-            draw.rectangle([cx - 32, cy + 8, cx - 14, cy + 28], fill=color)
-            draw.rectangle([cx - 9, cy - 10, cx + 9, cy + 28], fill=color)
-            draw.rectangle([cx + 14, cy - 28, cx + 32, cy + 28], fill=color)
+            draw.rounded_rectangle([cx - 58, cy + 12, cx - 22, cy + 50], radius=4, fill=color)
+            draw.rounded_rectangle([cx - 18, cy - 20, cx + 18, cy + 50], radius=4, fill=color)
+            draw.rounded_rectangle([cx + 22, cy - 52, cx + 58, cy + 50], radius=4, fill=color)
         elif icon_type == 'web':
-            draw.rectangle([cx - 28, cy - 24, cx + 28, cy + 24], outline=color, width=4)
-            draw.line([cx - 28, cy - 10, cx + 28, cy - 10], fill=color, width=4)
-            draw.line([cx - 6, cy - 10, cx - 6, cy + 24], fill=color, width=4)
+            draw.rounded_rectangle([cx - 52, cy - 44, cx + 52, cy + 44], radius=10, outline=color, width=7)
+            draw.line([cx - 52, cy - 16, cx + 52, cy - 16], fill=color, width=7)
+            draw.line([cx - 10, cy - 16, cx - 10, cy + 44], fill=color, width=7)
         elif icon_type == 'balance':
-            draw.rounded_rectangle([cx - 30, cy - 20, cx + 30, cy + 22], radius=6, outline=color, width=4)
-            draw.arc([cx - 20, cy - 30, cx + 20, cy - 10], start=180, end=360, fill=color, width=4)
-            draw.ellipse([cx + 10, cy - 1, cx + 18, cy + 7], fill=color)
+            draw.rounded_rectangle([cx - 56, cy - 36, cx + 56, cy + 42], radius=12, outline=color, width=7)
+            draw.arc([cx - 36, cy - 56, cx + 36, cy - 16], start=180, end=360, fill=color, width=7)
+            draw.ellipse([cx + 16, cy - 2, cx + 34, cy + 16], fill=color)
         elif icon_type == 'savings':
-            draw.ellipse([cx - 28, cy - 28, cx + 28, cy + 28], outline=color, width=4)
-            draw.ellipse([cx - 16, cy - 16, cx + 16, cy + 16], outline=color, width=4)
-            draw.ellipse([cx - 6, cy - 6, cx + 6, cy + 6], fill=color)
+            draw.ellipse([cx - 52, cy - 52, cx + 52, cy + 52], outline=color, width=7)
+            draw.ellipse([cx - 30, cy - 30, cx + 30, cy + 30], outline=color, width=7)
+            draw.ellipse([cx - 12, cy - 12, cx + 12, cy + 12], fill=color)
         elif icon_type == 'coach':
-            draw.polygon([(cx, cy - 32), (cx + 8, cy - 8), (cx + 32, cy), (cx + 8, cy + 8), (cx, cy + 32), (cx - 8, cy + 8), (cx - 32, cy), (cx - 8, cy - 8)], fill=color)
-            draw.ellipse([cx - 4, cy - 4, cx + 4, cy + 4], fill=(255, 255, 255))
+            draw.polygon([(cx, cy - 60), (cx + 16, cy - 16), (cx + 60, cy), (cx + 16, cy + 16), (cx, cy + 60), (cx - 16, cy + 16), (cx - 60, cy), (cx - 16, cy - 16)], fill=color)
+            draw.ellipse([cx - 8, cy - 8, cx + 8, cy + 8], fill=(255, 255, 255))
 
-    pad_x = 24
-    pad_y = 20
+    pad_x = 20
+    pad_y = 18
 
     for cell in cells:
         x1 = cell['col'] * col_w + pad_x
@@ -1486,41 +1472,30 @@ def generate_rich_menu_image() -> bytes:
         x2 = (cell['col'] + 1) * col_w - pad_x
         y2 = (cell['row'] + 1) * row_h - pad_y
 
-        # Modern minimal card container
-        draw.rounded_rectangle([x1, y1, x2, y2], radius=24, fill=(18, 25, 41), outline=(35, 48, 74), width=3)
+        # Modern minimal solid card surface
+        draw.rounded_rectangle([x1, y1, x2, y2], radius=32, fill=(18, 25, 41), outline=(36, 50, 78), width=4)
 
-        # Top accent hairline stripe
-        draw.rounded_rectangle([x1 + 30, y1 + 10, x2 - 30, y1 + 16], radius=3, fill=cell['color'])
+        # Accent top border bar
+        draw.rounded_rectangle([x1 + 35, y1 + 16, x2 - 35, y1 + 26], radius=5, fill=cell['color'])
 
         cx = (x1 + x2) // 2
 
-        # 1. Badge Pill
-        badge_text = cell['badge']
-        try:
-            bbox = font_badge.getbbox(badge_text)
-            bw = bbox[2] - bbox[0] + 28
-            bh = bbox[3] - bbox[1] + 14
-        except Exception:
-            bw, bh = 220, 36
-        bx1 = cx - bw // 2
-        by1 = y1 + 55
-        draw.rounded_rectangle([bx1, by1, bx1 + bw, by1 + bh], radius=6, fill=(12, 17, 28), outline=cell['color'], width=2)
-        draw.text((cx, by1 + bh//2 - 2), badge_text, font=font_badge, fill=cell['color'], anchor='mm')
-
-        # 2. Icon in center
+        # Icon placement
         icon_y = y1 + 250
         draw_icon(draw, cx, icon_y, cell['icon'], cell['color'])
 
-        # 3. Main Title
-        draw.text((cx, y1 + 430), cell['title'], font=font_title, fill=(248, 250, 252), anchor='mm')
+        # Main Title - HUGE (105px)
+        draw.text((cx, y1 + 500), cell['title'], font=font_title, fill=(255, 255, 255), anchor='mm')
 
-        # 4. Subtitle
-        draw.text((cx, y1 + 520), cell['sub'], font=font_sub, fill=(148, 163, 184), anchor='mm')
+        # Subtitle - Crisp and legible (52px)
+        draw.text((cx, y1 + 625), cell['sub'], font=font_sub, fill=(160, 174, 192), anchor='mm')
 
-        # 5. Bottom tap hint bar
-        hint_y = y2 - 70
-        draw.rounded_rectangle([cx - 145, hint_y - 22, cx + 145, hint_y + 22], radius=16, fill=(26, 36, 56))
-        draw.text((cx, hint_y), cell['hint'], font=font_hint, fill=(203, 213, 225), anchor='mm')
+        # Sleek bottom action tag
+        btn_w = 320
+        btn_h = 74
+        btn_y = y2 - 75
+        draw.rounded_rectangle([cx - btn_w//2, btn_y - btn_h//2, cx + btn_w//2, btn_y + btn_h//2], radius=20, fill=(27, 38, 60), outline=(48, 64, 96), width=2)
+        draw.text((cx, btn_y - 2), 'แตะเพื่อเลือก ›', font=font_tag, fill=cell['color'], anchor='mm')
 
     buf = io.BytesIO()
     img.save(buf, format="PNG")
@@ -1561,22 +1536,22 @@ async def setup_default_rich_menu(base_url: str) -> dict:
                 ),
                 RichMenuArea(
                     bounds=RichMenuBounds(x=0, y=843, width=833, height=843),
-                    action=MessageAction(text="ยอดยกมา")
+                    action=MessageAction(text="เงินตั้งต้น")
                 ),
                 RichMenuArea(
                     bounds=RichMenuBounds(x=833, y=843, width=833, height=843),
-                    action=MessageAction(text="เป้าหมายออมเงิน")
+                    action=MessageAction(text="ออมเงิน")
                 ),
                 RichMenuArea(
                     bounds=RichMenuBounds(x=1666, y=843, width=834, height=843),
-                    action=MessageAction(text="ปรึกษา AI Coach")
+                    action=MessageAction(text="AI Coach")
                 )
             ]
 
             rich_menu_req = RichMenuRequest(
                 size=RichMenuSize(width=2500, height=1686),
                 selected=True,
-                name="MoneyTrackerHallmarkMenu",
+                name="MoneyTrackerHallmarkMenuV2",
                 chat_bar_text="💰 เมนูการเงิน",
                 areas=areas
             )
