@@ -5,8 +5,9 @@ from datetime import datetime, time, timedelta
 from zoneinfo import ZoneInfo
 from typing import Optional, List, Dict, Any
 
+import re
 from fastapi import FastAPI, Request, Header, HTTPException, Depends, Query, status
-from fastapi.responses import HTMLResponse, RedirectResponse, JSONResponse, Response
+from fastapi.responses import HTMLResponse, RedirectResponse, JSONResponse, Response, FileResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from pydantic import BaseModel
@@ -47,9 +48,61 @@ app = FastAPI(
 # GZip compression for faster JSON transfers
 app.add_middleware(GZipMiddleware, minimum_size=500)
 
-# Mount Static Files
-app.mount("/static", StaticFiles(directory="app/static"), name="static")
+# ========================================================
+# Slip Image Handler (Multi-tier: Disk -> DB Cache -> LINE API on-demand)
+# ========================================================
+@app.get("/static/slips/{filename}")
+async def get_slip_image(filename: str, session: AsyncSession = Depends(get_db)):
+    """ให้เข้าถึงภาพสลิปได้ตลอดเวลา รองรับทั้ง Disk, Database Cache และ Auto-fetch จาก LINE"""
+    # 1. เช็คจาก local storage disk
+    file_path = os.path.join(settings.SLIP_STORAGE_DIR, filename)
+    if os.path.exists(file_path):
+        return FileResponse(file_path, media_type="image/jpeg", headers={"Cache-Control": "public, max-age=86400"})
+    
+    # 2. เช็คจาก app/static/slips
+    alt_path = os.path.join("app", "static", "slips", filename)
+    if os.path.exists(alt_path):
+        return FileResponse(alt_path, media_type="image/jpeg", headers={"Cache-Control": "public, max-age=86400"})
+
+    # 3. เช็คจาก Supabase slip_images table
+    try:
+        from app.models import SlipImage
+        result = await session.execute(select(SlipImage).where(SlipImage.filename == filename))
+        cached = result.scalar_one_or_none()
+        if cached and cached.image_data:
+            os.makedirs(settings.SLIP_STORAGE_DIR, exist_ok=True)
+            with open(file_path, "wb") as f:
+                f.write(cached.image_data)
+            return Response(content=cached.image_data, media_type="image/jpeg", headers={"Cache-Control": "public, max-age=86400"})
+    except Exception as e:
+        logger.warning(f"Could not load slip from slip_images table: {e}")
+
+    # 4. On-demand fetch จาก LINE Messaging API ผ่าน message_id
+    match = re.match(r"slip_(\d+)_", filename)
+    if match:
+        msg_id = match.group(1)
+        try:
+            image_bytes = await line_service.download_line_image(msg_id)
+            if image_bytes:
+                os.makedirs(settings.SLIP_STORAGE_DIR, exist_ok=True)
+                with open(file_path, "wb") as f:
+                    f.write(image_bytes)
+                try:
+                    from app.models import SlipImage
+                    slip_record = SlipImage(filename=filename, image_data=image_bytes)
+                    session.add(slip_record)
+                    await session.commit()
+                except Exception:
+                    pass
+                return Response(content=image_bytes, media_type="image/jpeg", headers={"Cache-Control": "public, max-age=86400"})
+        except Exception as e:
+            logger.warning(f"Could not fetch slip on demand from LINE for {filename}: {e}")
+
+    raise HTTPException(status_code=404, detail="Slip image not found")
+
+# Mount Static Files (Mount specific prefix BEFORE general /static)
 app.mount("/static/slips", StaticFiles(directory=settings.SLIP_STORAGE_DIR), name="slips")
+app.mount("/static", StaticFiles(directory="app/static"), name="static")
 
 # Templates
 templates = Jinja2Templates(directory="app/templates")

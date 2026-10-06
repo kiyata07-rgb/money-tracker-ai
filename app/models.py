@@ -1,6 +1,6 @@
 from datetime import datetime
 from zoneinfo import ZoneInfo
-from sqlalchemy import Column, Integer, String, Float, Text, DateTime, func
+from sqlalchemy import Column, Integer, String, Float, Text, DateTime, LargeBinary, func
 from sqlalchemy.orm import declarative_base
 
 Base = declarative_base()
@@ -142,4 +142,12 @@ class RecurringBill(Base):
             "is_active": bool(self.is_active),
             "note": self.note or ""
         }
+
+class SlipImage(Base):
+    __tablename__ = "slip_images"
+
+    filename = Column(String(255), primary_key=True)
+    image_data = Column(LargeBinary, nullable=False)
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+
 

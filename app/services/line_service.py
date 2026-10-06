@@ -1178,8 +1178,24 @@ async def handle_line_event(event: Any, session: AsyncSession, base_url: str):
             # บันทึกไฟล์ภาพสลิปลง disk
             file_name = f"slip_{msg_id}_{int(current_time.timestamp())}.jpg"
             file_path = os.path.join(settings.SLIP_STORAGE_DIR, file_name)
+            os.makedirs(settings.SLIP_STORAGE_DIR, exist_ok=True)
             with open(file_path, "wb") as f:
                 f.write(image_bytes)
+            
+            # สำรองลง app/static/slips
+            alt_dir = os.path.join("app", "static", "slips")
+            os.makedirs(alt_dir, exist_ok=True)
+            with open(os.path.join(alt_dir, file_name), "wb") as f:
+                f.write(image_bytes)
+
+            # บันทึกลง database table SlipImage
+            try:
+                from app.models import SlipImage
+                slip_record = SlipImage(filename=file_name, image_data=image_bytes)
+                session.add(slip_record)
+                await session.flush()
+            except Exception as e:
+                logger.warning(f"Could not persist slip to database cache: {e}")
             
             slip_web_url = f"{base_url}/static/slips/{file_name}"
 
