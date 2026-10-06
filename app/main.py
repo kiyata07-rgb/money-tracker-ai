@@ -49,12 +49,12 @@ app = FastAPI(
 app.add_middleware(GZipMiddleware, minimum_size=500)
 
 # ========================================================
-# Slip Image Handler (Multi-tier: Disk -> DB Cache -> LINE API on-demand)
+# Slip Image Handler (Railway 5GB Volume -> LINE API fallback)
 # ========================================================
-@app.get("/static/slips/{filename}")
+@app.api_route("/static/slips/{filename}", methods=["GET", "HEAD"])
 async def get_slip_image(filename: str, session: AsyncSession = Depends(get_db)):
-    """ให้เข้าถึงภาพสลิปได้ตลอดเวลา รองรับทั้ง Disk, Database Cache และ Auto-fetch จาก LINE"""
-    # 1. เช็คจาก local storage disk
+    """ให้เข้าถึงภาพสลิปได้ตลอดเวลา รองรับทั้ง Railway 5GB Volume, app/static/slips และ LINE API on-demand"""
+    # 1. เช็คจาก Railway persistent volume disk (/app/storage/slips)
     file_path = os.path.join(settings.SLIP_STORAGE_DIR, filename)
     if os.path.exists(file_path):
         return FileResponse(file_path, media_type="image/jpeg", headers={"Cache-Control": "public, max-age=86400"})
@@ -64,7 +64,7 @@ async def get_slip_image(filename: str, session: AsyncSession = Depends(get_db))
     if os.path.exists(alt_path):
         return FileResponse(alt_path, media_type="image/jpeg", headers={"Cache-Control": "public, max-age=86400"})
 
-    # 3. เช็คจาก Supabase slip_images table
+    # 3. เช็คจาก Supabase slip_images table (กรณีมีไฟล์เก่าที่เคยบันทึกไว้)
     try:
         from app.models import SlipImage
         result = await session.execute(select(SlipImage).where(SlipImage.filename == filename))
@@ -75,7 +75,7 @@ async def get_slip_image(filename: str, session: AsyncSession = Depends(get_db))
                 f.write(cached.image_data)
             return Response(content=cached.image_data, media_type="image/jpeg", headers={"Cache-Control": "public, max-age=86400"})
     except Exception as e:
-        logger.warning(f"Could not load slip from slip_images table: {e}")
+        logger.debug(f"Could not load slip from slip_images table: {e}")
 
     # 4. On-demand fetch จาก LINE Messaging API ผ่าน message_id
     match = re.match(r"slip_(\d+)_", filename)
@@ -84,24 +84,17 @@ async def get_slip_image(filename: str, session: AsyncSession = Depends(get_db))
         try:
             image_bytes = await line_service.download_line_image(msg_id)
             if image_bytes:
+                # บันทึกเก็บไว้บน Railway 5GB Persistent Volume อย่างถาวร
                 os.makedirs(settings.SLIP_STORAGE_DIR, exist_ok=True)
                 with open(file_path, "wb") as f:
                     f.write(image_bytes)
-                try:
-                    from app.models import SlipImage
-                    slip_record = SlipImage(filename=filename, image_data=image_bytes)
-                    session.add(slip_record)
-                    await session.commit()
-                except Exception:
-                    pass
                 return Response(content=image_bytes, media_type="image/jpeg", headers={"Cache-Control": "public, max-age=86400"})
         except Exception as e:
             logger.warning(f"Could not fetch slip on demand from LINE for {filename}: {e}")
 
     raise HTTPException(status_code=404, detail="Slip image not found")
 
-# Mount Static Files (Mount specific prefix BEFORE general /static)
-app.mount("/static/slips", StaticFiles(directory=settings.SLIP_STORAGE_DIR), name="slips")
+# Mount General Static Files
 app.mount("/static", StaticFiles(directory="app/static"), name="static")
 
 # Templates

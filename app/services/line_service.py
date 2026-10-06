@@ -1188,15 +1188,6 @@ async def handle_line_event(event: Any, session: AsyncSession, base_url: str):
             with open(os.path.join(alt_dir, file_name), "wb") as f:
                 f.write(image_bytes)
 
-            # บันทึกลง database table SlipImage
-            try:
-                from app.models import SlipImage
-                slip_record = SlipImage(filename=file_name, image_data=image_bytes)
-                session.add(slip_record)
-                await session.flush()
-            except Exception as e:
-                logger.warning(f"Could not persist slip to database cache: {e}")
-            
             slip_web_url = f"{base_url}/static/slips/{file_name}"
 
             # สกัดข้อมูลจากสลิปหรือใบเสร็จด้วย AI
