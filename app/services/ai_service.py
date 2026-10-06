@@ -228,7 +228,7 @@ async def parse_financial_document(image_bytes: bytes, current_time: datetime = 
    - store_name: ชื่อร้านค้า (เช่น "7-Eleven สาขา...", "Lotus's go fresh", "Starbucks")
    - total_amount: ยอดเงินรวมสุทธิ (float)
    - transaction_datetime: วันที่เวลาที่ออกใบเสร็จ (YYYY-MM-DDTHH:MM:SS)
-   - items: รายการสินค้าที่ตรวจพบ (array ของ objects: [{"name": "นมสด", "qty": 1, "price": 27.0}])
+   - items: รายการสินค้าที่ตรวจพบ (array ของ objects: [{{"name": "นมสด", "qty": 1, "price": 27.0}}])
    - category: หมวดหมู่รวม (เช่น อาหารและเครื่องดื่ม, ของใช้, ช้อปปิ้ง)
    - note: สรุปสั้นๆ เช่น "ซื้อของ 7-Eleven 3 รายการ"
    - type: "expense"

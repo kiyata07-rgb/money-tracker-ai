@@ -1171,85 +1171,92 @@ async def handle_line_event(event: Any, session: AsyncSession, base_url: str):
     # 2. รูปภาพสลิปโอนเงิน (Image OCR)
     # ========================================================
     elif isinstance(event, MessageEvent) and isinstance(event.message, ImageMessageContent):
-        msg_id = event.message.id
-        image_bytes = await download_line_image(msg_id)
+        try:
+            msg_id = event.message.id
+            image_bytes = await download_line_image(msg_id)
 
-        # บันทึกไฟล์ภาพสลิปลง disk
-        file_name = f"slip_{msg_id}_{int(current_time.timestamp())}.jpg"
-        file_path = os.path.join(settings.SLIP_STORAGE_DIR, file_name)
-        with open(file_path, "wb") as f:
-            f.write(image_bytes)
-        
-        slip_web_url = f"{base_url}/static/slips/{file_name}"
+            # บันทึกไฟล์ภาพสลิปลง disk
+            file_name = f"slip_{msg_id}_{int(current_time.timestamp())}.jpg"
+            file_path = os.path.join(settings.SLIP_STORAGE_DIR, file_name)
+            with open(file_path, "wb") as f:
+                f.write(image_bytes)
+            
+            slip_web_url = f"{base_url}/static/slips/{file_name}"
 
-        # สกัดข้อมูลจากสลิปหรือใบเสร็จด้วย AI
-        doc_info = await ai_service.parse_financial_document(image_bytes, current_time=current_time)
+            # สกัดข้อมูลจากสลิปหรือใบเสร็จด้วย AI
+            doc_info = await ai_service.parse_financial_document(image_bytes, current_time=current_time)
 
-        if not doc_info.get("is_valid"):
-            await reply_message(event.reply_token, [
-                TextMessage(text="📷 ขออภัยครับ รูปนี้อาจไม่ใช่สลิปโอนเงินหรือใบเสร็จรับเงินที่ชัดเจน กรุณาลองส่งรูปใหม่อีกครั้ง หรือพิมพ์บันทึกเป็นข้อความแทนได้ครับ")
-            ])
-            return
-
-        doc_type = doc_info.get("doc_type", "slip")
-        slip_ref = doc_info.get("slip_ref")
-
-        # ตรวจสอบเอกสารซ้ำ
-        if slip_ref:
-            duplicate = await expense_service.check_duplicate_slip(session, slip_ref)
-            if duplicate:
-                dup_flex = create_duplicate_slip_flex(duplicate, dashboard_url)
+            if not doc_info.get("is_valid"):
                 await reply_message(event.reply_token, [
-                    FlexMessage(alt_text="เอกสารนี้ถูกบันทึกไปแล้ว", contents=dup_flex)
+                    TextMessage(text="📷 ขออภัยครับ รูปนี้อาจไม่ใช่สลิปโอนเงินหรือใบเสร็จรับเงินที่ชัดเจน กรุณาลองส่งรูปใหม่อีกครั้ง หรือพิมพ์บันทึกเป็นข้อความแทนได้ครับ")
                 ])
                 return
 
-        # กรณีใบเสร็จร้านค้า / ซูเปอร์มาร์เก็ต
-        if doc_type == "receipt":
-            store_name = doc_info.get("store_name", "ร้านค้า")
-            total_amount = float(doc_info.get("total_amount") or doc_info.get("amount") or 0.0)
-            items = doc_info.get("items", [])
-            item_summary = ", ".join([it.get("name", "") for it in items[:3]]) if items else ""
-            note = f"ซื้อของ {store_name}" + (f" ({item_summary})" if item_summary else "")
+            doc_type = doc_info.get("doc_type", "slip")
+            slip_ref = doc_info.get("slip_ref")
 
-            tx_data = {
-                "user_id": user_id,
-                "type": "expense",
-                "category": doc_info.get("category", "ช้อปปิ้ง"),
-                "amount": total_amount,
-                "note": note,
-                "payment_method": doc_info.get("payment_method", "โอนเงิน"),
-                "transaction_datetime": doc_info.get("transaction_datetime"),
-                "slip_url": slip_web_url,
-                "slip_ref": slip_ref,
-                "bank_name": store_name,
-                "source": "receipt"
-            }
-            tx = await expense_service.create_transaction(session, tx_data)
-            flex = create_receipt_success_flex(store_name, total_amount, items, tx.category, dashboard_url)
+            # ตรวจสอบเอกสารซ้ำ
+            if slip_ref:
+                duplicate = await expense_service.check_duplicate_slip(session, slip_ref)
+                if duplicate:
+                    dup_flex = create_duplicate_slip_flex(duplicate, dashboard_url)
+                    await reply_message(event.reply_token, [
+                        FlexMessage(alt_text="เอกสารนี้ถูกบันทึกไปแล้ว", contents=dup_flex)
+                    ])
+                    return
+
+            # กรณีใบเสร็จร้านค้า / ซูเปอร์มาร์เก็ต
+            if doc_type == "receipt":
+                store_name = doc_info.get("store_name", "ร้านค้า")
+                total_amount = float(doc_info.get("total_amount") or doc_info.get("amount") or 0.0)
+                items = doc_info.get("items", [])
+                item_summary = ", ".join([it.get("name", "") for it in items[:3]]) if items else ""
+                note = f"ซื้อของ {store_name}" + (f" ({item_summary})" if item_summary else "")
+
+                tx_data = {
+                    "user_id": user_id,
+                    "type": "expense",
+                    "category": doc_info.get("category", "ช้อปปิ้ง"),
+                    "amount": total_amount,
+                    "note": note,
+                    "payment_method": doc_info.get("payment_method", "โอนเงิน"),
+                    "transaction_datetime": doc_info.get("transaction_datetime"),
+                    "slip_url": slip_web_url,
+                    "slip_ref": slip_ref,
+                    "bank_name": store_name,
+                    "source": "receipt"
+                }
+                tx = await expense_service.create_transaction(session, tx_data)
+                flex = create_receipt_success_flex(store_name, total_amount, items, tx.category, dashboard_url)
+                await reply_message(event.reply_token, [
+                    FlexMessage(alt_text=f"บันทึกใบเสร็จ {store_name} ฿{total_amount:,.2f}", contents=flex)
+                ])
+                return
+            else:
+                # สลิปโอนเงินธนาคารปกติ
+                tx_data = {
+                    "user_id": user_id,
+                    "type": doc_info.get("type", "expense"),
+                    "category": doc_info.get("category", "อื่นๆ"),
+                    "amount": float(doc_info.get("amount", 0.0)),
+                    "note": doc_info.get("note") or f"โอนเงินให้ {doc_info.get('receiver_name', '')}".strip(),
+                    "payment_method": "โอนเงิน",
+                    "transaction_datetime": doc_info.get("transaction_datetime"),
+                    "slip_url": slip_web_url,
+                    "slip_ref": slip_ref,
+                    "bank_name": doc_info.get("bank_name"),
+                    "source": "slip"
+                }
+                tx = await expense_service.create_transaction(session, tx_data)
+                flex = create_transaction_success_flex(tx, dashboard_url)
+                await reply_message(event.reply_token, [
+                    FlexMessage(alt_text=f"บันทึกสลิป {tx.category} ฿{tx.amount:,.2f} เรียบร้อย", contents=flex)
+                ])
+                return
+        except Exception as e:
+            logger.error(f"Error handling image slip message: {e}", exc_info=True)
             await reply_message(event.reply_token, [
-                FlexMessage(alt_text=f"บันทึกใบเสร็จ {store_name} ฿{total_amount:,.2f}", contents=flex)
-            ])
-            return
-        else:
-            # สลิปโอนเงินธนาคารปกติ
-            tx_data = {
-                "user_id": user_id,
-                "type": doc_info.get("type", "expense"),
-                "category": doc_info.get("category", "อื่นๆ"),
-                "amount": float(doc_info.get("amount", 0.0)),
-                "note": doc_info.get("note") or f"โอนเงินให้ {doc_info.get('receiver_name', '')}".strip(),
-                "payment_method": "โอนเงิน",
-                "transaction_datetime": doc_info.get("transaction_datetime"),
-                "slip_url": slip_web_url,
-                "slip_ref": slip_ref,
-                "bank_name": doc_info.get("bank_name"),
-                "source": "slip"
-            }
-            tx = await expense_service.create_transaction(session, tx_data)
-            flex = create_transaction_success_flex(tx, dashboard_url)
-            await reply_message(event.reply_token, [
-                FlexMessage(alt_text=f"บันทึกสลิป {tx.category} ฿{tx.amount:,.2f} เรียบร้อย", contents=flex)
+                TextMessage(text="⚠️ ขออภัยครับ ระบบพบข้อผิดพลาดในการประมวลผลรูปภาพนี้ กรุณาลองส่งใหม่อีกครั้ง หรือพิมพ์บันทึกเป็นข้อความแทนได้ครับ")
             ])
             return
 
