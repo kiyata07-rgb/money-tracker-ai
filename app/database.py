@@ -33,11 +33,20 @@ if is_postgres:
         }
     }
 
+engine_kwargs = {
+    "echo": False,
+    "pool_pre_ping": True,
+}
+if is_postgres:
+    engine_kwargs["pool_size"] = 10
+    engine_kwargs["max_overflow"] = 20
+    engine_kwargs["pool_recycle"] = 300
+    engine_kwargs["pool_timeout"] = 30
+
 engine = create_async_engine(
     db_url,
-    echo=False,
     connect_args=connect_args,
-    pool_pre_ping=True
+    **engine_kwargs
 )
 
 AsyncSessionLocal = async_sessionmaker(

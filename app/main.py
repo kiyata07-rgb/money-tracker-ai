@@ -1,12 +1,14 @@
 import os
+import time as time_pkg
+import asyncio
 import logging
 from contextlib import asynccontextmanager
 from datetime import datetime, time, timedelta
 from zoneinfo import ZoneInfo
-from typing import Optional, List, Dict, Any
+from typing import Optional, List, Dict, Any, Tuple
 
 import re
-from fastapi import FastAPI, Request, Header, HTTPException, Depends, Query, status
+from fastapi import FastAPI, Request, Header, HTTPException, Depends, Query, status, BackgroundTasks
 from fastapi.responses import HTMLResponse, RedirectResponse, JSONResponse, Response, FileResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
@@ -47,6 +49,37 @@ app = FastAPI(
 )
 # GZip compression for faster JSON transfers
 app.add_middleware(GZipMiddleware, minimum_size=500)
+
+# Static Asset Caching Middleware (7 days browser cache)
+@app.middleware("http")
+async def add_cache_control_header(request: Request, call_next):
+    response = await call_next(request)
+    if request.url.path.startswith("/static/"):
+        response.headers.setdefault("Cache-Control", "public, max-age=604800, stale-while-revalidate=86400")
+    return response
+
+# ========================================================
+# High-Performance In-Memory Cache (TTL 30s + Instant Invalidation)
+# ========================================================
+_dashboard_cache: Dict[str, Tuple[float, Any]] = {}
+CACHE_TTL_SECONDS = 30.0
+
+def get_cached_data(key: str) -> Optional[Any]:
+    now = time_pkg.time()
+    if key in _dashboard_cache:
+        ts, val = _dashboard_cache[key]
+        if now - ts < CACHE_TTL_SECONDS:
+            return val
+        del _dashboard_cache[key]
+    return None
+
+def set_cached_data(key: str, val: Any):
+    if len(_dashboard_cache) > 200:
+        _dashboard_cache.clear()
+    _dashboard_cache[key] = (time_pkg.time(), val)
+
+def invalidate_dashboard_cache():
+    _dashboard_cache.clear()
 
 # ========================================================
 # Slip Image Handler (Railway 5GB Volume -> LINE API fallback)
@@ -223,9 +256,10 @@ async def profile_images_page():
 @app.post("/callback")
 async def line_webhook(
     request: Request,
+    background_tasks: BackgroundTasks,
     x_line_signature: str = Header(None, alias="X-Line-Signature")
 ):
-    """Webhook Endpoint สำหรับรับ Event จาก LINE Platform"""
+    """Webhook Endpoint สำหรับรับ Event จาก LINE Platform (Fast 200 OK + Async Event Processing)"""
     if not x_line_signature:
         raise HTTPException(status_code=400, detail="Missing X-Line-Signature")
 
@@ -241,19 +275,21 @@ async def line_webhook(
     # กำหนด Base URL จาก Request Header เพื่อให้ส่ง Link Dashboard ใน LINE ได้ถูกต้อง
     base_url = str(request.base_url).rstrip("/")
     if "localhost" not in base_url and not base_url.startswith("https"):
-        # สำหรับ reverse proxy หรือ tunnel
         forwarded_proto = request.headers.get("x-forwarded-proto", "https")
         forwarded_host = request.headers.get("x-forwarded-host", request.headers.get("host"))
         base_url = f"{forwarded_proto}://{forwarded_host}"
 
-    async with AsyncSessionLocal() as session:
-        for event in events:
-            try:
-                await line_service.handle_line_event(event, session, base_url)
-            except Exception as e:
-                logger.error(f"Error handling event {event}: {e}", exc_info=True)
+    async def _process_events(evs: list, b_url: str):
+        async with AsyncSessionLocal() as session:
+            for event in evs:
+                try:
+                    await line_service.handle_line_event(event, session, b_url)
+                except Exception as e:
+                    logger.error(f"Error handling event {event}: {e}", exc_info=True)
+        invalidate_dashboard_cache()
 
-    return "OK"
+    background_tasks.add_task(_process_events, events, base_url)
+    return Response(content="OK", media_type="text/plain")
 
 # ========================================================
 # REST API Endpoints for Dashboard
@@ -267,6 +303,11 @@ async def get_summary_api(
     session: AsyncSession = Depends(get_db)
 ):
     """ดึงยอดสรุป KPI และข้อมูลสำหรับกราฟ"""
+    cache_key = f"sum:{start_date}:{end_date}:{user_id}"
+    cached_payload = get_cached_data(cache_key)
+    if cached_payload is not None:
+        return cached_payload
+
     tz = ZoneInfo(settings.TIMEZONE)
     start_dt = None
     end_dt = None
@@ -324,6 +365,7 @@ async def get_summary_api(
         })
 
     summary["daily_trend"] = daily_trend
+    set_cached_data(cache_key, summary)
     return summary
 
 @app.get("/api/transactions")
@@ -375,8 +417,13 @@ async def get_dashboard_data_api(
 ):
     """
     ดึงข้อมูล Dashboard ทั้งหมดแบบรวมศูนย์ใน Endpoint เดียว (Summary, Daily Trend, และ Transactions)
-    เพื่อลด latency และตัด Network Round-trips
+    พร้อม In-Memory Cache และการประมวลผล Parallel Queries
     """
+    cache_key = f"dash:{start_date}:{end_date}:{type}:{category}:{search}:{limit}:{offset}:{user_id}"
+    cached_payload = get_cached_data(cache_key)
+    if cached_payload is not None:
+        return cached_payload
+
     tz = ZoneInfo(settings.TIMEZONE)
     start_dt = None
     end_dt = None
@@ -388,79 +435,85 @@ async def get_dashboard_data_api(
         d = datetime.strptime(end_date, "%Y-%m-%d").date()
         end_dt = datetime.combine(d, time.max, tzinfo=tz)
 
-    # 1. Summary
-    summary = await expense_service.get_summary(session, user_id=user_id, start_date=start_dt, end_date=end_dt)
-
-    # 2. Daily Trend
-    trend_conditions = []
-    if user_id:
-        trend_conditions.append(Transaction.user_id == user_id)
-    if start_dt:
-        trend_conditions.append(Transaction.transaction_datetime >= start_dt)
-    if end_dt:
-        trend_conditions.append(Transaction.transaction_datetime <= end_dt)
-
-    where_clause = and_(*trend_conditions) if trend_conditions else True
-
-    trend_stmt = (
-        select(
-            func.date(Transaction.transaction_datetime).label("t_date"),
-            Transaction.type,
-            func.sum(Transaction.amount).label("amount")
-        )
-        .where(where_clause)
-        .group_by("t_date", Transaction.type)
-        .order_by("t_date")
-    )
-    trend_rows = (await session.execute(trend_stmt)).all()
-
-    daily_dict: Dict[str, Dict[str, float]] = {}
-    for r in trend_rows:
-        d_str = str(r[0])
-        t_type = r[1]
-        amt = float(r[2] or 0.0)
-        if d_str not in daily_dict:
-            daily_dict[d_str] = {"expense": 0.0, "income": 0.0}
-        if t_type == "expense":
-            daily_dict[d_str]["expense"] += amt
-        elif t_type == "income":
-            daily_dict[d_str]["income"] += amt
-
-    daily_trend = []
-    for d_str in sorted(daily_dict.keys()):
-        daily_trend.append({
-            "date": d_str,
-            "expense": daily_dict[d_str]["expense"],
-            "income": daily_dict[d_str]["income"]
-        })
-
-    summary["daily_trend"] = daily_trend
-
-    # 3. Transactions
-    txs = await expense_service.get_transactions(
-        session,
-        user_id=user_id,
-        limit=limit,
-        offset=offset,
-        tx_type=type,
-        category=category,
-        search=search,
-        start_date=start_dt,
-        end_date=end_dt
-    )
-
-    # 4. Advanced Financial Modules (Budget, Savings, Recurring, No-Spend)
     effective_user = user_id or settings.LINE_ADMIN_USER_ID or "default_user"
     month_year = start_date[:7] if start_date and len(start_date) >= 7 else datetime.now(tz).strftime("%Y-%m")
 
-    budget_status = await expense_service.get_budget_status(session, effective_user, month_year)
-    savings_goals = await expense_service.get_savings_goals(session, effective_user)
-    recurring_bills = await expense_service.get_recurring_bills(session, effective_user)
-    no_spend_stats = await expense_service.get_no_spend_stats(session, effective_user, month_year)
+    # รัน Task 1 (Summary, Trend, Transactions) และ Task 2 (Modules) ขนานกันแบบ Non-blocking
+    async def fetch_core():
+        async with AsyncSessionLocal() as s1:
+            sum_data = await expense_service.get_summary(s1, user_id=user_id, start_date=start_dt, end_date=end_dt)
+
+            trend_conditions = []
+            if user_id:
+                trend_conditions.append(Transaction.user_id == user_id)
+            if start_dt:
+                trend_conditions.append(Transaction.transaction_datetime >= start_dt)
+            if end_dt:
+                trend_conditions.append(Transaction.transaction_datetime <= end_dt)
+
+            where_clause = and_(*trend_conditions) if trend_conditions else True
+
+            trend_stmt = (
+                select(
+                    func.date(Transaction.transaction_datetime).label("t_date"),
+                    Transaction.type,
+                    func.sum(Transaction.amount).label("amount")
+                )
+                .where(where_clause)
+                .group_by("t_date", Transaction.type)
+                .order_by("t_date")
+            )
+            trend_rows = (await s1.execute(trend_stmt)).all()
+
+            daily_dict: Dict[str, Dict[str, float]] = {}
+            for r in trend_rows:
+                d_str = str(r[0])
+                t_type = r[1]
+                amt = float(r[2] or 0.0)
+                if d_str not in daily_dict:
+                    daily_dict[d_str] = {"expense": 0.0, "income": 0.0}
+                if t_type == "expense":
+                    daily_dict[d_str]["expense"] += amt
+                elif t_type == "income":
+                    daily_dict[d_str]["income"] += amt
+
+            daily_trend = []
+            for d_str in sorted(daily_dict.keys()):
+                daily_trend.append({
+                    "date": d_str,
+                    "expense": daily_dict[d_str]["expense"],
+                    "income": daily_dict[d_str]["income"]
+                })
+
+            sum_data["daily_trend"] = daily_trend
+
+            txs_list = await expense_service.get_transactions(
+                s1,
+                user_id=user_id,
+                limit=limit,
+                offset=offset,
+                tx_type=type,
+                category=category,
+                search=search,
+                start_date=start_dt,
+                end_date=end_dt
+            )
+            return sum_data, txs_list
+
+    async def fetch_modules():
+        async with AsyncSessionLocal() as s2:
+            b_status = await expense_service.get_budget_status(s2, effective_user, month_year)
+            s_goals = await expense_service.get_savings_goals(s2, effective_user)
+            r_bills = await expense_service.get_recurring_bills(s2, effective_user)
+            ns_stats = await expense_service.get_no_spend_stats(s2, effective_user, month_year)
+            return b_status, s_goals, r_bills, ns_stats
+
+    (summary, txs), (budget_status, savings_goals, recurring_bills, no_spend_stats) = await asyncio.gather(
+        fetch_core(), fetch_modules()
+    )
 
     # 5. Smart AI Financial Advice
     total_exp = summary.get("total_expense", 0.0)
-    total_inc = summary.get("total_income", 0.0)
     top_cat = summary.get("category_breakdown", [{}])[0] if summary.get("category_breakdown") else {}
     top_cat_name = top_cat.get("category", "ทั่วไป")
     top_cat_amt = top_cat.get("amount", 0.0)
@@ -479,7 +532,7 @@ async def get_dashboard_data_api(
     else:
         advice_items.append("💡 เคล็ดลับ: ลองตั้งเป้าหมาย 'No-Spend Day' สัปดาห์ละ 1-2 วัน จะช่วยประหยัดเงินได้เฉลี่ย 15-20% ต่อเดือน")
 
-    return {
+    response_payload = {
         "summary": summary,
         "transactions": [t.to_dict() for t in txs],
         "budget": budget_status,
@@ -488,6 +541,8 @@ async def get_dashboard_data_api(
         "no_spend_stats": no_spend_stats,
         "ai_advice": advice_items
     }
+    set_cached_data(cache_key, response_payload)
+    return response_payload
 
 # ========================================================
 # CSV Export Endpoint
@@ -586,6 +641,7 @@ async def set_budget_api(
     uid = settings.LINE_ADMIN_USER_ID or "default_user"
     await expense_service.set_monthly_budget(session, uid, my, req.monthly_limit, req.category)
     status_data = await expense_service.get_budget_status(session, uid, my)
+    invalidate_dashboard_cache()
     return {"success": True, "budget": status_data}
 
 # ========================================================
@@ -610,6 +666,7 @@ async def create_savings_goal_api(
     goal = await expense_service.create_savings_goal(
         session, uid, req.name, req.target_amount, req.current_amount or 0.0, req.target_date, req.note
     )
+    invalidate_dashboard_cache()
     return {"success": True, "goal": goal.to_dict()}
 
 @app.post("/api/savings-goals/deposit")
@@ -623,6 +680,7 @@ async def deposit_savings_goal_api(
     )
     if not goal:
         raise HTTPException(status_code=404, detail="ไม่พบเป้าหมายการออมเงินที่ระบุ")
+    invalidate_dashboard_cache()
     return {"success": True, "goal": goal.to_dict()}
 
 # ========================================================
@@ -647,6 +705,7 @@ async def create_recurring_bill_api(
     bill = await expense_service.create_recurring_bill(
         session, uid, req.name, req.amount, req.category or "บิล/สาธารณูปโภค", req.due_day or 1, req.note
     )
+    invalidate_dashboard_cache()
     return {"success": True, "bill": bill.to_dict()}
 
 @app.delete("/api/recurring-bills/{bill_id}")
@@ -657,6 +716,7 @@ async def delete_recurring_bill_api(
     deleted = await expense_service.delete_recurring_bill(session, bill_id)
     if not deleted:
         raise HTTPException(status_code=404, detail="Recurring bill not found")
+    invalidate_dashboard_cache()
     return {"success": True, "id": bill_id}
 
 # ========================================================
@@ -708,6 +768,7 @@ async def create_transaction_api(
         "source": "manual"
     }
     tx = await expense_service.create_transaction(session, tx_data)
+    invalidate_dashboard_cache()
     return {"success": True, "transaction": tx.to_dict()}
 
 class UpdateCategoryRequest(BaseModel):
@@ -723,6 +784,7 @@ async def update_category_api(
     updated = await expense_service.update_transaction_category(session, tx_id, req.category)
     if not updated:
         raise HTTPException(status_code=404, detail="Transaction not found")
+    invalidate_dashboard_cache()
     return {"success": True, "transaction": updated.to_dict()}
 
 @app.delete("/api/transactions/{tx_id}")
@@ -734,6 +796,7 @@ async def delete_transaction_api(
     deleted = await expense_service.delete_transaction(session, tx_id)
     if not deleted:
         raise HTTPException(status_code=404, detail="Transaction not found")
+    invalidate_dashboard_cache()
     return {"success": True, "id": tx_id}
 
 @app.post("/api/test-weekly-push")

@@ -1,5 +1,6 @@
 import os
 import json
+import asyncio
 import logging
 from datetime import datetime, timedelta, time
 from zoneinfo import ZoneInfo
@@ -929,33 +930,38 @@ def create_budget_status_flex(status: Dict[str, Any], dashboard_url: str) -> Fle
     return FlexContainer.from_dict(bubble)
 
 async def reply_message(reply_token: str, messages: List[Any]):
-    """ส่งข้อความตอบกลับผ่าน LINE Messaging API"""
-    with ApiClient(configuration) as api_client:
-        line_bot_api = MessagingApi(api_client)
-        line_bot_api.reply_message(
-            ReplyMessageRequest(
-                reply_token=reply_token,
-                messages=messages
+    """ส่งข้อความตอบกลับผ่าน LINE Messaging API (Non-blocking via threadpool)"""
+    def _call():
+        with ApiClient(configuration) as api_client:
+            line_bot_api = MessagingApi(api_client)
+            line_bot_api.reply_message(
+                ReplyMessageRequest(
+                    reply_token=reply_token,
+                    messages=messages
+                )
             )
-        )
+    await asyncio.to_thread(_call)
 
 async def push_message(to_user_id: str, messages: List[Any]):
-    """ส่ง Push Message หาผู้ใช้"""
-    with ApiClient(configuration) as api_client:
-        line_bot_api = MessagingApi(api_client)
-        line_bot_api.push_message(
-            PushMessageRequest(
-                to=to_user_id,
-                messages=messages
+    """ส่ง Push Message หาผู้ใช้ (Non-blocking via threadpool)"""
+    def _call():
+        with ApiClient(configuration) as api_client:
+            line_bot_api = MessagingApi(api_client)
+            line_bot_api.push_message(
+                PushMessageRequest(
+                    to=to_user_id,
+                    messages=messages
+                )
             )
-        )
+    await asyncio.to_thread(_call)
 
 async def download_line_image(message_id: str) -> bytes:
-    """ดาวน์โหลดภาพจาก LINE Content API"""
-    with ApiClient(configuration) as api_client:
-        blob_api = MessagingApiBlob(api_client)
-        content = blob_api.get_message_content(message_id)
-        return content
+    """ดาวน์โหลดภาพจาก LINE Content API (Non-blocking via threadpool)"""
+    def _call():
+        with ApiClient(configuration) as api_client:
+            blob_api = MessagingApiBlob(api_client)
+            return blob_api.get_message_content(message_id)
+    return await asyncio.to_thread(_call)
 
 async def handle_line_event(event: Any, session: AsyncSession, base_url: str):
     """ฟังก์ชันหลักสำหรับจัดส่งและจัดการ Event ต่างๆ ของ LINE Webhook"""

@@ -1,6 +1,6 @@
 from datetime import datetime
 from zoneinfo import ZoneInfo
-from sqlalchemy import Column, Integer, String, Float, Text, DateTime, LargeBinary, func
+from sqlalchemy import Column, Integer, String, Float, Text, DateTime, LargeBinary, Index, func
 from sqlalchemy.orm import declarative_base
 
 Base = declarative_base()
@@ -50,6 +50,11 @@ class Transaction(Base):
     source = Column(String(20), default="text")  # 'text' | 'slip' | 'receipt' | 'voice' | 'manual'
     created_at = Column(DateTime(timezone=True), server_default=func.now())
     updated_at = Column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
+
+    __table_args__ = (
+        Index("ix_tx_user_datetime", "user_id", "transaction_datetime"),
+        Index("ix_tx_datetime_type", "transaction_datetime", "type"),
+    )
 
     def to_dict(self):
         return {

@@ -10,10 +10,15 @@ from app.models import DEFAULT_EXPENSE_CATEGORIES, DEFAULT_INCOME_CATEGORIES
 
 logger = logging.getLogger("money_tracker.ai")
 
-def get_gemini_client():
-    if not settings.GEMINI_API_KEY:
-        raise ValueError("GEMINI_API_KEY is not configured in .env")
-    return genai.Client(api_key=settings.GEMINI_API_KEY)
+_gemini_client: Optional[genai.Client] = None
+
+def get_gemini_client() -> genai.Client:
+    global _gemini_client
+    if _gemini_client is None:
+        if not settings.GEMINI_API_KEY:
+            raise ValueError("GEMINI_API_KEY is not configured in .env")
+        _gemini_client = genai.Client(api_key=settings.GEMINI_API_KEY)
+    return _gemini_client
 
 def clean_json_response(raw_text: str) -> dict:
     """ทำความสะอาด response จาก Gemini และแปลงเป็น dict หรือ list"""
@@ -112,7 +117,7 @@ async def parse_text_transaction(user_text: str, current_time: datetime = None) 
 """
     try:
         client = get_gemini_client()
-        response = client.models.generate_content(
+        response = await client.aio.models.generate_content(
             model=settings.GEMINI_MODEL,
             contents=prompt,
             config=types.GenerateContentConfig(
@@ -173,7 +178,7 @@ async def parse_voice_message(audio_bytes: bytes, mime_type: str = "audio/m4a", 
             data=audio_bytes,
             mime_type=mime_type
         )
-        response = client.models.generate_content(
+        response = await client.aio.models.generate_content(
             model=settings.GEMINI_MODEL,
             contents=[prompt, audio_part],
             config=types.GenerateContentConfig(
@@ -256,7 +261,7 @@ async def parse_financial_document(image_bytes: bytes, current_time: datetime = 
             data=image_bytes,
             mime_type="image/jpeg"
         )
-        response = client.models.generate_content(
+        response = await client.aio.models.generate_content(
             model=settings.GEMINI_MODEL,
             contents=[prompt, image_part],
             config=types.GenerateContentConfig(
@@ -296,7 +301,7 @@ async def answer_financial_query(user_query: str, financial_context: dict) -> st
 """
     try:
         client = get_gemini_client()
-        response = client.models.generate_content(
+        response = await client.aio.models.generate_content(
             model=settings.GEMINI_MODEL,
             contents=prompt
         )
@@ -324,7 +329,7 @@ async def generate_financial_advice(summary_data: dict, budget_data: dict = None
 """
     try:
         client = get_gemini_client()
-        response = client.models.generate_content(
+        response = await client.aio.models.generate_content(
             model=settings.GEMINI_MODEL,
             contents=prompt
         )
