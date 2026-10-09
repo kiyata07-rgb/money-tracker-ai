@@ -851,34 +851,6 @@ if (btnExportCSV) {
     });
 }
 
-// ========================================================
-// LINE Rich Menu Setup Action
-// ========================================================
-const btnSetupRichMenu = document.getElementById('btnSetupRichMenu');
-if (btnSetupRichMenu) {
-    btnSetupRichMenu.addEventListener('click', async () => {
-        if (!confirm('ต้องการสร้างและติดตั้ง LINE Rich Menu 6 ปุ่มสำหรับผู้ใช้ทุกคนหรือไม่?')) return;
-        try {
-            btnSetupRichMenu.disabled = true;
-            btnSetupRichMenu.innerHTML = '<span>กำลังติดตั้ง...</span>';
-            const res = await fetch('/api/setup-rich-menu', { method: 'POST' });
-            const data = await res.json();
-            if (res.ok && data.success) {
-                showToast('✅ ติดตั้ง LINE Rich Menu สำเร็จแล้ว! ลองเปิดแอป LINE ดูได้เลยครับ');
-            } else {
-                showToast('⚠️ ติดตั้งไม่สำเร็จ: ' + (data.error || 'โปรดตรวจสอบ Channel Token'));
-            }
-        } catch (e) {
-            showToast('⚠️ เกิดข้อผิดพลาดในการติดตั้ง Rich Menu');
-        } finally {
-            btnSetupRichMenu.disabled = false;
-            btnSetupRichMenu.innerHTML = `
-                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="2" width="14" height="20" rx="2" ry="2"></rect><line x1="12" y1="18" x2="12.01" y2="18"></line></svg>
-                <span>ตั้งค่า Rich Menu</span>
-            `;
-        }
-    });
-}
 
 // ========================================================
 // Budget Modal Logic
