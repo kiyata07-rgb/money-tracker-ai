@@ -762,6 +762,16 @@ async def setup_rich_menu_endpoint(request: Request):
     result = await line_service.setup_default_rich_menu(base_url)
     return result
 
+@app.get("/api/rich-menu-image")
+async def get_rich_menu_image_endpoint():
+    """ส่งคืนภาพ LINE Rich Menu ล่าสุดสำหรับพรีวิวบนแดชบอร์ด"""
+    image_bytes = line_service.generate_rich_menu_image()
+    return Response(
+        content=image_bytes,
+        media_type="image/png",
+        headers={"Cache-Control": "public, max-age=3600"}
+    )
+
 class CreateTransactionRequest(BaseModel):
     type: str = "income"  # 'income' or 'expense'
     category: str = "ยอดยกมา/เงินตั้งต้น"

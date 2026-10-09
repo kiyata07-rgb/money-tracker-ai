@@ -132,9 +132,54 @@ function setDatePreset(preset) {
     loadDashboardData();
 }
 
+// Skeleton Loader State Helper
+function showSkeletonLoading() {
+    if (kpiExpense && !kpiExpense.querySelector('.skeleton')) {
+        kpiExpense.innerHTML = '<span class="skeleton skeleton-val"></span>';
+        if (kpiExpenseSub) kpiExpenseSub.innerHTML = 'เฉลี่ยต่อวัน <span class="skeleton skeleton-text" style="width:40px;"></span>';
+    }
+    if (kpiIncome && !kpiIncome.querySelector('.skeleton')) {
+        kpiIncome.innerHTML = '<span class="skeleton skeleton-val"></span>';
+    }
+    if (kpiBalance && !kpiBalance.querySelector('.skeleton')) {
+        kpiBalance.innerHTML = '<span class="skeleton skeleton-val"></span>';
+    }
+    if (kpiNoSpend && !kpiNoSpend.querySelector('.skeleton')) {
+        kpiNoSpend.innerHTML = '<span class="skeleton skeleton-val"></span>';
+    }
+    if (kpiCount && !kpiCount.querySelector('.skeleton')) {
+        kpiCount.innerHTML = '<span class="skeleton skeleton-val"></span>';
+    }
+    if (transactionList && !transactionList.querySelector('.skeleton-row')) {
+        transactionList.innerHTML = `
+            <tr class="skeleton-row">
+                <td><span class="skeleton skeleton-text" style="width: 80px;"></span></td>
+                <td><span class="skeleton skeleton-text" style="width: 50px;"></span></td>
+                <td><span class="skeleton skeleton-text" style="width: 90px;"></span></td>
+                <td><span class="skeleton skeleton-text" style="width: 140px;"></span></td>
+                <td><span class="skeleton skeleton-text" style="width: 70px;"></span></td>
+                <td><span class="skeleton skeleton-text" style="width: 60px;"></span></td>
+                <td><span class="skeleton skeleton-text" style="width: 50px;"></span></td>
+                <td class="text-right"><span class="skeleton skeleton-text" style="width: 40px;"></span></td>
+            </tr>
+            <tr class="skeleton-row">
+                <td><span class="skeleton skeleton-text" style="width: 80px;"></span></td>
+                <td><span class="skeleton skeleton-text" style="width: 50px;"></span></td>
+                <td><span class="skeleton skeleton-text" style="width: 90px;"></span></td>
+                <td><span class="skeleton skeleton-text" style="width: 140px;"></span></td>
+                <td><span class="skeleton skeleton-text" style="width: 70px;"></span></td>
+                <td><span class="skeleton skeleton-text" style="width: 60px;"></span></td>
+                <td><span class="skeleton skeleton-text" style="width: 50px;"></span></td>
+                <td class="text-right"><span class="skeleton skeleton-text" style="width: 40px;"></span></td>
+            </tr>
+        `;
+    }
+}
+
 // Fast Unified Fetch + SWR Cache
 async function loadDashboardData(skipCache = false) {
     const cacheKey = getCacheKey();
+    let hasRenderedCache = false;
 
     // 1. Instant SWR Render from local storage (0ms perceptible delay)
     if (!skipCache) {
@@ -144,11 +189,16 @@ async function loadDashboardData(skipCache = false) {
                 const cached = JSON.parse(cachedStr);
                 if (cached && cached.summary) {
                     renderAllModules(cached);
+                    hasRenderedCache = true;
                 }
             }
         } catch (e) {
             console.warn('SWR read error:', e);
         }
+    }
+
+    if (!hasRenderedCache) {
+        showSkeletonLoading();
     }
 
     // 2. Single-flight API call
@@ -507,8 +557,15 @@ function renderTable(transactions) {
     if (transactions.length === 0) {
         transactionList.innerHTML = `
             <tr>
-                <td colspan="8" class="text-center py-4 text-muted">
-                    ไม่พบรายการบันทึกในช่วงเวลานี้
+                <td colspan="8">
+                    <div class="empty-state-wrap">
+                        <svg class="empty-state-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+                            <rect x="2" y="5" width="20" height="14" rx="2"></rect>
+                            <line x1="2" y1="10" x2="22" y2="10"></line>
+                        </svg>
+                        <div class="empty-state-title">ไม่พบรายการบันทึกในช่วงเวลานี้</div>
+                        <div class="empty-state-desc">ลองเลือกช่วงเวลาอื่น หรือกดปุ่ม "บันทึกยอดยกมา / รายรับ" ด้านบน</div>
+                    </div>
                 </td>
             </tr>
         `;
@@ -1055,6 +1112,79 @@ window.deleteRecurringBill = async function(billId) {
         showToast('⚠️ เกิดข้อผิดพลาด');
     }
 };
+
+// ========================================================
+// LINE Rich Menu Preview & Management Modal Logic
+// ========================================================
+const richMenuModal = document.getElementById('richMenuModal');
+const btnSetupRichMenu = document.getElementById('btnSetupRichMenu');
+const btnCloseRichMenuModal = document.getElementById('btnCloseRichMenuModal');
+const btnSyncRichMenuConfirm = document.getElementById('btnSyncRichMenuConfirm');
+const btnSyncRichMenuText = document.getElementById('btnSyncRichMenuText');
+const richMenuImgPreview = document.getElementById('richMenuImgPreview');
+
+if (btnSetupRichMenu) {
+    btnSetupRichMenu.onclick = () => {
+        if (richMenuImgPreview) {
+            richMenuImgPreview.src = `/api/rich-menu-image?t=${Date.now()}`;
+        }
+        if (richMenuModal) richMenuModal.classList.add('show');
+    };
+}
+
+if (btnCloseRichMenuModal) {
+    btnCloseRichMenuModal.onclick = () => richMenuModal.classList.remove('show');
+}
+
+if (btnSyncRichMenuConfirm) {
+    btnSyncRichMenuConfirm.onclick = async () => {
+        try {
+            btnSyncRichMenuConfirm.disabled = true;
+            btnSyncRichMenuConfirm.setAttribute('aria-busy', 'true');
+            if (btnSyncRichMenuText) btnSyncRichMenuText.textContent = 'กำลังเชื่อมต่อและติดตั้งไปยัง LINE Bot...';
+
+            const res = await fetch('/api/setup-rich-menu', { method: 'POST' });
+            const data = await res.json();
+
+            if (res.ok && data.success) {
+                showToast('✅ ติดตั้ง LINE Rich Menu เข้าสู่ LINE Bot สำเร็จเรียบร้อย!');
+                if (btnSyncRichMenuText) btnSyncRichMenuText.textContent = 'ติดตั้งสำเร็จเรียบร้อย!';
+                setTimeout(() => {
+                    if (richMenuModal) richMenuModal.classList.remove('show');
+                    if (btnSyncRichMenuText) btnSyncRichMenuText.textContent = 'อัปเดตและติดตั้งไปยัง LINE ทันที';
+                    btnSyncRichMenuConfirm.disabled = false;
+                    btnSyncRichMenuConfirm.removeAttribute('aria-busy');
+                }, 1400);
+            } else {
+                showToast(`⚠️ เกิดข้อผิดพลาด: ${data.error || 'ไม่สามารถติดตั้งได้'}`);
+                if (btnSyncRichMenuText) btnSyncRichMenuText.textContent = 'ลองใหม่อีกครั้ง';
+                btnSyncRichMenuConfirm.disabled = false;
+                btnSyncRichMenuConfirm.removeAttribute('aria-busy');
+            }
+        } catch (err) {
+            console.error('Rich menu setup error:', err);
+            showToast('⚠️ ไม่สามารถเชื่อมต่อกับเซิร์ฟเวอร์ได้');
+            if (btnSyncRichMenuText) btnSyncRichMenuText.textContent = 'ลองใหม่อีกครั้ง';
+            btnSyncRichMenuConfirm.disabled = false;
+            btnSyncRichMenuConfirm.removeAttribute('aria-busy');
+        }
+    };
+}
+
+// Global Modal Dismissal (Backdrop Click & Escape Key)
+document.querySelectorAll('.modal-backdrop').forEach(modal => {
+    modal.addEventListener('click', (e) => {
+        if (e.target === modal) {
+            modal.classList.remove('show');
+        }
+    });
+});
+
+document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') {
+        document.querySelectorAll('.modal-backdrop.show').forEach(m => m.classList.remove('show'));
+    }
+});
 
 // Initial Load - Set default to "This Month" (เดือนนี้)
 document.addEventListener('DOMContentLoaded', () => {

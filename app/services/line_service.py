@@ -1451,7 +1451,7 @@ def generate_rich_menu_image() -> bytes:
     from PIL import Image, ImageDraw, ImageFont
 
     width, height = 2500, 1686
-    img = Image.new("RGB", (width, height), color=(11, 15, 23))  # #0B0F17 Obsidian Ground
+    img = Image.new("RGB", (width, height), color=(10, 14, 22))  # Hallmark Deep Obsidian
     draw = ImageDraw.Draw(img)
 
     # Resolve fonts from app/static/fonts
@@ -1460,9 +1460,9 @@ def generate_rich_menu_image() -> bytes:
     font_med_path = os.path.join(base_dir, "static", "fonts", "Prompt-Medium.ttf")
 
     try:
-        font_title = ImageFont.truetype(font_bold_path, 110)
-        font_sub = ImageFont.truetype(font_med_path, 52)
-        font_tag = ImageFont.truetype(font_bold_path, 38)
+        font_title = ImageFont.truetype(font_bold_path, 108)
+        font_sub = ImageFont.truetype(font_med_path, 50)
+        font_tag = ImageFont.truetype(font_bold_path, 40)
     except Exception as e:
         logger.warning(f"Could not load custom TrueType font: {e}, falling back to default")
         font_title = ImageFont.load_default()
@@ -1473,7 +1473,8 @@ def generate_rich_menu_image() -> bytes:
         {
             "col": 0, "row": 0,
             "title": "สรุปวันนี้",
-            "sub": "ยอดใช้จ่ายและรายรับ",
+            "sub": "ยอดใช้จ่ายและรายรับวันนี้",
+            "action_text": "แตะดูสรุปวันนี้ ›",
             "color": (59, 130, 246),  # Cobalt #3B82F6
             "icon": "today"
         },
@@ -1481,20 +1482,23 @@ def generate_rich_menu_image() -> bytes:
             "col": 1, "row": 0,
             "title": "สรุปเดือนนี้",
             "sub": "สถิติภาพรวมทั้งเดือน",
+            "action_text": "แตะดูภาพรวม ›",
             "color": (16, 185, 129),  # Emerald #10B981
             "icon": "month"
         },
         {
             "col": 2, "row": 0,
             "title": "Dashboard",
-            "sub": "กราฟและจัดการข้อมูล",
+            "sub": "กราฟและวิเคราะห์การเงิน",
+            "action_text": "เปิดแดชบอร์ดเว็บ ›",
             "color": (99, 102, 241),  # Indigo #6366F1
             "icon": "web"
         },
         {
             "col": 0, "row": 1,
             "title": "เงินตั้งต้น",
-            "sub": "ยอดยกมา / เงินเข้า",
+            "sub": "ยอดยกมา / กระเป๋าเงิน",
+            "action_text": "ตั้งค่ายอดเริ่มต้น ›",
             "color": (245, 158, 11),  # Amber #F59E0B
             "icon": "balance"
         },
@@ -1502,13 +1506,15 @@ def generate_rich_menu_image() -> bytes:
             "col": 1, "row": 1,
             "title": "ออมเงิน",
             "sub": "กระปุกเป้าหมายเงินเก็บ",
+            "action_text": "จัดการเงินออม ›",
             "color": (244, 63, 94),  # Rose #F43F5E
             "icon": "savings"
         },
         {
             "col": 2, "row": 1,
             "title": "AI Coach",
-            "sub": "วิเคราะห์และวางแผน",
+            "sub": "วิเคราะห์และวางแผนการเงิน",
+            "action_text": "ขอคำปรึกษา AI ›",
             "color": (139, 92, 246),  # Violet #8B5CF6
             "icon": "coach"
         }
@@ -1518,34 +1524,76 @@ def generate_rich_menu_image() -> bytes:
     row_h = height // 2
 
     def draw_icon(draw, cx, cy, icon_type, color):
-        r = 115
-        draw.ellipse([cx - r, cy - r, cx + r, cy + r], fill=(22, 30, 48), outline=color, width=5)
+        # Multi-layer glowing halo badge
+        r_halo = 138
+        halo_c = (color[0] // 8 + 14, color[1] // 8 + 18, color[2] // 8 + 28)
+        draw.ellipse([cx - r_halo, cy - r_halo, cx + r_halo, cy + r_halo], fill=halo_c)
+        
+        r_outer = 114
+        outer_border = (color[0] // 3 + 30, color[1] // 3 + 38, color[2] // 3 + 55)
+        draw.ellipse([cx - r_outer, cy - r_outer, cx + r_outer, cy + r_outer], fill=(18, 26, 42), outline=outer_border, width=4)
+        
+        r_inner = 96
+        draw.ellipse([cx - r_inner, cy - r_inner, cx + r_inner, cy + r_inner], fill=(13, 19, 32), outline=color, width=5)
+        
         if icon_type == 'today':
-            draw.ellipse([cx - 42, cy - 42, cx + 42, cy + 42], fill=color)
-            for dx, dy in [(0, -68), (0, 68), (-68, 0), (68, 0), (-48, -48), (48, -48), (-48, 48), (48, 48)]:
-                draw.line([cx + dx*0.75, cy + dy*0.75, cx + dx, cy + dy], fill=color, width=7)
+            draw.rounded_rectangle([cx - 46, cy - 36, cx + 46, cy + 46], radius=10, outline=color, width=6)
+            draw.line([cx - 46, cy - 10, cx + 46, cy - 10], fill=color, width=5)
+            draw.rounded_rectangle([cx - 28, cy - 48, cx - 20, cy - 32], radius=3, fill=(255, 255, 255))
+            draw.rounded_rectangle([cx + 20, cy - 48, cx + 28, cy - 32], radius=3, fill=(255, 255, 255))
+            draw.ellipse([cx - 16, cy + 6, cx + 16, cy + 30], fill=color)
+            draw.line([cx, cy + 11, cx, cy + 18], fill=(255, 255, 255), width=3)
+            draw.line([cx, cy + 18, cx + 6, cy + 18], fill=(255, 255, 255), width=3)
+            
         elif icon_type == 'month':
-            draw.rounded_rectangle([cx - 58, cy + 12, cx - 22, cy + 50], radius=4, fill=color)
-            draw.rounded_rectangle([cx - 18, cy - 20, cx + 18, cy + 50], radius=4, fill=color)
-            draw.rounded_rectangle([cx + 22, cy - 52, cx + 58, cy + 50], radius=4, fill=color)
+            draw.rounded_rectangle([cx - 48, cy + 12, cx - 20, cy + 46], radius=5, fill=(color[0]//2, color[1]//2, color[2]//2))
+            draw.rounded_rectangle([cx - 14, cy - 14, cx + 14, cy + 46], radius=5, fill=color)
+            draw.rounded_rectangle([cx + 20, cy - 40, cx + 48, cy + 46], radius=5, fill=(255, 255, 255))
+            draw.line([cx - 34, cy - 8, cx + 2, cy - 34], fill=(255, 255, 255), width=5)
+            draw.line([cx + 2, cy - 34, cx + 42, cy - 54], fill=(255, 255, 255), width=5)
+            draw.polygon([(cx + 46, cy - 58), (cx + 30, cy - 58), (cx + 46, cy - 42)], fill=(255, 255, 255))
+            
         elif icon_type == 'web':
-            draw.rounded_rectangle([cx - 52, cy - 44, cx + 52, cy + 44], radius=10, outline=color, width=7)
-            draw.line([cx - 52, cy - 16, cx + 52, cy - 16], fill=color, width=7)
-            draw.line([cx - 10, cy - 16, cx - 10, cy + 44], fill=color, width=7)
+            draw.rounded_rectangle([cx - 52, cy - 42, cx + 52, cy + 42], radius=10, outline=color, width=6)
+            draw.line([cx - 52, cy - 16, cx + 52, cy - 16], fill=color, width=5)
+            draw.line([cx - 14, cy - 16, cx - 14, cy + 42], fill=color, width=4)
+            for dot_x in [-38, -26, -14]:
+                draw.ellipse([cx + dot_x - 3, cy - 30, cx + dot_x + 3, cy - 24], fill=(255, 255, 255))
+            draw.rounded_rectangle([cx + 2, cy - 4, cx + 38, cy + 12], radius=4, fill=(color[0]//2, color[1]//2, color[2]//2))
+            draw.rounded_rectangle([cx + 2, cy + 20, cx + 38, cy + 32], radius=4, fill=color)
+            
         elif icon_type == 'balance':
-            draw.rounded_rectangle([cx - 56, cy - 36, cx + 56, cy + 42], radius=12, outline=color, width=7)
-            draw.arc([cx - 36, cy - 56, cx + 36, cy - 16], start=180, end=360, fill=color, width=7)
-            draw.ellipse([cx + 16, cy - 2, cx + 34, cy + 16], fill=color)
+            draw.rounded_rectangle([cx - 52, cy - 32, cx + 52, cy + 42], radius=12, outline=color, width=6)
+            draw.arc([cx - 32, cy - 56, cx + 32, cy - 10], start=180, end=360, fill=color, width=6)
+            draw.ellipse([cx + 12, cy - 2, cx + 36, cy + 22], fill=color)
+            draw.line([cx + 24, cy + 4, cx + 24, cy + 16], fill=(255, 255, 255), width=3)
+            draw.line([cx + 18, cy + 10, cx + 30, cy + 10], fill=(255, 255, 255), width=3)
+            
         elif icon_type == 'savings':
-            draw.ellipse([cx - 52, cy - 52, cx + 52, cy + 52], outline=color, width=7)
-            draw.ellipse([cx - 30, cy - 30, cx + 30, cy + 30], outline=color, width=7)
-            draw.ellipse([cx - 12, cy - 12, cx + 12, cy + 12], fill=color)
+            draw.rounded_rectangle([cx - 52, cy - 24, cx + 52, cy + 44], radius=14, outline=color, width=6)
+            draw.rounded_rectangle([cx - 32, cy - 34, cx + 32, cy - 22], radius=4, fill=color)
+            draw.ellipse([cx - 16, cy - 62, cx + 16, cy - 38], outline=(255, 255, 255), width=4, fill=color)
+            draw.line([cx, cy - 54, cx, cy - 46], fill=(255, 255, 255), width=3)
+            draw.ellipse([cx - 20, cy - 2, cx + 20, cy + 26], fill=(color[0]//3+10, color[1]//3+10, color[2]//3+10), outline=color, width=4)
+            draw.ellipse([cx - 7, cy + 6, cx + 7, cy + 18], fill=(255, 255, 255))
+            
         elif icon_type == 'coach':
-            draw.polygon([(cx, cy - 60), (cx + 16, cy - 16), (cx + 60, cy), (cx + 16, cy + 16), (cx, cy + 60), (cx - 16, cy + 16), (cx - 60, cy), (cx - 16, cy - 16)], fill=color)
-            draw.ellipse([cx - 8, cy - 8, cx + 8, cy + 8], fill=(255, 255, 255))
+            draw.polygon([
+                (cx, cy - 62), (cx + 16, cy - 16),
+                (cx + 62, cy), (cx + 16, cy + 16),
+                (cx, cy + 62), (cx - 16, cy + 16),
+                (cx - 62, cy), (cx - 16, cy - 16)
+            ], fill=color)
+            draw.polygon([
+                (cx + 36, cy - 48), (cx + 42, cy - 36),
+                (cx + 54, cy - 30), (cx + 42, cy - 24),
+                (cx + 36, cy - 12), (cx + 30, cy - 24),
+                (cx + 18, cy - 30), (cx + 30, cy - 36)
+            ], fill=(255, 255, 255))
+            draw.ellipse([cx - 12, cy - 12, cx + 12, cy + 12], fill=(255, 255, 255))
 
-    pad_x = 20
-    pad_y = 18
+    pad_x = 22
+    pad_y = 20
 
     for cell in cells:
         x1 = cell['col'] * col_w + pad_x
@@ -1553,28 +1601,34 @@ def generate_rich_menu_image() -> bytes:
         x2 = (cell['col'] + 1) * col_w - pad_x
         y2 = (cell['row'] + 1) * row_h - pad_y
 
-        # Modern minimal solid card surface
-        draw.rounded_rectangle([x1, y1, x2, y2], radius=32, fill=(18, 25, 41), outline=(36, 50, 78), width=4)
-
-        # Accent top border bar
-        draw.rounded_rectangle([x1 + 35, y1 + 16, x2 - 35, y1 + 26], radius=5, fill=cell['color'])
+        # Outer Card Surface
+        draw.rounded_rectangle([x1, y1, x2, y2], radius=34, fill=(17, 24, 38), outline=(34, 48, 74), width=4)
+        # Inner subtle rim
+        draw.rounded_rectangle([x1 + 4, y1 + 4, x2 - 4, y2 - 4], radius=30, outline=(25, 35, 54), width=2)
+        # Top accent bar with rounded pill
+        draw.rounded_rectangle([x1 + 36, y1 + 16, x2 - 36, y1 + 28], radius=6, fill=cell['color'])
 
         cx = (x1 + x2) // 2
-
-        # Icon placement
         icon_y = y1 + 250
         draw_icon(draw, cx, icon_y, cell['icon'], cell['color'])
 
-        # Sleek bottom action tag
-        btn_w = 340
-        btn_h = 76
-        btn_y = y2 - 75
-        draw.rounded_rectangle([cx - btn_w//2, btn_y - btn_h//2, cx + btn_w//2, btn_y + btn_h//2], radius=22, fill=(27, 38, 60), outline=(48, 64, 96), width=2)
+        # Bottom tactile action pill
+        btn_w = 410
+        btn_h = 82
+        btn_y = y2 - 76
+        btn_bg = (cell['color'][0] // 8 + 16, cell['color'][1] // 8 + 22, cell['color'][2] // 8 + 36)
+        btn_border = (cell['color'][0] // 3 + 30, cell['color'][1] // 3 + 38, cell['color'][2] // 3 + 55)
+        draw.rounded_rectangle(
+            [cx - btn_w//2, btn_y - btn_h//2, cx + btn_w//2, btn_y + btn_h//2],
+            radius=26,
+            fill=btn_bg,
+            outline=btn_border,
+            width=2
+        )
 
-        # Draw OpenType shaped texts
-        draw_shaped_text(img, draw, cx, y1 + 490, cell['title'], font_bold_path, 110, (255, 255, 255), font_title, anchor='mm')
-        draw_shaped_text(img, draw, cx, y1 + 620, cell['sub'], font_med_path, 52, (160, 174, 192), font_sub, anchor='mm')
-        draw_shaped_text(img, draw, cx, btn_y - 2, 'แตะเพื่อเลือก ›', font_bold_path, 38, cell['color'], font_tag, anchor='mm')
+        draw_shaped_text(img, draw, cx, y1 + 488, cell['title'], font_bold_path, 108, (255, 255, 255), font_title, anchor='mm')
+        draw_shaped_text(img, draw, cx, y1 + 616, cell['sub'], font_med_path, 50, (158, 174, 200), font_sub, anchor='mm')
+        draw_shaped_text(img, draw, cx, btn_y - 2, cell['action_text'], font_bold_path, 40, cell['color'], font_tag, anchor='mm')
 
     buf = io.BytesIO()
     img.save(buf, format="PNG")

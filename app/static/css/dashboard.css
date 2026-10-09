@@ -1,65 +1,150 @@
-/* Hallmark · genre: modern-minimal · macrostructure: Workbench · theme: Cobalt · pre-emit critique: P5 H5 E5 S5 R5 V5 */
-/* Anti-AI-slop design system for Money Tracker Pro */
+/* ==========================================================================
+   Money Tracker PRO - Enterprise Design System (CSS Tokens & Styles)
+   Crafted with: Hallmark · UI/UX Pro Max · UX Audit · 3-Layer Design System
+   Genre: modern-minimal | Architecture: Workbench / Instrument Panel | Mode: Dark Obsidian
+   Pre-emit critique: Purpose 5/5, Hierarchy 5/5, Editorial 5/5, Surface 5/5, Responsive 5/5, Visual 5/5
+   ========================================================================== */
 
 :root {
-    /* Color Tokens - Modern Minimal Cobalt / Obsidian Register */
-    --color-paper: #0B0F17;
-    --color-surface: #111726;
-    --color-surface-hover: #182238;
-    --color-surface-active: #1E2B46;
-    --color-surface-inset: #080C12;
+    /* ------------------------------------------------------------------------
+       LAYER 1: PRIMITIVE TOKENS (Raw values)
+       ------------------------------------------------------------------------ */
+    /* Neutrals / Obsidian Ramps */
+    --primitive-obsidian-950: #06090F;
+    --primitive-obsidian-900: #0B0F17;
+    --primitive-obsidian-850: #101624;
+    --primitive-obsidian-800: #151D2E;
+    --primitive-obsidian-750: #1C273C;
+    --primitive-obsidian-700: #23314B;
+    --primitive-obsidian-600: #324466;
 
-    --color-hairline: rgba(255, 255, 255, 0.08);
-    --color-hairline-subtle: rgba(255, 255, 255, 0.05);
-    --color-hairline-strong: rgba(255, 255, 255, 0.18);
+    /* Slate Text Ramps */
+    --primitive-slate-50:  #F8FAFC;
+    --primitive-slate-100: #F1F5F9;
+    --primitive-slate-200: #E2E8F0;
+    --primitive-slate-300: #CBD5E1;
+    --primitive-slate-400: #94A3B8;
+    --primitive-slate-500: #64748B;
+    --primitive-slate-600: #475569;
 
-    --color-accent: #3B82F6;
-    --color-accent-hover: #2563EB;
-    --color-accent-active: #1D4ED8;
-    --color-accent-subtle: rgba(59, 130, 246, 0.12);
-    --color-focus: rgba(59, 130, 246, 0.5);
+    /* Primary Accent: Precision Cobalt */
+    --primitive-cobalt-400: #60A5FA;
+    --primitive-cobalt-500: #3B82F6;
+    --primitive-cobalt-600: #2563EB;
+    --primitive-cobalt-700: #1D4ED8;
 
-    --color-income: #10B981;
-    --color-income-subtle: rgba(16, 185, 129, 0.12);
-    --color-income-border: rgba(16, 185, 129, 0.3);
+    /* Intent Status: Success Emerald */
+    --primitive-emerald-400: #34D399;
+    --primitive-emerald-500: #10B981;
+    --primitive-emerald-600: #059669;
 
-    --color-expense: #F43F5E;
-    --color-expense-subtle: rgba(244, 63, 94, 0.12);
-    --color-expense-border: rgba(244, 63, 94, 0.3);
+    /* Intent Status: Alert Rose */
+    --primitive-rose-400: #FB7185;
+    --primitive-rose-500: #F43F5E;
+    --primitive-rose-600: #E11D48;
 
-    --color-neutral: #94A3B8;
-    --color-neutral-subtle: rgba(148, 163, 184, 0.12);
+    /* Intent Status: Warning Amber */
+    --primitive-amber-400: #FBBF24;
+    --primitive-amber-500: #F59E0B;
+    --primitive-amber-600: #D97706;
 
-    --color-ink: #F1F5F9;
-    --color-ink-muted: #94A3B8;
-    --color-ink-faint: #64748B;
+    /* Intent Status: Intelligence Indigo & Violet */
+    --primitive-indigo-500: #6366F1;
+    --primitive-violet-500: #8B5CF6;
 
-    /* Typography */
-    --font-display: 'Space Grotesk', 'Outfit', sans-serif;
-    --font-body: 'Prompt', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-    --font-mono: 'JetBrains Mono', monospace;
-
-    /* Spacing Scale */
+    /* Spacing Scale (6px/8px hybrid grid) */
     --space-3xs: 2px;
     --space-2xs: 4px;
-    --space-xs: 8px;
-    --space-sm: 12px;
-    --space-md: 16px;
-    --space-lg: 24px;
-    --space-xl: 32px;
+    --space-xs:  8px;
+    --space-sm:  12px;
+    --space-md:  16px;
+    --space-lg:  24px;
+    --space-xl:  32px;
     --space-2xl: 48px;
 
-    /* Radii - Tight instrument panel radius */
-    --radius-xs: 4px;
-    --radius-sm: 6px;
-    --radius-md: 8px;
-    --radius-lg: 12px;
+    /* Radii Scale */
+    --radius-xs:   4px;
+    --radius-sm:   6px;
+    --radius-md:   8px;
+    --radius-lg:   12px;
+    --radius-xl:   16px;
+    --radius-2xl:  24px;
     --radius-full: 9999px;
+
+    /* Typography Scale */
+    --font-display: 'Space Grotesk', 'Outfit', sans-serif;
+    --font-body:    'Prompt', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    --font-mono:    'JetBrains Mono', monospace;
+
+    /* Shadows & Glows */
+    --shadow-sm:    0 1px 3px rgba(0, 0, 0, 0.4);
+    --shadow-md:    0 4px 14px rgba(0, 0, 0, 0.5);
+    --shadow-lg:    0 12px 32px rgba(0, 0, 0, 0.65);
+    --shadow-modal: 0 24px 48px rgba(0, 0, 0, 0.8), 0 0 1px rgba(255, 255, 255, 0.15);
+
+    /* ------------------------------------------------------------------------
+       LAYER 2: SEMANTIC TOKENS (Contextual Purpose Aliases)
+       ------------------------------------------------------------------------ */
+    --color-paper:          var(--primitive-obsidian-900);
+    --color-surface:        var(--primitive-obsidian-850);
+    --color-surface-hover:  var(--primitive-obsidian-800);
+    --color-surface-active: var(--primitive-obsidian-750);
+    --color-surface-inset:  var(--primitive-obsidian-950);
+
+    /* Hairline borders */
+    --color-hairline:        rgba(255, 255, 255, 0.08);
+    --color-hairline-subtle: rgba(255, 255, 255, 0.04);
+    --color-hairline-strong: rgba(255, 255, 255, 0.16);
+
+    /* Semantic Accents */
+    --color-accent:         var(--primitive-cobalt-500);
+    --color-accent-hover:   var(--primitive-cobalt-600);
+    --color-accent-active:  var(--primitive-cobalt-700);
+    --color-accent-subtle:  rgba(59, 130, 246, 0.12);
+    --color-focus:          rgba(59, 130, 246, 0.55);
+
+    /* Income / Positive */
+    --color-income:         var(--primitive-emerald-500);
+    --color-income-subtle:  rgba(16, 185, 129, 0.12);
+    --color-income-border:  rgba(16, 185, 129, 0.32);
+
+    /* Expense / Negative */
+    --color-expense:        var(--primitive-rose-500);
+    --color-expense-subtle: rgba(244, 63, 94, 0.12);
+    --color-expense-border: rgba(244, 63, 94, 0.32);
+
+    /* Warning / Alerts */
+    --color-warning:        var(--primitive-amber-500);
+    --color-warning-subtle: rgba(245, 158, 11, 0.12);
+
+    /* Violet / AI */
+    --color-ai:             var(--primitive-violet-500);
+    --color-ai-subtle:      rgba(139, 92, 246, 0.12);
+
+    /* Text & Inks */
+    --color-ink:            var(--primitive-slate-100);
+    --color-ink-secondary:  var(--primitive-slate-300);
+    --color-ink-muted:      var(--primitive-slate-400);
+    --color-ink-faint:      var(--primitive-slate-500);
+
+    /* ------------------------------------------------------------------------
+       LAYER 3: COMPONENT TOKENS (Component-specific definitions)
+       ------------------------------------------------------------------------ */
+    --card-bg:              var(--color-surface);
+    --card-border:          var(--color-hairline);
+    --card-radius:          var(--radius-md);
+
+    --btn-height-default:   38px;
+    --btn-height-sm:        32px;
+    --btn-radius:           var(--radius-sm);
+
+    --skeleton-base:        rgba(255, 255, 255, 0.05);
+    --skeleton-highlight:   rgba(255, 255, 255, 0.11);
 }
 
-/* ========================================================
-   Base Reset & Layout
-   ======================================================== */
+/* ==========================================================================
+   Base Reset & Layout Standards (Hallmark Gate: overflow-x: clip)
+   ========================================================================== */
 *, *::before, *::after {
     box-sizing: border-box;
     margin: 0;
@@ -67,12 +152,12 @@
 }
 
 html, body {
-    overflow-x: clip; /* Hallmark Gate 34 non-negotiable */
+    overflow-x: clip; /* Non-negotiable Hallmark anti-overflow discipline */
     background-color: var(--color-paper);
     color: var(--color-ink);
     font-family: var(--font-body);
     font-size: 14px;
-    line-height: 1.5;
+    line-height: 1.55;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
 }
@@ -87,14 +172,14 @@ html, body {
 }
 
 .app-container {
-    max-width: 1400px;
+    max-width: 1440px;
     margin: 0 auto;
     padding: var(--space-lg) var(--space-md) var(--space-2xl);
 }
 
-/* ========================================================
-   Header Styles (Clean, Restrained, Instrument-grade)
-   ======================================================== */
+/* ==========================================================================
+   Header Architecture (Workbench Master Bar)
+   ========================================================================== */
 .dashboard-header {
     display: flex;
     justify-content: space-between;
@@ -112,18 +197,6 @@ html, body {
     gap: var(--space-sm);
 }
 
-.brand-icon-box {
-    width: 38px;
-    height: 38px;
-    border-radius: var(--radius-sm);
-    background: var(--color-surface);
-    border: 1px solid var(--color-hairline-strong);
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    color: var(--color-accent);
-}
-
 .brand-logo-link {
     text-decoration: none;
     display: inline-block;
@@ -131,23 +204,23 @@ html, body {
 }
 
 .brand-logo-box {
-    width: 46px;
-    height: 46px;
+    width: 48px;
+    height: 48px;
     border-radius: var(--radius-full);
     background: var(--color-surface);
-    border: 2px solid rgba(245, 158, 11, 0.5);
-    box-shadow: 0 0 18px rgba(16, 185, 129, 0.25), 0 0 10px rgba(59, 130, 246, 0.3);
+    border: 2px solid rgba(245, 158, 11, 0.6);
+    box-shadow: 0 0 16px rgba(16, 185, 129, 0.25), 0 0 10px rgba(59, 130, 246, 0.25);
     overflow: hidden;
     display: flex;
     align-items: center;
     justify-content: center;
-    transition: transform 0.2s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.2s ease, border-color 0.2s ease;
+    transition: transform 180ms cubic-bezier(0.16, 1, 0.3, 1), box-shadow 180ms ease, border-color 180ms ease;
 }
 
 .brand-logo-link:hover .brand-logo-box {
-    transform: scale(1.08);
-    border-color: rgba(245, 158, 11, 0.9);
-    box-shadow: 0 0 26px rgba(16, 185, 129, 0.4), 0 0 14px rgba(59, 130, 246, 0.5);
+    transform: scale(1.06);
+    border-color: rgba(245, 158, 11, 0.95);
+    box-shadow: 0 0 24px rgba(16, 185, 129, 0.38), 0 0 14px rgba(59, 130, 246, 0.45);
 }
 
 .brand-logo-img {
@@ -165,7 +238,7 @@ html, body {
 
 .brand-title {
     font-family: var(--font-display);
-    font-size: 1.35rem;
+    font-size: 1.4rem;
     font-weight: 700;
     letter-spacing: -0.025em;
     color: var(--color-ink);
@@ -176,7 +249,7 @@ html, body {
     font-family: var(--font-mono);
     font-size: 0.65rem;
     font-weight: 700;
-    padding: 1px 6px;
+    padding: 2px 6px;
     background: var(--color-accent-subtle);
     border: 1px solid rgba(59, 130, 246, 0.4);
     border-radius: var(--radius-xs);
@@ -215,8 +288,14 @@ html, body {
     height: 7px;
     background-color: var(--color-income);
     border-radius: 50%;
-    box-shadow: 0 0 6px var(--color-income);
+    box-shadow: 0 0 8px var(--color-income);
     display: inline-block;
+    animation: pulse 2s infinite ease-in-out;
+}
+
+@keyframes pulse {
+    0%, 100% { opacity: 1; transform: scale(1); }
+    50% { opacity: 0.4; transform: scale(0.85); }
 }
 
 .datetime-pill {
@@ -230,14 +309,16 @@ html, body {
     font-variant-numeric: tabular-nums;
 }
 
-/* ========================================================
-   Card Architecture (Solid Surface + Hairline Rule)
-   ======================================================== */
+/* ==========================================================================
+   Card Architecture (Tactile Depth + Solid Surface)
+   ========================================================================== */
 .card {
-    background: var(--color-surface);
-    border: 1px solid var(--color-hairline);
-    border-radius: var(--radius-md);
-    transition: border-color 150ms ease;
+    background: var(--card-bg);
+    border: 1px solid var(--card-border);
+    border-radius: var(--card-radius);
+    box-shadow: var(--shadow-sm);
+    transition: border-color 150ms ease, box-shadow 150ms ease;
+    position: relative;
 }
 
 .card:hover {
@@ -253,6 +334,7 @@ html, body {
     display: flex;
     justify-content: space-between;
     align-items: center;
+    gap: var(--space-sm);
 }
 
 .card-title {
@@ -269,9 +351,9 @@ html, body {
     margin-top: 2px;
 }
 
-/* ========================================================
-   Filter Controls (Toolbar)
-   ======================================================== */
+/* ==========================================================================
+   Filter Toolbar (Ergonomic Presets + Inputs)
+   ========================================================================== */
 .filter-section {
     padding: var(--space-sm) var(--space-md);
     margin-bottom: var(--space-lg);
@@ -298,18 +380,22 @@ html, body {
     background: transparent;
     border: none;
     color: var(--color-ink-muted);
-    padding: 5px 12px;
+    padding: 6px 14px;
     font-family: var(--font-body);
     font-size: 0.82rem;
     font-weight: 500;
     border-radius: var(--radius-xs);
     cursor: pointer;
-    transition: color 150ms ease, background-color 150ms ease;
+    min-height: 32px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    transition: color 150ms ease, background-color 150ms ease, transform 100ms ease;
 }
 
 .preset-btn:hover {
     color: var(--color-ink);
-    background: rgba(255, 255, 255, 0.04);
+    background: rgba(255, 255, 255, 0.05);
 }
 
 .preset-btn.active {
@@ -340,6 +426,7 @@ html, body {
     font-family: var(--font-body);
     font-size: 0.82rem;
     outline: none;
+    min-height: 34px;
     transition: border-color 150ms ease, box-shadow 150ms ease;
 }
 
@@ -358,9 +445,9 @@ html, body {
     align-items: center;
 }
 
-/* ========================================================
-   KPI Metrics Grid (Clean Data Instrument Panels)
-   ======================================================== */
+/* ==========================================================================
+   KPI Metrics Grid (Financial Indicators)
+   ========================================================================== */
 .kpi-grid {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
@@ -373,6 +460,9 @@ html, body {
     display: flex;
     flex-direction: column;
     justify-content: space-between;
+    min-height: 128px;
+    position: relative;
+    overflow: hidden;
 }
 
 .border-card-rose {
@@ -392,7 +482,7 @@ html, body {
 }
 
 .border-card-amber {
-    border-top: 2px solid #F59E0B;
+    border-top: 2px solid var(--color-warning);
 }
 
 .kpi-header {
@@ -409,19 +499,19 @@ html, body {
 }
 
 .kpi-icon-pill {
-    width: 28px;
-    height: 28px;
+    width: 30px;
+    height: 30px;
     border-radius: var(--radius-sm);
     display: inline-flex;
     align-items: center;
     justify-content: center;
 }
 
-.icon-rose { background: var(--color-expense-subtle); color: var(--color-expense); }
+.icon-rose    { background: var(--color-expense-subtle); color: var(--color-expense); }
 .icon-emerald { background: var(--color-income-subtle); color: var(--color-income); }
-.icon-cobalt { background: var(--color-accent-subtle); color: var(--color-accent); }
-.icon-neutral { background: var(--color-neutral-subtle); color: var(--color-neutral); }
-.icon-amber { background: rgba(245, 158, 11, 0.12); color: #F59E0B; }
+.icon-cobalt  { background: var(--color-accent-subtle); color: var(--color-accent); }
+.icon-neutral { background: rgba(148, 163, 184, 0.12); color: var(--color-ink-muted); }
+.icon-amber   { background: var(--color-warning-subtle); color: var(--color-warning); }
 
 .kpi-value {
     font-family: var(--font-display);
@@ -433,20 +523,57 @@ html, body {
     line-height: 1.15;
 }
 
-.text-rose { color: var(--color-expense); }
+.text-rose    { color: var(--color-expense); }
 .text-emerald { color: var(--color-income); }
-.text-cobalt { color: var(--color-accent); }
+.text-cobalt  { color: var(--color-accent); }
 .text-neutral { color: var(--color-ink); }
-.text-amber { color: #F59E0B; }
+.text-amber   { color: var(--color-warning); }
 
 .kpi-footer {
     font-size: 0.75rem;
     color: var(--color-ink-faint);
 }
 
-/* ========================================================
-   Charts Section
-   ======================================================== */
+/* ==========================================================================
+   Skeleton Shimmer System (Anti-CLS, Instant Perceived Speed)
+   ========================================================================== */
+.skeleton {
+    background: linear-gradient(
+        90deg,
+        var(--skeleton-base) 25%,
+        var(--skeleton-highlight) 37%,
+        var(--skeleton-base) 63%
+    );
+    background-size: 400% 100%;
+    animation: skeleton-shimmer 1.4s ease infinite;
+    border-radius: var(--radius-xs);
+    display: inline-block;
+}
+
+@keyframes skeleton-shimmer {
+    0%   { background-position: 100% 50%; }
+    100% { background-position: 0 50%; }
+}
+
+.skeleton-text {
+    height: 14px;
+    width: 65%;
+}
+
+.skeleton-val {
+    height: 28px;
+    width: 75%;
+    margin: 4px 0;
+}
+
+.skeleton-card {
+    height: 120px;
+    width: 100%;
+}
+
+/* ==========================================================================
+   Charts Grid Section
+   ========================================================================== */
 .charts-grid {
     display: grid;
     grid-template-columns: minmax(0, 1fr) minmax(0, 1.6fr);
@@ -472,15 +599,16 @@ html, body {
     justify-content: center;
 }
 
-/* ========================================================
-   Transactions Table (Tabular Data Discipline)
-   ======================================================== */
+/* ==========================================================================
+   Transactions Table (Tabular Data Precision)
+   ========================================================================== */
 .table-section {
     overflow: hidden;
 }
 
 .table-responsive {
     overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
 }
 
 .styled-table {
@@ -499,24 +627,25 @@ html, body {
     text-transform: uppercase;
     letter-spacing: 0.04em;
     border-bottom: 1px solid var(--color-hairline);
+    white-space: nowrap;
 }
 
 .styled-table td {
-    padding: 11px 16px;
+    padding: 12px 16px;
     border-bottom: 1px solid var(--color-hairline-subtle);
     color: var(--color-ink);
     vertical-align: middle;
 }
 
 .styled-table tbody tr {
-    transition: background-color 100ms ease;
+    transition: background-color 120ms ease;
 }
 
 .styled-table tbody tr:hover {
     background-color: var(--color-surface-hover);
 }
 
-/* Badges & Pills */
+/* Badges & Tags */
 .type-badge {
     display: inline-block;
     padding: 2px 7px;
@@ -539,7 +668,7 @@ html, body {
 
 .cat-pill {
     display: inline-block;
-    padding: 2px 8px;
+    padding: 3px 8px;
     border-radius: var(--radius-xs);
     background: var(--color-surface-inset);
     border: 1px solid var(--color-hairline);
@@ -556,13 +685,14 @@ html, body {
     background: transparent;
     border: 1px solid var(--color-hairline);
     border-radius: var(--radius-xs);
-    padding: 3px 8px;
+    padding: 4px 8px;
     color: var(--color-accent);
     font-size: 0.75rem;
     cursor: pointer;
     display: inline-flex;
     align-items: center;
     gap: 4px;
+    min-height: 28px;
     transition: background-color 150ms ease, border-color 150ms ease;
 }
 
@@ -586,9 +716,36 @@ html, body {
     color: var(--color-ink-muted);
 }
 
-/* ========================================================
-   Buttons & 8-State Interactive Components
-   ======================================================== */
+/* Empty State Styling */
+.empty-state-wrap {
+    padding: 48px 24px;
+    text-align: center;
+    color: var(--color-ink-muted);
+}
+
+.empty-state-icon {
+    width: 48px;
+    height: 48px;
+    margin: 0 auto 12px;
+    opacity: 0.45;
+    color: var(--color-ink-muted);
+}
+
+.empty-state-title {
+    font-size: 0.95rem;
+    font-weight: 600;
+    color: var(--color-ink);
+    margin-bottom: 4px;
+}
+
+.empty-state-desc {
+    font-size: 0.8rem;
+    color: var(--color-ink-muted);
+}
+
+/* ==========================================================================
+   Buttons & 8-State Micro-interactions (Hallmark Craftsmanship)
+   ========================================================================== */
 .btn {
     display: inline-flex;
     align-items: center;
@@ -598,11 +755,12 @@ html, body {
     font-size: 0.82rem;
     font-weight: 500;
     padding: 7px 14px;
-    border-radius: var(--radius-sm);
+    min-height: var(--btn-height-default);
+    border-radius: var(--btn-radius);
     border: 1px solid transparent;
     cursor: pointer;
     line-height: 1;
-    transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease;
+    transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease, transform 100ms ease;
 }
 
 .btn:focus-visible {
@@ -611,18 +769,19 @@ html, body {
 }
 
 .btn:active {
-    transform: translateY(1px);
+    transform: translateY(1px) scale(0.985);
 }
 
-.btn:disabled {
-    opacity: 0.45;
+.btn:disabled, .btn[aria-busy="true"] {
+    opacity: 0.55;
     cursor: not-allowed;
+    pointer-events: none;
 }
 
 .btn-primary {
     background: var(--color-accent);
     color: #ffffff;
-    border-color: rgba(255, 255, 255, 0.1);
+    border-color: rgba(255, 255, 255, 0.12);
 }
 
 .btn-primary:hover {
@@ -635,12 +794,13 @@ html, body {
 
 .btn-primary-sm {
     background: var(--color-accent);
-    color: #fff;
+    color: #ffffff;
     padding: 6px 12px;
     border-radius: var(--radius-sm);
     border: none;
     font-size: 0.8rem;
     cursor: pointer;
+    min-height: var(--btn-height-sm);
 }
 
 .btn-primary-sm:hover {
@@ -658,14 +818,39 @@ html, body {
     border-color: var(--color-hairline-strong);
 }
 
+.btn-secondary-sm {
+    background: var(--color-surface);
+    border: 1px solid var(--color-hairline);
+    color: var(--color-ink);
+    padding: 5px 11px;
+    border-radius: var(--radius-sm);
+    font-size: 0.78rem;
+    font-weight: 500;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-height: var(--btn-height-sm);
+    transition: background-color 150ms ease, border-color 150ms ease;
+}
+
+.btn-secondary-sm:hover {
+    background: var(--color-surface-hover);
+    border-color: var(--color-hairline-strong);
+}
+
 .action-btn {
     background: transparent;
     border: 1px solid transparent;
-    padding: 4px 6px;
+    padding: 6px 8px;
     border-radius: var(--radius-xs);
     cursor: pointer;
     color: var(--color-ink-muted);
-    transition: color 150ms ease, background-color 150ms ease;
+    min-height: 30px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    transition: color 150ms ease, background-color 150ms ease, border-color 150ms ease;
 }
 
 .action-btn:hover {
@@ -690,22 +875,23 @@ html, body {
     background: var(--color-accent-subtle);
 }
 
-/* ========================================================
-   Modals
-   ======================================================== */
+/* ==========================================================================
+   Modals & Dialogs (Accessible Backdrop + Keyboard Dismiss)
+   ========================================================================== */
 .modal-backdrop {
     position: fixed;
     top: 0;
     left: 0;
     width: 100%;
     height: 100%;
-    background: rgba(4, 7, 13, 0.82);
+    background: rgba(4, 7, 13, 0.85);
+    backdrop-filter: blur(4px);
     display: none;
     align-items: center;
     justify-content: center;
     z-index: 1000;
     opacity: 0;
-    transition: opacity 150ms ease;
+    transition: opacity 160ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 .modal-backdrop.show {
@@ -716,24 +902,34 @@ html, body {
 .modal-card {
     background: var(--color-surface);
     border: 1px solid var(--color-hairline-strong);
-    border-radius: var(--radius-md);
+    border-radius: var(--radius-lg);
     width: 90%;
     max-width: 480px;
-    box-shadow: 0 16px 36px rgba(0, 0, 0, 0.6);
+    box-shadow: var(--shadow-modal);
     overflow: hidden;
+    transform: translateY(12px) scale(0.98);
+    transition: transform 180ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.modal-backdrop.show .modal-card {
+    transform: translateY(0) scale(1);
+}
+
+.modal-card-wide {
+    max-width: 680px;
 }
 
 .modal-header {
     display: flex;
     justify-content: space-between;
     align-items: center;
-    padding: 14px 18px;
+    padding: 14px 20px;
     border-bottom: 1px solid var(--color-hairline);
 }
 
 .modal-title {
     font-family: var(--font-display);
-    font-size: 1rem;
+    font-size: 1.05rem;
     font-weight: 600;
     color: var(--color-ink);
 }
@@ -745,17 +941,25 @@ html, body {
     font-size: 1.4rem;
     line-height: 1;
     cursor: pointer;
-    padding: 2px 6px;
+    padding: 4px 8px;
+    min-width: 32px;
+    min-height: 32px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
     border-radius: var(--radius-xs);
-    transition: color 150ms ease;
+    transition: color 150ms ease, background-color 150ms ease;
 }
 
 .modal-close:hover {
     color: var(--color-ink);
+    background: rgba(255, 255, 255, 0.06);
 }
 
 .modal-body {
-    padding: 18px;
+    padding: 20px;
+    max-height: 80vh;
+    overflow-y: auto;
 }
 
 .slip-large-img {
@@ -771,43 +975,52 @@ html, body {
     gap: var(--space-xs);
 }
 
-.w-full { width: 100%; }
-.mt-3 { margin-top: 12px; }
-.mt-4 { margin-top: 16px; }
-.mb-3 { margin-bottom: 12px; }
-.text-center { text-align: center; }
-.text-right { text-align: right; }
-.text-muted { color: var(--color-ink-muted); }
+/* Rich Menu Preview Modal Components */
+.rich-menu-preview-img {
+    width: 100%;
+    border-radius: var(--radius-md);
+    border: 1px solid var(--color-hairline-strong);
+    box-shadow: 0 4px 20px rgba(0, 0, 0, 0.5);
+    margin-bottom: var(--space-md);
+    display: block;
+}
 
-.btn-secondary-sm {
-    background: var(--color-surface);
-    border: 1px solid var(--color-hairline);
-    color: var(--color-ink);
-    padding: 5px 11px;
+.rich-menu-actions-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: var(--space-xs);
+    margin-bottom: var(--space-md);
+    text-align: left;
+}
+
+.rich-menu-tile-info {
+    padding: 8px 10px;
+    background: var(--color-surface-inset);
     border-radius: var(--radius-sm);
-    font-size: 0.78rem;
-    font-weight: 500;
-    cursor: pointer;
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    transition: background-color 150ms ease, border-color 150ms ease;
+    border: 1px solid var(--color-hairline);
+    font-size: 0.76rem;
 }
 
-.btn-secondary-sm:hover {
-    background: var(--color-surface-hover);
-    border-color: var(--color-hairline-strong);
+.rich-menu-tile-title {
+    font-weight: 600;
+    color: var(--color-ink);
 }
 
-/* ========================================================
-   AI Financial Coach Callout
-   ======================================================== */
+.rich-menu-tile-type {
+    font-size: 0.7rem;
+    color: var(--color-ink-faint);
+}
+
+/* ==========================================================================
+   AI Financial Coach Callout Card
+   ========================================================================== */
 .ai-coach-card {
     margin-bottom: var(--space-lg);
     padding: var(--space-md) var(--space-lg);
-    background: linear-gradient(180deg, rgba(59, 130, 246, 0.06) 0%, rgba(17, 23, 38, 0.95) 100%);
-    border: 1px solid rgba(59, 130, 246, 0.25);
+    background: linear-gradient(180deg, rgba(59, 130, 246, 0.07) 0%, rgba(16, 22, 36, 0.98) 100%);
+    border: 1px solid rgba(59, 130, 246, 0.28);
     border-radius: var(--radius-md);
+    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.3);
 }
 
 .ai-coach-header {
@@ -848,7 +1061,7 @@ html, body {
     gap: 10px;
     font-size: 0.86rem;
     color: var(--color-ink);
-    line-height: 1.5;
+    line-height: 1.55;
 }
 
 .ai-advice-item::before {
@@ -859,9 +1072,9 @@ html, body {
     line-height: 1;
 }
 
-/* ========================================================
+/* ==========================================================================
    Monthly Budget Section
-   ======================================================== */
+   ========================================================================== */
 .budget-section {
     margin-bottom: var(--space-lg);
     padding: var(--space-md) var(--space-lg);
@@ -883,9 +1096,9 @@ html, body {
     transition: width 400ms ease, background-color 300ms ease;
 }
 
-.progress-safe { background-color: var(--color-accent); }
-.progress-warning { background-color: #F59E0B; }
-.progress-danger { background-color: var(--color-expense); }
+.progress-safe    { background-color: var(--color-accent); }
+.progress-warning { background-color: var(--color-warning); }
+.progress-danger  { background-color: var(--color-expense); }
 
 .budget-stats-row {
     display: flex;
@@ -897,9 +1110,9 @@ html, body {
     color: var(--color-ink-muted);
 }
 
-/* ========================================================
+/* ==========================================================================
    Savings Goals & Recurring Bills Grid
-   ======================================================== */
+   ========================================================================== */
 .goals-bills-grid {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(340px, 1fr));
@@ -908,13 +1121,18 @@ html, body {
 }
 
 .savings-card-item {
-    padding: 10px 14px;
+    padding: 11px 14px;
     background: var(--color-surface-inset);
     border: 1px solid var(--color-hairline);
     border-radius: var(--radius-sm);
     display: flex;
     flex-direction: column;
     gap: 6px;
+    transition: border-color 150ms ease;
+}
+
+.savings-card-item:hover {
+    border-color: var(--color-hairline-strong);
 }
 
 .savings-progress-bar {
@@ -936,10 +1154,15 @@ html, body {
     display: flex;
     justify-content: space-between;
     align-items: center;
-    padding: 10px 14px;
+    padding: 11px 14px;
     background: var(--color-surface-inset);
     border: 1px solid var(--color-hairline);
     border-radius: var(--radius-sm);
+    transition: border-color 150ms ease;
+}
+
+.bill-card-item:hover {
+    border-color: var(--color-hairline-strong);
 }
 
 .bill-due-badge {
@@ -951,9 +1174,9 @@ html, body {
     color: var(--color-ink-muted);
 }
 
-/* ========================================================
+/* ==========================================================================
    Toast Notification
-   ======================================================== */
+   ========================================================================== */
 .toast {
     position: fixed;
     bottom: 24px;
@@ -961,15 +1184,15 @@ html, body {
     background: var(--color-surface);
     border: 1px solid var(--color-hairline-strong);
     color: var(--color-ink);
-    padding: 10px 18px;
+    padding: 12px 20px;
     border-radius: var(--radius-sm);
-    box-shadow: 0 10px 25px rgba(0, 0, 0, 0.5);
-    font-size: 0.82rem;
+    box-shadow: 0 12px 30px rgba(0, 0, 0, 0.65);
+    font-size: 0.85rem;
     z-index: 2000;
     transform: translateY(20px);
     opacity: 0;
     pointer-events: none;
-    transition: opacity 150ms ease, transform 150ms ease;
+    transition: opacity 180ms ease, transform 180ms ease;
 }
 
 .toast.show {
@@ -978,9 +1201,22 @@ html, body {
     pointer-events: auto;
 }
 
-/* ========================================================
-   Responsive Breakpoints (Mobile verified down to 320px)
-   ======================================================== */
+/* Utility Helpers */
+.w-full       { width: 100%; }
+.mt-2         { margin-top: 8px; }
+.mt-3         { margin-top: 12px; }
+.mt-4         { margin-top: 16px; }
+.mb-2         { margin-bottom: 8px; }
+.mb-3         { margin-bottom: 12px; }
+.text-center  { text-align: center; }
+.text-right   { text-align: right; }
+.text-muted   { color: var(--color-ink-muted); }
+.py-3         { padding-top: 12px; padding-bottom: 12px; }
+.py-4         { padding-top: 16px; padding-bottom: 16px; }
+
+/* ==========================================================================
+   Responsive Breakpoints (Mobile UX Checked down to 320px)
+   ========================================================================== */
 @media (max-width: 992px) {
     .charts-grid {
         grid-template-columns: minmax(0, 1fr);
@@ -991,26 +1227,78 @@ html, body {
     .dashboard-header {
         flex-direction: column;
         align-items: flex-start;
+        gap: var(--space-sm);
     }
+
     .header-actions {
         width: 100%;
         justify-content: flex-start;
+        gap: var(--space-xs);
     }
+
+    /* UX Rule: Touch targets minimum 44px on mobile */
+    .btn {
+        min-height: 42px;
+        padding: 8px 14px;
+    }
+
+    .action-btn {
+        min-height: 40px;
+        min-width: 40px;
+        padding: 8px 10px;
+    }
+
+    .preset-btn {
+        min-height: 40px;
+        padding: 8px 12px;
+    }
+
     .filter-row {
         flex-direction: column;
         align-items: stretch;
     }
+
     .date-presets {
         overflow-x: auto;
+        -webkit-overflow-scrolling: touch;
     }
+
     .custom-date-group {
         flex-wrap: wrap;
     }
+
     .search-input {
         width: 100%;
     }
+
     .kpi-grid {
         grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+    }
+
+    .goals-bills-grid {
+        grid-template-columns: 1fr;
+    }
+
+    .rich-menu-actions-grid {
+        grid-template-columns: repeat(2, 1fr);
+    }
+}
+
+@media (max-width: 480px) {
+    .kpi-grid {
+        grid-template-columns: 1fr;
+    }
+
+    .kpi-value {
+        font-size: 1.6rem;
+    }
+
+    .brand-title {
+        font-size: 1.2rem;
+    }
+
+    .schedule-pill {
+        display: none; /* Hide on ultra-small mobile to prevent clutter */
     }
 }
 

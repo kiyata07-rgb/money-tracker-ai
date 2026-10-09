@@ -107,9 +107,9 @@
                         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="7" y1="7" x2="17" y2="17"></line><polyline points="17 7 17 17 7 17"></polyline></svg>
                     </span>
                 </div>
-                <div class="kpi-value text-rose tabular-nums" id="kpiExpense">฿0.00</div>
+                <div class="kpi-value text-rose tabular-nums" id="kpiExpense"><span class="skeleton skeleton-val"></span></div>
                 <div class="kpi-footer">
-                    <span id="kpiExpenseSub">เฉลี่ยต่อวัน ฿0.00</span>
+                    <span id="kpiExpenseSub">เฉลี่ยต่อวัน <span class="skeleton skeleton-text" style="width:50px;"></span></span>
                 </div>
             </div>
 
@@ -121,7 +121,7 @@
                         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="7" y1="17" x2="17" y2="7"></line><polyline points="7 7 17 7 17 17"></polyline></svg>
                     </span>
                 </div>
-                <div class="kpi-value text-emerald tabular-nums" id="kpiIncome">฿0.00</div>
+                <div class="kpi-value text-emerald tabular-nums" id="kpiIncome"><span class="skeleton skeleton-val"></span></div>
                 <div class="kpi-footer">
                     <span id="kpiIncomeSub">จากเงินเดือน/โอนเข้า</span>
                 </div>
@@ -135,7 +135,7 @@
                         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="16" rx="2"></rect><line x1="2" y1="10" x2="22" y2="10"></line></svg>
                     </span>
                 </div>
-                <div class="kpi-value text-cobalt tabular-nums" id="kpiBalance">฿0.00</div>
+                <div class="kpi-value text-cobalt tabular-nums" id="kpiBalance"><span class="skeleton skeleton-val"></span></div>
                 <div class="kpi-footer">
                     <span id="kpiBalanceStatus">สถานะการเงินปกติ</span>
                 </div>
@@ -149,7 +149,7 @@
                         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"></circle><polyline points="12 6 12 12 14 14"></polyline></svg>
                     </span>
                 </div>
-                <div class="kpi-value text-amber tabular-nums" id="kpiNoSpend">0 วัน</div>
+                <div class="kpi-value text-amber tabular-nums" id="kpiNoSpend"><span class="skeleton skeleton-val"></span></div>
                 <div class="kpi-footer">
                     <span id="kpiNoSpendSub">Streak ติดต่อกัน 0 วัน</span>
                 </div>
@@ -163,7 +163,7 @@
                         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="8" y1="6" x2="21" y2="6"></line><line x1="8" y1="12" x2="21" y2="12"></line><line x1="8" y1="18" x2="21" y2="18"></line><line x1="3" y1="6" x2="3.01" y2="6"></line><line x1="3" y1="12" x2="3.01" y2="12"></line><line x1="3" y1="18" x2="3.01" y2="18"></line></svg>
                     </span>
                 </div>
-                <div class="kpi-value text-neutral tabular-nums" id="kpiCount">0 รายการ</div>
+                <div class="kpi-value text-neutral tabular-nums" id="kpiCount"><span class="skeleton skeleton-val"></span></div>
                 <div class="kpi-footer">
                     <span id="kpiDaysCount">ช่วงเวลา 1 วัน</span>
                 </div>
@@ -308,9 +308,26 @@
                         </tr>
                     </thead>
                     <tbody id="transactionList">
-                        <!-- Dynamic rows loaded via JS -->
-                        <tr>
-                            <td colspan="8" class="text-center py-4 text-muted">กำลังโหลดข้อมูล...</td>
+                        <!-- Dynamic rows loaded via JS (initial skeletons) -->
+                        <tr class="skeleton-row">
+                            <td><span class="skeleton skeleton-text" style="width: 80px;"></span></td>
+                            <td><span class="skeleton skeleton-text" style="width: 50px;"></span></td>
+                            <td><span class="skeleton skeleton-text" style="width: 90px;"></span></td>
+                            <td><span class="skeleton skeleton-text" style="width: 140px;"></span></td>
+                            <td><span class="skeleton skeleton-text" style="width: 70px;"></span></td>
+                            <td><span class="skeleton skeleton-text" style="width: 60px;"></span></td>
+                            <td><span class="skeleton skeleton-text" style="width: 50px;"></span></td>
+                            <td class="text-right"><span class="skeleton skeleton-text" style="width: 40px;"></span></td>
+                        </tr>
+                        <tr class="skeleton-row">
+                            <td><span class="skeleton skeleton-text" style="width: 80px;"></span></td>
+                            <td><span class="skeleton skeleton-text" style="width: 50px;"></span></td>
+                            <td><span class="skeleton skeleton-text" style="width: 90px;"></span></td>
+                            <td><span class="skeleton skeleton-text" style="width: 140px;"></span></td>
+                            <td><span class="skeleton skeleton-text" style="width: 70px;"></span></td>
+                            <td><span class="skeleton skeleton-text" style="width: 60px;"></span></td>
+                            <td><span class="skeleton skeleton-text" style="width: 50px;"></span></td>
+                            <td class="text-right"><span class="skeleton skeleton-text" style="width: 40px;"></span></td>
                         </tr>
                     </tbody>
                 </table>
@@ -512,6 +529,59 @@
                 <div class="modal-actions mt-4">
                     <button class="btn btn-secondary" id="btnCancelBillModal">ยกเลิก</button>
                     <button class="btn btn-primary" id="btnSaveBillModal">บันทึกบิลประจำ</button>
+                </div>
+            </div>
+        </div>
+    <!-- LINE Rich Menu Preview & Manager Modal -->
+    <div id="richMenuModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="richMenuModalTitle">
+        <div class="modal-card modal-card-wide">
+            <div class="modal-header">
+                <h3 class="modal-title" id="richMenuModalTitle">📱 LINE Rich Menu - เมนูลัด 6 ปุ่มสำหรับผู้ใช้</h3>
+                <button class="modal-close" id="btnCloseRichMenuModal" aria-label="ปิด">&times;</button>
+            </div>
+            <div class="modal-body">
+                <p class="mb-3 text-muted" style="font-size:0.84rem;">
+                    ภาพเมนูลัดสไตล์ Hallmark Dark Obsidian ออกแบบด้วยระบบ 3-Tier Design System รองรับการแสดงผลคมชัดสูงระดับ Super Retina บน LINE (2500×1686 px)
+                </p>
+
+                <img id="richMenuImgPreview" src="/api/rich-menu-image" alt="ภาพตัวอย่าง LINE Rich Menu" class="rich-menu-preview-img">
+
+                <div class="rich-menu-actions-grid">
+                    <div class="rich-menu-tile-info">
+                        <div class="rich-menu-tile-title">1. สรุปวันนี้</div>
+                        <div class="rich-menu-tile-type">ส่งข้อความ: "สรุปวันนี้"</div>
+                    </div>
+                    <div class="rich-menu-tile-info">
+                        <div class="rich-menu-tile-title">2. สรุปเดือนนี้</div>
+                        <div class="rich-menu-tile-type">ส่งข้อความ: "สรุปเดือนนี้"</div>
+                    </div>
+                    <div class="rich-menu-tile-info">
+                        <div class="rich-menu-tile-title">3. Dashboard</div>
+                        <div class="rich-menu-tile-type">เปิด URL: แดชบอร์ดเว็บ</div>
+                    </div>
+                    <div class="rich-menu-tile-info">
+                        <div class="rich-menu-tile-title">4. เงินตั้งต้น</div>
+                        <div class="rich-menu-tile-type">ส่งข้อความ: "เงินตั้งต้น"</div>
+                    </div>
+                    <div class="rich-menu-tile-info">
+                        <div class="rich-menu-tile-title">5. ออมเงิน</div>
+                        <div class="rich-menu-tile-type">ส่งข้อความ: "ออมเงิน"</div>
+                    </div>
+                    <div class="rich-menu-tile-info">
+                        <div class="rich-menu-tile-title">6. AI Coach</div>
+                        <div class="rich-menu-tile-type">ส่งข้อความ: "AI Coach"</div>
+                    </div>
+                </div>
+
+                <div class="modal-actions mt-4">
+                    <a href="/api/rich-menu-image" download="rich_menu_2500x1686.png" class="btn btn-secondary" title="ดาวน์โหลดไฟล์ภาพ PNG">
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
+                        <span>ดาวน์โหลด PNG</span>
+                    </a>
+                    <button class="btn btn-primary" id="btnSyncRichMenuConfirm">
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21.5 2v6h-6M21.34 15.57a10 10 0 1 1-.57-8.38l5.67-5.67"/></svg>
+                        <span id="btnSyncRichMenuText">อัปเดตและติดตั้งไปยัง LINE ทันที</span>
+                    </button>
                 </div>
             </div>
         </div>
