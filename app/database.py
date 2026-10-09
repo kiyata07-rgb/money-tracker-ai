@@ -65,7 +65,7 @@ async def get_db():
 
 async def init_db():
     """สร้างตารางใน Database หากยังไม่มี"""
-    global engine, AsyncSessionLocal
+    global engine, AsyncSessionLocal, is_postgres
     try:
         async with engine.begin() as conn:
             # ถ้าเป็น Postgres และ schema ไม่ใช่ public ให้สร้าง schema ก่อน
