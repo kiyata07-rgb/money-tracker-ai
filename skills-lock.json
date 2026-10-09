@@ -1,11 +1,65 @@
 {
   "version": 1,
   "skills": {
+    "api-security-best-practices": {
+      "source": "sickn33/agentic-awesome-skills",
+      "sourceType": "github",
+      "skillPath": "skills/api-security-best-practices/SKILL.md",
+      "computedHash": "b40a7e04579748b282f6a317b19cd9f9c83da8e8255db2fb9ef34a89fa547f8c"
+    },
+    "code-review-checklist": {
+      "source": "sickn33/agentic-awesome-skills",
+      "sourceType": "github",
+      "skillPath": "skills/code-review-checklist/SKILL.md",
+      "computedHash": "221fe90d65ac38ebd1b0d913a4fdc84c3a192af42432fd36d705fdd48dbe20dd"
+    },
+    "cypress-author": {
+      "source": "cypress-io/ai-toolkit",
+      "sourceType": "github",
+      "skillPath": "skills/cypress-author/SKILL.md",
+      "computedHash": "20d08e46ec73f40bfdd99486e307f55f51cf273661c713c49ae63eb7bc1b9483"
+    },
+    "cypress-skill": {
+      "source": "sickn33/agentic-awesome-skills",
+      "sourceType": "github",
+      "skillPath": "skills/cypress-skill/SKILL.md",
+      "computedHash": "fd4415dbe16567fb486f254fa3ba0d5a581232b8e498f2fe60d04c53ff48a19d"
+    },
+    "e2e-testing-patterns": {
+      "source": "sickn33/agentic-awesome-skills",
+      "sourceType": "github",
+      "skillPath": "skills/e2e-testing-patterns/SKILL.md",
+      "computedHash": "dffcd76ab30b3dd11ba00c46ad7a1cd254cc2e199419db2a935055095839e9b3"
+    },
+    "fastapi": {
+      "source": "fastapi/fastapi",
+      "sourceType": "github",
+      "skillPath": "fastapi/.agents/skills/fastapi/SKILL.md",
+      "computedHash": "d56d37ade7abbede852aef02728e3e228c82f7ccce464ef1f889456a64fffb86"
+    },
     "hallmark": {
       "source": "nutlope/hallmark",
       "sourceType": "github",
       "skillPath": "skills/hallmark/SKILL.md",
       "computedHash": "6d53b2b609e05849c1dd0fc53e37daa7515089d5880c15e7e885c86e8b814e9c"
+    },
+    "k6-load-testing": {
+      "source": "sickn33/agentic-awesome-skills",
+      "sourceType": "github",
+      "skillPath": "skills/k6-load-testing/SKILL.md",
+      "computedHash": "ef80742509f175c9516af0961e32cffc64e45928489970e32292017645087a97"
+    },
+    "systematic-debugging": {
+      "source": "sickn33/agentic-awesome-skills",
+      "sourceType": "github",
+      "skillPath": "skills/systematic-debugging/SKILL.md",
+      "computedHash": "c6220d500340c4af45cd1ee7944148b62fcef732dee07c608c4a95037ef6544a"
+    },
+    "test-driven-development": {
+      "source": "sickn33/agentic-awesome-skills",
+      "sourceType": "github",
+      "skillPath": "skills/test-driven-development/SKILL.md",
+      "computedHash": "88436417384f7e5c33615fabfccc053056c3ac561189e500e7439a652c2f8e34"
     }
   }
 }

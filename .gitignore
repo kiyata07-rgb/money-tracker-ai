@@ -9,3 +9,7 @@ storage/
 *.db
 scratch/
 seed_demo.py
+.claude/
+.codex/
+.rf-agentskills/
+.pytest_cache/

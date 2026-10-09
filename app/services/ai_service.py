@@ -20,16 +20,31 @@ def get_gemini_client() -> genai.Client:
         _gemini_client = genai.Client(api_key=settings.GEMINI_API_KEY)
     return _gemini_client
 
+import re
+
 def clean_json_response(raw_text: str) -> dict:
     """ทำความสะอาด response จาก Gemini และแปลงเป็น dict หรือ list"""
     text = raw_text.strip()
-    if text.startswith("```json"):
-        text = text[7:]
-    elif text.startswith("```"):
-        text = text[3:]
-    if text.endswith("```"):
-        text = text[:-3]
-    text = text.strip()
+
+    # 1. ลองค้นหา markdown code block ```json ... ``` (case-insensitive)
+    match = re.search(r"```(?:json)?\s*([\s\S]*?)\s*```", text, re.IGNORECASE)
+    if match:
+        content = match.group(1).strip()
+        try:
+            return json.loads(content)
+        except json.JSONDecodeError:
+            pass
+
+    # 2. ลองค้นหา JSON object { ... } หรือ array [ ... ] ด้านใน
+    json_match = re.search(r"(\{[\s\S]*\}|\[[\s\S]*\])", text)
+    if json_match:
+        content = json_match.group(1).strip()
+        try:
+            return json.loads(content)
+        except json.JSONDecodeError:
+            pass
+
+    # 3. Fallback แปลงตรงๆ
     return json.loads(text)
 
 async def parse_text_transaction(user_text: str, current_time: datetime = None) -> dict:

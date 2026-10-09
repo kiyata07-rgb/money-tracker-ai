@@ -17,6 +17,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select, func, and_, desc
 
 from starlette.middleware.gzip import GZipMiddleware
+from slowapi import Limiter, _rate_limit_exceeded_handler
+from slowapi.util import get_remote_address
+from slowapi.errors import RateLimitExceeded
 
 from linebot.v3.exceptions import InvalidSignatureError
 
@@ -31,6 +34,9 @@ logging.basicConfig(
     format="%(asctime)s [%(levelname)s] %(name)s: %(message)s"
 )
 logger = logging.getLogger("money_tracker.main")
+
+# Rate Limiter Setup
+limiter = Limiter(key_func=get_remote_address, default_limits=["120/minute"])
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
@@ -47,8 +53,20 @@ app = FastAPI(
     version="1.0.0",
     lifespan=lifespan
 )
+app.state.limiter = limiter
+app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
+
 # GZip compression for faster JSON transfers
 app.add_middleware(GZipMiddleware, minimum_size=500)
+
+# Security Headers Middleware (OWASP API Security Best Practices)
+@app.middleware("http")
+async def add_security_headers(request: Request, call_next):
+    response = await call_next(request)
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers["X-Frame-Options"] = "DENY"
+    response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
+    return response
 
 # Static Asset Caching Middleware (7 days browser cache)
 @app.middleware("http")
@@ -87,8 +105,16 @@ def invalidate_dashboard_cache():
 @app.api_route("/static/slips/{filename}", methods=["GET", "HEAD"])
 async def get_slip_image(filename: str, session: AsyncSession = Depends(get_db)):
     """ให้เข้าถึงภาพสลิปได้ตลอดเวลา รองรับทั้ง Railway 5GB Volume, app/static/slips และ LINE API on-demand"""
+    # Security: ป้องกัน Path Traversal (CWE-22)
+    if not filename or ".." in filename or "/" in filename or "\\" in filename or not re.match(r"^[a-zA-Z0-9_\-\.]+$", filename):
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid filename pattern")
+
     # 1. เช็คจาก Railway persistent volume disk (/app/storage/slips)
-    file_path = os.path.join(settings.SLIP_STORAGE_DIR, filename)
+    file_path = os.path.abspath(os.path.join(settings.SLIP_STORAGE_DIR, filename))
+    base_slip_dir = os.path.abspath(settings.SLIP_STORAGE_DIR)
+    if not file_path.startswith(base_slip_dir):
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Access denied")
+
     if os.path.exists(file_path):
         return FileResponse(file_path, media_type="image/jpeg", headers={"Cache-Control": "public, max-age=86400"})
     
@@ -254,6 +280,7 @@ async def profile_images_page():
 # ========================================================
 
 @app.post("/callback")
+@limiter.limit("60/minute")
 async def line_webhook(
     request: Request,
     background_tasks: BackgroundTasks,

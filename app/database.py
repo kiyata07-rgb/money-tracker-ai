@@ -78,6 +78,7 @@ async def init_db():
         # หากต่อ Postgres ไม่ผ่าน ให้สลับไป SQLite อัตโนมัติ เพื่อให้ระบบไม่ล่ม
         if is_postgres and settings.USE_SQLITE_FALLBACK:
             logger.warning("Falling back to local SQLite due to database connection error...")
+            is_postgres = False
             engine = create_async_engine("sqlite+aiosqlite:///money_tracker.db", echo=False)
             AsyncSessionLocal = async_sessionmaker(bind=engine, class_=AsyncSession, expire_on_commit=False)
             async with engine.begin() as conn:

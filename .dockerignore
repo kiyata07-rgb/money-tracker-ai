@@ -9,3 +9,9 @@ scratch
 storage
 .venv
 venv
+.agents
+.claude
+.codex
+.rf-agentskills
+tests
+.pytest_cache
