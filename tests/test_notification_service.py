@@ -54,6 +54,14 @@ class TestNotificationService:
         assert res_inc["type"] == "income"
         assert res_inc["amount"] == 2500.0
 
+        # SCB Connect in LINE format
+        text_scb_connect = "เงินออก 125.50 บ. เข้าบช. นาย ธนดล ยอดคงเหลือ 1,500.00 บ."
+        res_connect = regex_parse_bank_notification(text_scb_connect)
+        assert res_connect is not None
+        assert res_connect["type"] == "expense"
+        assert res_connect["amount"] == 125.50
+        assert "ธนดล" in res_connect["note"]
+
     def test_regex_parse_make_by_kbank(self):
         text = "คุณใช้ Cloud Pocket ค่ากิน จ่าย 65 บาท ให้กับ ร้านป้าสมศรี"
         res = regex_parse_bank_notification(text)

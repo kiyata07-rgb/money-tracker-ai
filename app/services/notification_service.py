@@ -194,7 +194,7 @@ def regex_parse_bank_notification(text: str, title: Optional[str] = None) -> Opt
         amt = clean_amount_str(expense_match.group(1))
         # ดึงชื่อผู้รับ / ร้านค้า
         target = ""
-        target_match = re.search(r"(?:ไปยัง|ให้กับ|ร้านค้า|ที่|ให้)\s*([^,\n\(\]]+)", clean_text)
+        target_match = re.search(r"(?:ไปยัง|ให้กับ|ร้านค้า|ที่|ให้|เข้าบช\.|เข้าบัญชี|เข้า)\s*([^,\n\(\]]+)", clean_text)
         if target_match:
             target = target_match.group(1).strip()
             target = re.sub(r"(?:จากบัญชี|ผ่านบัญชี|ยอดเงินคงเหลือ|ยอดคงเหลือ|บช\.|เวลา).*$", "", target).strip()
@@ -223,7 +223,7 @@ def regex_parse_bank_notification(text: str, title: Optional[str] = None) -> Opt
     if income_match:
         amt = clean_amount_str(income_match.group(1))
         sender = ""
-        sender_match = re.search(r"(?:จาก|โดย)\s*([^,\n\(\]]+)", clean_text)
+        sender_match = re.search(r"(?:จาก|โดย|จากบช\.|จากบัญชี)\s*([^,\n\(\]]+)", clean_text)
         if sender_match:
             sender = sender_match.group(1).strip()
             sender = re.sub(r"(?:เข้าบัญชี|ผ่านบัญชี|ยอดเงินคงเหลือ|ยอดคงเหลือ|บช\.|เวลา).*$", "", sender).strip()

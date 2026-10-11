@@ -38,7 +38,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import settings
 from app.models import Transaction, DEFAULT_EXPENSE_CATEGORIES, DEFAULT_INCOME_CATEGORIES
-from app.services import ai_service, expense_service
+from app.services import ai_service, expense_service, notification_service
 
 logger = logging.getLogger("money_tracker.line")
 
@@ -1084,7 +1084,44 @@ async def handle_line_event(event: Any, session: AsyncSession, base_url: str):
             await reply_message(event.reply_token, [TextMessage(text=help_text)])
             return
 
-        # ถ้าไม่ใช่คำสั่งลัด ให้ AI วิเคราะห์ข้อความ
+        # 1. ตรวจจับข้อความแจ้งเตือนธนาคารความเร็วสูง (เช่น ส่งต่อ/คัดลอกมาจาก SCB Connect, KBank Live, SMS ธนาคาร)
+        bank_res = notification_service.regex_parse_bank_notification(text)
+        if bank_res and bank_res.get("amount", 0) > 0:
+            bank_name = notification_service.detect_bank(text=text) or bank_res.get("bank_name")
+            amt = float(bank_res["amount"])
+            tx_type = bank_res.get("type", "expense")
+
+            # ป้องกันบันทึกซ้ำซ้อนในรอบ 30 นาที
+            is_dup = await expense_service.check_recent_duplicate_transaction(
+                session, user_id, amt, tx_type, window_minutes=30
+            )
+            if is_dup:
+                await reply_message(
+                    event.reply_token,
+                    [TextMessage(text=f"⚠️ รายการนี้ ({'รายรับ' if tx_type == 'income' else 'รายจ่าย'} ฿{amt:,.2f}) มีบันทึกอยู่แล้วในระบบเมื่อสักครู่ครับ ข้ามเพื่อป้องกันรายการซ้ำ")]
+                )
+                return
+
+            tx_data = {
+                "user_id": user_id,
+                "type": tx_type,
+                "category": bank_res.get("category", "อื่นๆ"),
+                "amount": amt,
+                "note": bank_res.get("note", text[:100]),
+                "payment_method": bank_name or bank_res.get("payment_method", "โอนเงิน"),
+                "bank_name": bank_name,
+                "transaction_datetime": current_time,
+                "source": "bank_notification"
+            }
+            tx = await expense_service.create_transaction(session, tx_data)
+            flex = create_transaction_success_flex(tx, dashboard_url)
+            await reply_message(
+                event.reply_token,
+                [FlexMessage(alt_text=f"บันทึก {tx.category} ฿{tx.amount:,.2f}", contents=flex)]
+            )
+            return
+
+        # 2. ถ้าไม่ใช่คำสั่งลัดหรือแจ้งเตือนธนาคาร ให้ AI วิเคราะห์ข้อความภาษาธรรมชาติ
         ai_res = await ai_service.parse_text_transaction(text, current_time=current_time)
         intent = ai_res.get("intent")
 
