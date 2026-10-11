@@ -155,4 +155,15 @@ class SlipImage(Base):
     image_data = Column(LargeBinary, nullable=False)
     created_at = Column(DateTime(timezone=True), server_default=func.now())
 
+class ProcessedEmail(Base):
+    __tablename__ = "processed_emails"
+
+    id = Column(Integer, primary_key=True, index=True, autoincrement=True)
+    message_id = Column(String(255), unique=True, index=True, nullable=False)
+    subject = Column(String(255), nullable=True)
+    sender = Column(String(255), nullable=True)
+    status = Column(String(50), default="recorded", nullable=False)  # 'recorded' | 'ignored'
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+
+
 

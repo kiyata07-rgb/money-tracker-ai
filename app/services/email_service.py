@@ -1,6 +1,7 @@
 import imaplib
 import email
 from email.header import decode_header
+import email.utils
 import re
 import html
 import asyncio
@@ -8,12 +9,43 @@ import logging
 from typing import Dict, Any, List, Optional
 from datetime import datetime
 from zoneinfo import ZoneInfo
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import settings
+from app.models import ProcessedEmail
 from app.services import expense_service, line_service, notification_service
 
 logger = logging.getLogger("money_tracker.email")
+
+async def is_email_already_processed(session: AsyncSession, message_id: str) -> bool:
+    """ตรวจสอบว่า Message-ID นี้เคยประมวลผลแล้วหรือไม่ (ป้องกันการบันทึกซ้ำและป้องกัน loop เมื่อผู้ใช้ลบรายการ)"""
+    if not message_id:
+        return False
+    try:
+        stmt = select(ProcessedEmail.id).where(ProcessedEmail.message_id == message_id[:255]).limit(1)
+        res = await session.execute(stmt)
+        return res.scalar_one_or_none() is not None
+    except Exception as e:
+        logger.debug(f"Error checking is_email_already_processed: {e}")
+        return False
+
+async def mark_email_as_processed(session: AsyncSession, message_id: str, subject: str = "", sender: str = "", status: str = "recorded") -> None:
+    """บันทึกสถานะว่าอีเมลนี้ผ่านการตรวจสอบแล้ว ไม่ต้องนำกลับมาประมวลผลซ้ำอีก"""
+    if not message_id:
+        return
+    try:
+        pe = ProcessedEmail(
+            message_id=message_id[:255],
+            subject=(subject or "")[:255],
+            sender=(sender or "")[:255],
+            status=status
+        )
+        session.add(pe)
+        await session.commit()
+    except Exception as e:
+        await session.rollback()
+        logger.debug(f"mark_email_as_processed note: {e}")
 
 def decode_mime_header(header_value: Optional[str]) -> str:
     """ถอดรหัส MIME Header ภาษาไทยหรือ UTF-8 ให้เป็นข้อความปกติ"""
@@ -142,12 +174,21 @@ def sync_imap_fetch_emails() -> List[Dict[str, Any]]:
             msg_unique_id = parsed_msg.get("Message-ID", f"email_{msg_id.decode()}_{int(datetime.now().timestamp())}")
             body = extract_email_body(parsed_msg)
 
+            date_raw = parsed_msg.get("Date", "")
+            email_dt = None
+            if date_raw:
+                try:
+                    email_dt = email.utils.parsedate_to_datetime(date_raw)
+                except Exception:
+                    email_dt = None
+
             fetched_emails.append({
                 "imap_id": msg_id,
                 "message_id": msg_unique_id.strip("<> "),
                 "subject": subject,
                 "sender": sender,
-                "body": body
+                "body": body,
+                "email_datetime": email_dt
             })
 
             # ทำเครื่องหมายว่าอ่านแล้ว (Seen)
@@ -192,8 +233,34 @@ async def check_and_process_bank_emails(session: AsyncSession) -> Dict[str, Any]
         body = item["body"]
         sender = item["sender"]
         ref_id = item["message_id"]
+        email_dt = item.get("email_datetime")
 
-        # กรองเบื้องต้น: ต้องมีสัญญาณที่เกี่ยวกับธนาคาร หรือการเงิน
+        # 1. ตรวจสอบว่าเคยประมวลผลไปแล้วหรือไม่ (ป้องกันการบันทึกซ้ำ และป้องกัน loop เมื่อผู้ใช้ลบรายการ)
+        if ref_id and await is_email_already_processed(session, ref_id):
+            continue
+
+        # 2. ตรวจสอบกับรายการ Transaction เดิมที่อาจมีอยู่แล้ว (Backwards compatibility)
+        if ref_id:
+            duplicate_ref = await expense_service.check_duplicate_slip(session, ref_id[:100])
+            if duplicate_ref:
+                logger.info(f"Email {ref_id} already exists in tx #{duplicate_ref.id}, marking processed.")
+                await mark_email_as_processed(session, ref_id, subject, sender, status="recorded")
+                continue
+
+        # 3. ข้ามอีเมลที่เก่าเกิน 48 ชั่วโมง (ป้องกันการนำใบเสร็จเก่าเมื่อหลายวันก่อนมาบันทึก)
+        if email_dt:
+            try:
+                now_utc = datetime.now(ZoneInfo("UTC"))
+                email_utc = email_dt.astimezone(ZoneInfo("UTC")) if email_dt.tzinfo else email_dt.replace(tzinfo=ZoneInfo("UTC"))
+                age_hours = (now_utc - email_utc).total_seconds() / 3600
+                if age_hours > 48:
+                    if ref_id:
+                        await mark_email_as_processed(session, ref_id, subject, sender, status="expired")
+                    continue
+            except Exception:
+                pass
+
+        # 4. กรองเบื้องต้น: ต้องมีสัญญาณที่เกี่ยวกับธนาคาร หรือการเงิน
         combined_text = f"{subject} {sender} {body}".lower()
         has_bank_signal = any(
             kw in combined_text
@@ -205,17 +272,11 @@ async def check_and_process_bank_emails(session: AsyncSession) -> Dict[str, Any]
             ]
         )
         if not has_bank_signal:
+            if ref_id:
+                await mark_email_as_processed(session, ref_id, subject, sender, status="ignored")
             continue
 
-        # ตรวจสอบว่าเคยบันทึกจาก Message-ID นี้ไปแล้วหรือไม่
-        if ref_id:
-            duplicate_ref = await expense_service.check_duplicate_slip(session, ref_id[:100])
-            if duplicate_ref:
-                logger.info(f"Email {ref_id} already processed as tx #{duplicate_ref.id}")
-                continue
-
-        # ใช้ notification_service แกะข้อมูลจาก Subject + Body
-        # ตัดความยาว body ไม่ให้ยาวเกินไปสำหรับ parser
+        # 5. ใช้ notification_service แกะข้อมูลจาก Subject + Body
         content_to_parse = f"{subject}\n{body[:1500]}"
         parsed = await notification_service.parse_bank_notification(
             text=content_to_parse,
@@ -223,14 +284,18 @@ async def check_and_process_bank_emails(session: AsyncSession) -> Dict[str, Any]
         )
 
         if not parsed.get("is_transaction"):
+            if ref_id:
+                await mark_email_as_processed(session, ref_id, subject, sender, status="ignored")
             continue
 
         amount = float(parsed.get("amount", 0.0))
         tx_type = parsed.get("type", "expense")
         if amount <= 0:
+            if ref_id:
+                await mark_email_as_processed(session, ref_id, subject, sender, status="ignored")
             continue
 
-        # ตรวจสอบป้องกันบันทึกซ้ำภายใน 180 วินาที
+        # 6. ตรวจสอบป้องกันบันทึกซ้ำภายใน 180 วินาที
         duplicate_tx = await expense_service.check_recent_duplicate_transaction(
             session=session,
             user_id=target_user_id,
@@ -240,9 +305,12 @@ async def check_and_process_bank_emails(session: AsyncSession) -> Dict[str, Any]
         )
         if duplicate_tx:
             logger.info(f"Duplicate transaction detected for email {ref_id}: #{duplicate_tx.id}")
+            if ref_id:
+                await mark_email_as_processed(session, ref_id, subject, sender, status="recorded")
             continue
 
-        # บันทึก Transaction ลงฐานข้อมูล
+        # 7. บันทึก Transaction ลงฐานข้อมูล
+        tx_dt = email_dt.astimezone(tz) if email_dt else datetime.now(tz)
         tx_data = {
             "user_id": target_user_id,
             "type": tx_type,
@@ -252,13 +320,17 @@ async def check_and_process_bank_emails(session: AsyncSession) -> Dict[str, Any]
             "payment_method": parsed.get("payment_method", "โอนเงิน"),
             "bank_name": parsed.get("bank_name"),
             "slip_ref": ref_id[:100] if ref_id else None,
-            "transaction_datetime": datetime.now(tz),
+            "transaction_datetime": tx_dt,
             "source": "email"
         }
         tx = await expense_service.create_transaction(session, tx_data)
         processed_txs.append(tx.to_dict())
 
-        # ส่ง Flex Message แจ้งเตือนเข้า LINE Admin ทันที
+        # 8. มาร์คว่าบันทึกสำเร็จแล้วทันที (เพื่อให้เมื่อผู้ใช้กดลบรายการ จะไม่ถูกดึงกลับมาบันทึกซ้ำ)
+        if ref_id:
+            await mark_email_as_processed(session, ref_id, subject, sender, status="recorded")
+
+        # 9. ส่ง Flex Message แจ้งเตือนเข้า LINE Admin ทันที
         if target_user_id and target_user_id != "default_user":
             try:
                 dashboard_url = f"{settings.BASE_URL}/dashboard"
