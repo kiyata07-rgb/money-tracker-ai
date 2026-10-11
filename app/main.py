@@ -26,7 +26,7 @@ from linebot.v3.exceptions import InvalidSignatureError
 from app.config import settings
 from app.database import init_db, get_db, AsyncSessionLocal
 from app.models import Transaction
-from app.services import expense_service, line_service, scheduler_service, ai_service, notification_service
+from app.services import expense_service, line_service, scheduler_service, ai_service, notification_service, email_service
 
 # Logging Setup
 logging.basicConfig(
@@ -1035,6 +1035,19 @@ async def receive_bank_notification(
         "duplicate": False,
         "transaction": tx.to_dict()
     }
+
+@app.post("/api/v1/test-email-sync")
+async def trigger_test_email_sync(
+    session: AsyncSession = Depends(get_db)
+):
+    """ทดสอบเชื่อมต่อและดึงอีเมลธนาคารจาก Gmail / IMAP ทันที"""
+    if not settings.IMAP_USER or not settings.IMAP_PASSWORD:
+        return {
+            "success": False,
+            "message": "ยังไม่ได้ตั้งค่า IMAP_USER และ IMAP_PASSWORD ใน .env หรือ Railway Variables"
+        }
+    res = await email_service.check_and_process_bank_emails(session)
+    return res
 
 @app.get("/api/health")
 async def health_check():

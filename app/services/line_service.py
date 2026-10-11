@@ -70,6 +70,8 @@ def create_transaction_success_flex(tx: Transaction, dashboard_url: str) -> Flex
         source_icon = "🧾 จากสลิปโอนเงิน"
     elif tx.source in ("bank_notification", "notification"):
         source_icon = "🔔 แจ้งเตือนมือถือ (Auto)"
+    elif tx.source == "email":
+        source_icon = "📧 จากอีเมล (Auto)"
     elif tx.source == "voice":
         source_icon = "🎙️ จากเสียง"
     else:

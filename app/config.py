@@ -29,6 +29,13 @@ class Settings(BaseSettings):
     BASE_URL: str = "http://localhost:8000"
     NOTIFICATION_API_KEY: str = "moneytracker-secret-key"
 
+    # IMAP Email Sync (Gmail / Outlook)
+    IMAP_HOST: str = "imap.gmail.com"
+    IMAP_PORT: int = 993
+    IMAP_USER: str = ""
+    IMAP_PASSWORD: str = ""
+    IMAP_POLL_INTERVAL_MINUTES: int = 2
+
     # Storage
     STORAGE_DIR: str = str(BASE_DIR / "storage")
     SLIP_STORAGE_DIR: str = str(BASE_DIR / "storage" / "slips")
