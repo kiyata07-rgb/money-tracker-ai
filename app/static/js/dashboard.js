@@ -492,18 +492,23 @@ function renderCharts(summaryData) {
     });
     const expenseTrend = trendData.map(d => d.expense);
     const incomeTrend = trendData.map(d => d.income);
+    const balanceTrend = trendData.map(d => d.balance !== undefined ? d.balance : (d.income - d.expense));
 
     if (trendChartInstance) {
         trendChartInstance.destroy();
     }
 
     // Soft gradient fills for elegant Hallmark aesthetic
+    const gradBalance = trendCtx.createLinearGradient(0, 0, 0, 260);
+    gradBalance.addColorStop(0, 'rgba(14, 165, 233, 0.22)');
+    gradBalance.addColorStop(1, 'rgba(14, 165, 233, 0.00)');
+
     const gradExpense = trendCtx.createLinearGradient(0, 0, 0, 260);
-    gradExpense.addColorStop(0, 'rgba(244, 63, 94, 0.22)');
+    gradExpense.addColorStop(0, 'rgba(244, 63, 94, 0.18)');
     gradExpense.addColorStop(1, 'rgba(244, 63, 94, 0.00)');
 
     const gradIncome = trendCtx.createLinearGradient(0, 0, 0, 260);
-    gradIncome.addColorStop(0, 'rgba(16, 185, 129, 0.22)');
+    gradIncome.addColorStop(0, 'rgba(16, 185, 129, 0.18)');
     gradIncome.addColorStop(1, 'rgba(16, 185, 129, 0.00)');
 
     trendChartInstance = new Chart(trendCtx, {
@@ -512,32 +517,49 @@ function renderCharts(summaryData) {
             labels: trendLabels,
             datasets: [
                 {
+                    label: 'ยอดคงเหลือ',
+                    data: balanceTrend,
+                    borderColor: '#0EA5E9',
+                    backgroundColor: gradBalance,
+                    fill: true,
+                    tension: 0.35,
+                    borderWidth: 2.5,
+                    pointRadius: 3.5,
+                    pointHoverRadius: 6.5,
+                    pointBackgroundColor: '#0EA5E9',
+                    pointBorderColor: '#FFFFFF',
+                    pointBorderWidth: 1.5,
+                    order: 1
+                },
+                {
                     label: 'รายจ่าย',
                     data: expenseTrend,
                     borderColor: '#F43F5E',
                     backgroundColor: gradExpense,
-                    fill: true,
+                    fill: false,
                     tension: 0.35,
-                    borderWidth: 2.5,
+                    borderWidth: 2,
                     pointRadius: 3,
                     pointHoverRadius: 6,
                     pointBackgroundColor: '#F43F5E',
                     pointBorderColor: '#FFFFFF',
-                    pointBorderWidth: 1.5
+                    pointBorderWidth: 1.5,
+                    order: 2
                 },
                 {
                     label: 'รายรับ',
                     data: incomeTrend,
                     borderColor: '#10B981',
                     backgroundColor: gradIncome,
-                    fill: true,
+                    fill: false,
                     tension: 0.35,
-                    borderWidth: 2.5,
+                    borderWidth: 2,
                     pointRadius: 3,
                     pointHoverRadius: 6,
                     pointBackgroundColor: '#10B981',
                     pointBorderColor: '#FFFFFF',
-                    pointBorderWidth: 1.5
+                    pointBorderWidth: 1.5,
+                    order: 3
                 }
             ]
         },
@@ -554,7 +576,6 @@ function renderCharts(summaryData) {
                     ticks: { color: '#64748B', font: { family: 'Space Grotesk', size: 11 } }
                 },
                 y: {
-                    beginAtZero: true,
                     grid: { color: 'rgba(255, 255, 255, 0.04)' },
                     ticks: {
                         color: '#64748B',
@@ -571,7 +592,14 @@ function renderCharts(summaryData) {
                 tooltip: {
                     callbacks: {
                         label: function(context) {
-                            return ` ${context.dataset.label}: ${formatCurrency(context.raw)}`;
+                            const val = context.raw;
+                            const idx = context.dataIndex;
+                            const item = trendData[idx];
+                            if (context.dataset.label === 'ยอดคงเหลือ' && item && item.net !== undefined) {
+                                const netSign = item.net >= 0 ? '+' : '';
+                                return ` ยอดคงเหลือ: ${formatCurrency(val)} (สุทธิวันนั้น: ${netSign}${formatCurrency(item.net)})`;
+                            }
+                            return ` ${context.dataset.label}: ${formatCurrency(val)}`;
                         }
                     }
                 }

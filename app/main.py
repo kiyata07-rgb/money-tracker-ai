@@ -389,11 +389,18 @@ async def get_summary_api(
             daily_dict[d_str]["income"] += amt
 
     daily_trend = []
+    running_balance = 0.0
     for d_str in sorted(daily_dict.keys()):
+        exp = daily_dict[d_str]["expense"]
+        inc = daily_dict[d_str]["income"]
+        daily_net = round(inc - exp, 2)
+        running_balance = round(running_balance + daily_net, 2)
         daily_trend.append({
             "date": d_str,
-            "expense": daily_dict[d_str]["expense"],
-            "income": daily_dict[d_str]["income"]
+            "expense": exp,
+            "income": inc,
+            "net": daily_net,
+            "balance": running_balance
         })
 
     summary["daily_trend"] = daily_trend
@@ -510,11 +517,18 @@ async def get_dashboard_data_api(
                     daily_dict[d_str]["income"] += amt
 
             daily_trend = []
+            running_balance = 0.0
             for d_str in sorted(daily_dict.keys()):
+                exp = daily_dict[d_str]["expense"]
+                inc = daily_dict[d_str]["income"]
+                daily_net = round(inc - exp, 2)
+                running_balance = round(running_balance + daily_net, 2)
                 daily_trend.append({
                     "date": d_str,
-                    "expense": daily_dict[d_str]["expense"],
-                    "income": daily_dict[d_str]["income"]
+                    "expense": exp,
+                    "income": inc,
+                    "net": daily_net,
+                    "balance": running_balance
                 })
 
             sum_data["daily_trend"] = daily_trend

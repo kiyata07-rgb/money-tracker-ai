@@ -122,3 +122,20 @@ async def test_broadcaster_and_stream_route():
         assert parsed["data"]["hello"] == "world"
     finally:
         broadcaster.unsubscribe_dashboard(q)
+
+def test_daily_trend_balance_calculation(client: TestClient):
+    """ทดสอบว่า API Summary ส่งข้อมูล balance และ net ใน daily_trend สำหรับวาดกราฟเส้นยอดคงเหลือ"""
+    res = client.get("/api/summary")
+    assert res.status_code == 200
+    payload = res.json()
+    assert "daily_trend" in payload
+    daily_trend = payload.get("daily_trend", [])
+    if daily_trend:
+        first = daily_trend[0]
+        assert "expense" in first
+        assert "income" in first
+        assert "net" in first
+        assert "balance" in first
+
+
+
