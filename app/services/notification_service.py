@@ -159,6 +159,48 @@ def regex_parse_bank_notification(text: str, title: Optional[str] = None) -> Opt
     clean_text = text.strip()
     num_pattern = r"([0-9]{1,3}(?:,[0-9]{3})*(?:\.[0-9]{1,2})?|[0-9]+(?:\.[0-9]{1,2})?)"
 
+    # 0. รูปแบบอีเมลแจ้งเตือนธุรกรรมจากธนาคาร (SCB Easy, K PLUS, Krungthai NEXT ฯลฯ)
+    # เช่น "ประเภทของรายการ: ชำระค่าสินค้าและบริการ" ... "จำนวนเงิน 780.00 บาท"
+    # หรือ "ประเภทของรายการ: โอนเงินไปธนาคารอื่น" ... "จำนวนเงิน 1.00 บาท"
+    email_amt_match = re.search(
+        rf"(?:จำนวนเงิน|ยอดเงิน|จำนวนเงินรวม)\s*[:\s]*{num_pattern}\s*(?:บาท|บ\.|THB)",
+        clean_text,
+        re.IGNORECASE
+    )
+    if email_amt_match:
+        amt = clean_amount_str(email_amt_match.group(1))
+        if amt > 0:
+            tx_type = "expense"
+            if re.search(r"(?:เงินเข้า|เงินโอนเข้า|ได้รับเงิน|รับเงิน|รับโอน|มีเงินโอนเข้า)", clean_text, re.IGNORECASE):
+                tx_type = "income"
+                cat = "ได้รับโอน/เงินคืน"
+            else:
+                cat = "อื่นๆ"
+
+            target = ""
+            target_m = re.search(r"(?:ไปยัง|ผู้รับเงิน|เข้าบัญชี|ร้านค้า|ให้)\s*[:\s]*([^\n\r,]+)", clean_text)
+            if target_m:
+                target = target_m.group(1).strip()
+                target = re.sub(r"(?:เบอร์บัญชี|บัญชี|เลขที่บัญชี|ยอดเงิน|เวลา).*$", "", target).strip()
+
+            item_type_m = re.search(r"ประเภทของรายการ:\s*([^\n\r,]+)", clean_text)
+            item_type = item_type_m.group(1).strip() if item_type_m else ""
+
+            if not target and item_type:
+                target = item_type
+
+            note = f"{item_type} ({target})" if (item_type and target and item_type != target) else (target or item_type or "รายการธุรกรรมจากธนาคาร")
+            cat = match_category(f"{clean_text} {item_type} {target}", default_cat="อื่นๆ" if tx_type == "expense" else cat)
+            bank_method = "SCB Easy" if ("scb" in clean_text.lower() or "ไทยพาณิชย์" in clean_text) else "โอนเงิน"
+
+            return {
+                "type": tx_type,
+                "amount": amt,
+                "category": cat,
+                "note": note[:100],
+                "payment_method": bank_method,
+            }
+
     # 1. MAKE by KBank (ตรวจจับก่อนเพราะมีคำว่า Cloud Pocket ชัดเจน)
     # เช่น "คุณใช้ Cloud Pocket ค่ากิน จ่าย 65 บาท ให้กับ ร้านป้าสมศรี"
     if "cloud pocket" in clean_text.lower():
@@ -295,16 +337,19 @@ async def parse_bank_notification(
         regex_res["bank_name"] = bank
         return regex_res
 
-    # ขั้นที่ 2: หาก Regex ไม่เจอ ให้เรียก Gemini AI เพื่อความแม่นยำสูงสุด
-    logger.info("Regex did not fully match, falling back to Gemini AI for bank notification parsing...")
-    try:
-        ai_res = await ai_service.parse_text_transaction(text)
-        if ai_res.get("is_transaction") and ai_res.get("amount", 0) > 0:
-            if bank and not ai_res.get("bank_name"):
-                ai_res["bank_name"] = bank
-            return ai_res
-    except Exception as e:
-        logger.error(f"Error in AI parsing fallback for notification: {e}")
+    # ขั้นที่ 2: หาก Regex ไม่เจอ ให้เรียก Gemini AI เฉพาะกรณีที่มีคำบอกจำนวนเงินชัดเจน (ป้องกันการเปลือง Quota โดยไม่จำเป็น)
+    clean_lower = text.lower()
+    has_money_hint = any(kw in clean_lower for kw in ["บาท", "บ.", "thb", "฿", "จำนวนเงิน", "ยอดเงิน", "ชำระ", "โอน"])
+    if has_money_hint:
+        logger.info("Regex did not fully match, falling back to Gemini AI for bank notification parsing...")
+        try:
+            ai_res = await ai_service.parse_text_transaction(text)
+            if ai_res.get("is_transaction") and ai_res.get("amount", 0) > 0:
+                if bank and not ai_res.get("bank_name"):
+                    ai_res["bank_name"] = bank
+                return ai_res
+        except Exception as e:
+            logger.warning(f"AI parsing fallback skipped or failed: {e}")
 
     return {
         "is_transaction": False,

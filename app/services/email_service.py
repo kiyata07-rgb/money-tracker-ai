@@ -110,14 +110,26 @@ def sync_imap_fetch_emails() -> List[Dict[str, Any]]:
         mail.login(settings.IMAP_USER, settings.IMAP_PASSWORD)
         mail.select("INBOX")
 
-        # ค้นหาอีเมลที่ยังไม่ได้อ่าน (UNSEEN)
-        status, response = mail.search(None, "UNSEEN")
-        if status != "OK" or not response or not response[0]:
+        # ค้นหาทั้ง UNSEEN และอีเมลล่าสุดใน INBOX
+        # (เพื่อให้ตรวจพบแม้ผู้ใช้จะเปิดอ่านอีเมลในคอมหรือมือถือก่อนรอบการดึง)
+        status, unseen_res = mail.search(None, "UNSEEN")
+        unseen_ids = unseen_res[0].split() if (status == "OK" and unseen_res and unseen_res[0]) else []
+
+        status, all_res = mail.search(None, "ALL")
+        all_ids = all_res[0].split() if (status == "OK" and all_res and all_res[0]) else []
+        recent_ids = all_ids[-15:] if len(all_ids) > 15 else all_ids
+
+        # รวม IDs โดยตัดตัวซ้ำ
+        target_ids = []
+        for mid in unseen_ids[-10:] + recent_ids:
+            if mid not in target_ids:
+                target_ids.append(mid)
+
+        if not target_ids:
             return []
 
-        msg_ids = response[0].split()
-        # จำกัดไม่เกิน 10 ฉบับต่อรอบ เพื่อความเร็ว
-        for msg_id in msg_ids[-10:]:
+        # ดึงและวิเคราะห์อีเมลเป้าหมาย
+        for msg_id in target_ids:
             res, data = mail.fetch(msg_id, "(RFC822)")
             if res != "OK" or not data or not data[0]:
                 continue
