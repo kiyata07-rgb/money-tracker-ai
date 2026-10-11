@@ -105,16 +105,19 @@ def start_scheduler():
             id="evening_nudge_daily",
             replace_existing=True
         )
-        # 3. ตั้งเวลาดึงและตรวจจับอีเมลแจ้งเตือนธนาคาร (IMAP Email Auto-Sync)
+        # 3. ตั้งเวลาดึงและตรวจจับอีเมลแจ้งเตือนธนาคาร (IMAP Email Auto-Sync แบบ Real-time ทุก 30 วินาที)
         if settings.IMAP_USER and settings.IMAP_PASSWORD:
+            poll_interval_sec = max(15, settings.IMAP_POLL_INTERVAL_SECONDS)
             scheduler.add_job(
                 poll_bank_emails_job,
                 trigger="interval",
-                minutes=settings.IMAP_POLL_INTERVAL_MINUTES,
+                seconds=poll_interval_sec,
                 id="bank_emails_poll",
+                max_instances=1,
+                coalesce=True,
                 replace_existing=True
             )
-            logger.info(f"IMAP Email Sync job scheduled: every {settings.IMAP_POLL_INTERVAL_MINUTES} mins for {settings.IMAP_USER}")
+            logger.info(f"IMAP Email Sync job scheduled: every {poll_interval_sec}s for {settings.IMAP_USER}")
 
         scheduler.start()
         logger.info("Scheduler started: Weekly summary, Evening nudge & Email sync active.")

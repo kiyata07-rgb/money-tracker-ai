@@ -35,6 +35,7 @@ class Settings(BaseSettings):
     IMAP_USER: str = ""
     IMAP_PASSWORD: str = ""
     IMAP_POLL_INTERVAL_MINUTES: int = 2
+    IMAP_POLL_INTERVAL_SECONDS: int = 30
 
     # Storage
     STORAGE_DIR: str = str(BASE_DIR / "storage")

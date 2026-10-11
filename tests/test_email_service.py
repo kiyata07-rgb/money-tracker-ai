@@ -38,7 +38,10 @@ def test_extract_email_body_multipart():
     assert "300.00" in body
     assert "7-Eleven" in body
 
-def test_email_sync_endpoint_without_creds(client: TestClient):
+def test_email_sync_endpoint_without_creds(client: TestClient, monkeypatch: pytest.MonkeyPatch):
+    from app.config import settings
+    monkeypatch.setattr(settings, "IMAP_USER", "")
+    monkeypatch.setattr(settings, "IMAP_PASSWORD", "")
     res = client.post("/api/v1/test-email-sync")
     assert res.status_code == 200
     data = res.json()
