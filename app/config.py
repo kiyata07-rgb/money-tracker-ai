@@ -27,6 +27,7 @@ class Settings(BaseSettings):
     TIMEZONE: str = "Asia/Bangkok"
     DASHBOARD_PASSCODE: str = "1234"
     BASE_URL: str = "http://localhost:8000"
+    NOTIFICATION_API_KEY: str = "moneytracker-secret-key"
 
     # Storage
     STORAGE_DIR: str = str(BASE_DIR / "storage")

@@ -26,7 +26,7 @@ from linebot.v3.exceptions import InvalidSignatureError
 from app.config import settings
 from app.database import init_db, get_db, AsyncSessionLocal
 from app.models import Transaction
-from app.services import expense_service, line_service, scheduler_service, ai_service
+from app.services import expense_service, line_service, scheduler_service, ai_service, notification_service
 
 # Logging Setup
 logging.basicConfig(
@@ -172,7 +172,10 @@ async def dashboard_view(request: Request):
     return templates.TemplateResponse(
         request=request,
         name="dashboard.html",
-        context={"admin_user_id": settings.LINE_ADMIN_USER_ID}
+        context={
+            "admin_user_id": settings.LINE_ADMIN_USER_ID,
+            "notification_api_key": settings.NOTIFICATION_API_KEY
+        }
     )
 
 @app.get("/profile-images", response_class=HTMLResponse)
@@ -873,6 +876,166 @@ async def trigger_test_weekly_push(request: Request):
             content={"success": False, "error": str(e)}
         )
 
+# ========================================================
+# Android Bank Notification Webhook (MacroDroid / Tasker)
+# ========================================================
+
+class BankNotificationRequest(BaseModel):
+    text: str
+    title: Optional[str] = None
+    package_name: Optional[str] = None
+    timestamp: Optional[Any] = None
+    user_id: Optional[str] = None
+    api_key: Optional[str] = None
+    notify_line: bool = True
+
+@app.api_route("/api/v1/bank-notification", methods=["GET", "POST"])
+@limiter.limit("60/minute")
+async def receive_bank_notification(
+    request: Request,
+    background_tasks: BackgroundTasks,
+    req: Optional[BankNotificationRequest] = None,
+    session: AsyncSession = Depends(get_db)
+):
+    """
+    รับ Webhook จาก Android Notification Listener (MacroDroid / Tasker / Companion App)
+    รองรับทั้ง JSON Body, Form Data, และ Query Parameters
+    แปลงข้อความแจ้งเตือนจากแอปธนาคาร บันทึกเป็นรายรับ-รายจ่าย และส่ง LINE Push แจ้งเตือนยืนยันทันที
+    """
+    body_data = {}
+    if req is not None:
+        body_data = req.model_dump()
+    else:
+        content_type = request.headers.get("content-type", "").lower()
+        if "application/json" in content_type:
+            try:
+                body_data = await request.json()
+            except Exception:
+                pass
+        elif "application/x-www-form-urlencoded" in content_type or "multipart/form-data" in content_type:
+            try:
+                form = await request.form()
+                body_data = dict(form)
+            except Exception:
+                pass
+
+    text = (body_data.get("text") or request.query_params.get("text") or "").strip()
+    title = body_data.get("title") or request.query_params.get("title")
+    package_name = body_data.get("package_name") or request.query_params.get("package_name")
+    api_key = body_data.get("api_key") or request.query_params.get("api_key")
+    user_id = body_data.get("user_id") or request.query_params.get("user_id")
+    notify_line = body_data.get("notify_line", True)
+    if isinstance(notify_line, str):
+        notify_line = notify_line.lower() not in ("false", "0", "no")
+
+    # 1. ตรวจสอบ API Key (Security)
+    provided_key = request.headers.get("X-Api-Key") or api_key
+    expected_key = settings.NOTIFICATION_API_KEY
+    if not provided_key or provided_key.strip() != expected_key.strip():
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid or missing X-Api-Key"
+        )
+
+    if not text:
+        return {
+            "success": False,
+            "is_transaction": False,
+            "message": "Missing notification text"
+        }
+
+    # 2. แปลงข้อความแจ้งเตือนเป็นข้อมูลธุรกรรม
+    parsed = await notification_service.parse_bank_notification(
+        text=text,
+        title=title,
+        package_name=package_name
+    )
+
+    if not parsed.get("is_transaction"):
+        return {
+            "success": False,
+            "is_transaction": False,
+            "message": parsed.get("reason", "Not a financial transaction")
+        }
+
+    target_user_id = user_id or settings.LINE_ADMIN_USER_ID or "default_user"
+    amount = float(parsed.get("amount", 0.0))
+    tx_type = parsed.get("type", "expense")
+
+    if amount <= 0:
+        return {
+            "success": False,
+            "is_transaction": False,
+            "message": "Invalid amount"
+        }
+
+    # 3. ป้องกันบันทึกซ้ำ (เช่น แจ้งเตือนเด้ง 2 รอบจากทั้งแอปและ LINE ภายใน 90 วินาที)
+    existing = await expense_service.check_recent_duplicate_transaction(
+        session=session,
+        user_id=target_user_id,
+        amount=amount,
+        tx_type=tx_type,
+        window_seconds=90
+    )
+    if existing:
+        logger.info(f"Duplicate bank notification ignored: #{existing.id} ({amount} THB)")
+        return {
+            "success": True,
+            "duplicate": True,
+            "message": "รายการนี้ถูกบันทึกไปแล้วเมื่อไม่กี่วินาทีก่อน (ป้องกันบันทึกซ้ำ)",
+            "transaction": existing.to_dict()
+        }
+
+    # 4. บันทึก Transaction ลงฐานข้อมูล
+    tz = ZoneInfo(settings.TIMEZONE)
+    tx_data = {
+        "user_id": target_user_id,
+        "type": tx_type,
+        "category": parsed.get("category", "อื่นๆ"),
+        "amount": amount,
+        "note": parsed.get("note", "แจ้งเตือนจากธนาคาร"),
+        "payment_method": parsed.get("payment_method", "โอนเงิน"),
+        "bank_name": parsed.get("bank_name"),
+        "transaction_datetime": datetime.now(tz),
+        "source": "bank_notification"
+    }
+    tx = await expense_service.create_transaction(session, tx_data)
+    invalidate_dashboard_cache()
+
+    # 5. ส่ง Push แจ้งเตือนยืนยันทาง LINE ทันที (Background Task)
+    if notify_line and target_user_id and target_user_id != "default_user":
+        base_url = str(request.base_url).rstrip("/")
+        if "localhost" not in base_url and not base_url.startswith("https"):
+            forwarded_proto = request.headers.get("x-forwarded-proto", "https")
+            forwarded_host = request.headers.get("x-forwarded-host", request.headers.get("host"))
+            base_url = f"{forwarded_proto}://{forwarded_host}"
+        
+        dashboard_url = f"{base_url}/dashboard"
+
+        async def _push_line():
+            try:
+                flex_content = line_service.create_transaction_success_flex(tx, dashboard_url)
+                from linebot.v3.messaging import FlexMessage
+                await line_service.push_message(
+                    to_user_id=target_user_id,
+                    messages=[
+                        FlexMessage(
+                            alt_text=f"🔔 บันทึก{tx_type}: ฿{amount:,.2f}",
+                            contents=flex_content
+                        )
+                    ]
+                )
+            except Exception as e:
+                logger.error(f"Failed to push LINE notification for transaction #{tx.id}: {e}")
+
+        background_tasks.add_task(_push_line)
+
+    return {
+        "success": True,
+        "duplicate": False,
+        "transaction": tx.to_dict()
+    }
+
 @app.get("/api/health")
 async def health_check():
     return {
@@ -881,3 +1044,4 @@ async def health_check():
         "database": "Supabase" if "postgresql" in settings.DATABASE_URL else "Local SQLite",
         "admin_id": settings.LINE_ADMIN_USER_ID[:6] + "..." if settings.LINE_ADMIN_USER_ID else "none"
     }
+

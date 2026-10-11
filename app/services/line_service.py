@@ -66,7 +66,14 @@ def create_transaction_success_flex(tx: Transaction, dashboard_url: str) -> Flex
     amount_sign = "+" if is_income else "-"
     amount_color = "#059669" if is_income else "#DC2626"
     
-    source_icon = "🧾 จากสลิปโอนเงิน" if tx.source == "slip" else "💬 จากข้อความ"
+    if tx.source == "slip":
+        source_icon = "🧾 จากสลิปโอนเงิน"
+    elif tx.source in ("bank_notification", "notification"):
+        source_icon = "🔔 แจ้งเตือนมือถือ (Auto)"
+    elif tx.source == "voice":
+        source_icon = "🎙️ จากเสียง"
+    else:
+        source_icon = "💬 จากข้อความ"
 
     body_rows = [
         {

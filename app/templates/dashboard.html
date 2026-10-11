@@ -51,6 +51,11 @@
                     <span>Push สรุป: จันทร์ 08:00 น.</span>
                 </div>
 
+                <button id="btnAutoSyncGuide" class="btn btn-secondary" title="คู่มือเชื่อมต่อดักแจ้งเตือนธนาคารอัตโนมัติ 100% (Android)">
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="2" width="14" height="20" rx="2" ry="2"></rect><path d="M12 18h.01"></path></svg>
+                    <span>📱 ดักเตือนธนาคาร Auto</span>
+                </button>
+
                 <button id="btnSetupRichMenu" class="btn btn-secondary" title="ติดตั้ง LINE Rich Menu 6 ปุ่มสำหรับผู้ใช้ทุกคน">
                     <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="2" width="14" height="20" rx="2" ry="2"></rect><line x1="12" y1="18" x2="12.01" y2="18"></line></svg>
                     <span>ตั้งค่า Rich Menu</span>
@@ -532,6 +537,98 @@
                 </div>
             </div>
         </div>
+    </div>
+
+    <!-- Android Bank Notification Auto-Sync Modal -->
+    <div id="autoSyncModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="autoSyncModalTitle">
+        <div class="modal-card modal-card-wide">
+            <div class="modal-header">
+                <div>
+                    <h3 class="modal-title" id="autoSyncModalTitle">📱 ดักจับแจ้งเตือนธนาคารอัตโนมัติ 100% (Android)</h3>
+                    <p class="text-muted mb-0" style="font-size:0.82rem; margin-top:2px;">
+                        บันทึกเงินเข้า-ออก จากแอปธนาคาร (K PLUS, SCB EASY, Krungthai NEXT, MAKE ฯลฯ) ทันทีที่เงินขยับ
+                    </p>
+                </div>
+                <button class="modal-close" id="btnCloseAutoSyncModal" aria-label="ปิด">&times;</button>
+            </div>
+            <div class="modal-body" style="max-height: 75vh; overflow-y: auto;">
+                <!-- Credentials Card -->
+                <div style="background: rgba(15, 23, 42, 0.6); border: 1px solid #1E293B; border-radius: 12px; padding: 16px; margin-bottom: 20px;">
+                    <h4 style="font-size: 0.95rem; color: #38BDF8; margin-top: 0; margin-bottom: 12px; display: flex; align-items: center; gap: 8px;">
+                        <span>🔑 ข้อมูลเชื่อมต่อ Webhook สำหรับ MacroDroid / Tasker</span>
+                    </h4>
+
+                    <div style="margin-bottom: 12px;">
+                        <label style="font-size: 0.78rem; color: #94A3B8; display: block; margin-bottom: 4px;">1. Webhook URL (POST):</label>
+                        <div style="display: flex; gap: 8px;">
+                            <input type="text" id="autoSyncUrlInput" readonly class="date-input w-full font-mono text-sm" style="background:#090D16; color:#38BDF8;">
+                            <button class="btn btn-secondary" id="btnCopyWebhookUrl" style="white-space:nowrap; padding: 6px 12px; font-size:0.8rem;">📋 คัดลอก URL</button>
+                        </div>
+                    </div>
+
+                    <div style="margin-bottom: 12px;">
+                        <label style="font-size: 0.78rem; color: #94A3B8; display: block; margin-bottom: 4px;">2. Request Header (X-Api-Key):</label>
+                        <div style="display: flex; gap: 8px;">
+                            <input type="text" id="autoSyncKeyInput" readonly value="{{ notification_api_key }}" class="date-input w-full font-mono text-sm" style="background:#090D16; color:#F59E0B;">
+                            <button class="btn btn-secondary" id="btnCopyApiKey" style="white-space:nowrap; padding: 6px 12px; font-size:0.8rem;">📋 คัดลอก Key</button>
+                        </div>
+                    </div>
+
+                    <div>
+                        <label style="font-size: 0.78rem; color: #94A3B8; display: block; margin-bottom: 4px;">3. JSON Body Template (ใช้แท็กอัตโนมัติของ MacroDroid):</label>
+                        <div style="position: relative;">
+                            <pre id="autoSyncJsonTemplate" style="background: #090D16; border: 1px solid #1E293B; border-radius: 8px; padding: 12px; font-size: 0.82rem; color: #10B981; overflow-x: auto; margin: 0;">{
+  "title": "[not_title]",
+  "text": "[not_text]",
+  "package_name": "[not_app_package]"
+}</pre>
+                            <button class="btn btn-secondary" id="btnCopyJsonBody" style="position: absolute; top: 8px; right: 8px; padding: 4px 10px; font-size: 0.75rem;">📋 คัดลอก JSON</button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 3-Step Setup Instructions -->
+                <div style="background: rgba(30, 41, 59, 0.4); border: 1px solid #334155; border-radius: 12px; padding: 16px;">
+                    <h4 style="font-size: 0.95rem; color: #F8FAFC; margin-top: 0; margin-bottom: 12px;">
+                        ⚡ วิธีตั้งค่าผ่านแอปฟรี "MacroDroid" บน Android (3 ขั้นตอนเสร็จ):
+                    </h4>
+
+                    <ol style="margin: 0; padding-left: 20px; font-size: 0.85rem; color: #CBD5E1; line-height: 1.7;">
+                        <li>
+                            <strong style="color:#FFFFFF;">ติดตั้ง MacroDroid:</strong> ดาวน์โหลดฟรีจาก Google Play Store และเปิดสิทธิ์ <em>Notification Access</em>
+                        </li>
+                        <li>
+                            <strong style="color:#FFFFFF;">สร้าง Macro ใหม่:</strong>
+                            <ul style="margin: 4px 0 8px 0; padding-left: 18px; color: #94A3B8;">
+                                <li><strong>Triggers (+ สีแดง):</strong> เลือก <em>Notification Received</em> &rarr; ติ๊กเลือกแอปธนาคารที่ต้องการ (เช่น <strong>K PLUS</strong>, <strong>SCB EASY</strong>, <strong>Krungthai NEXT</strong>, <strong>MAKE</strong> หรือ <strong>LINE</strong>)</li>
+                                <li><strong>Actions (+ สีฟ้า):</strong> เลือก <em>Open Website / HTTP Request</em>
+                                    <ul style="margin: 2px 0; padding-left: 16px;">
+                                        <li>HTTP Method: <code>POST</code></li>
+                                        <li>URL: วาง <code>Webhook URL</code> ด้านบน</li>
+                                        <li>Content type: <code>application/json</code></li>
+                                        <li>Header: พิมพ์ <code>X-Api-Key</code> และวาง <code>API Key</code></li>
+                                        <li>Body: วาง <code>JSON Template</code> ด้านบน</li>
+                                    </ul>
+                                </li>
+                            </ul>
+                        </li>
+                        <li>
+                            <strong style="color:#FFFFFF;">บันทึก Macro:</strong> กดบันทึก &rarr; เสร็จสมบูรณ์! เมื่อเงินเข้าหรือเงินออก บอทจะบันทึกลงแดชบอร์ดและส่ง Flex Message ยืนยันใน LINE ทันที
+                        </li>
+                    </ol>
+
+                    <div style="margin-top: 14px; padding: 10px 14px; background: rgba(16, 185, 129, 0.1); border: 1px solid rgba(16, 185, 129, 0.25); border-radius: 8px; font-size: 0.8rem; color: #34D399;">
+                        🛡️ <strong>ระบบความปลอดภัยอัจฉริยะ:</strong> มีระบบป้องกันบันทึกซ้ำภายใน 90 วินาทีอัตโนมัติ (เช่น เด้งทั้งแอปธนาคารและ LINE จะบันทึกเพียงครั้งเดียว) และกรองข้อความ OTP / โปรโมชั่นออกให้อัตโนมัติ
+                    </div>
+                </div>
+
+                <div class="modal-actions mt-4">
+                    <button class="btn btn-primary" id="btnDoneAutoSyncModal">เข้าใจแล้ว / ปิดหน้าต่าง</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
     <!-- LINE Rich Menu Preview & Manager Modal -->
     <div id="richMenuModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="richMenuModalTitle">
         <div class="modal-card modal-card-wide">

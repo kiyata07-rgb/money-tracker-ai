@@ -17,6 +17,34 @@ async def check_duplicate_slip(session: AsyncSession, slip_ref: str) -> Optional
     result = await session.execute(stmt)
     return result.scalar_one_or_none()
 
+async def check_recent_duplicate_transaction(
+    session: AsyncSession,
+    user_id: str,
+    amount: float,
+    tx_type: str = "expense",
+    window_seconds: int = 90
+) -> Optional[Transaction]:
+    """ตรวจสอบว่ามีรายการที่มีจำนวนเงินและประเภทเดียวกันถูกบันทึกไปในช่วงเวลาสั้นๆ (ป้องกัน notification ซ้ำ)"""
+    if not user_id or amount <= 0:
+        return None
+    tz = ZoneInfo(settings.TIMEZONE)
+    cutoff = datetime.now(tz) - timedelta(seconds=window_seconds)
+    stmt = (
+        select(Transaction)
+        .where(
+            and_(
+                Transaction.user_id == user_id,
+                Transaction.type == tx_type,
+                Transaction.amount == amount,
+                Transaction.transaction_datetime >= cutoff
+            )
+        )
+        .order_by(desc(Transaction.transaction_datetime))
+        .limit(1)
+    )
+    result = await session.execute(stmt)
+    return result.scalar_one_or_none()
+
 async def create_transaction(session: AsyncSession, data: Dict[str, Any]) -> Transaction:
     """สร้างรายการบันทึกรายรับหรือรายจ่ายใหม่"""
     dt = data.get("transaction_datetime")

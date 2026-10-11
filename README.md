@@ -104,3 +104,26 @@ DATABASE_URL=postgresql+asyncpg://postgres:[YOUR-PASSWORD]@db.vowbfesxavlcjfhjzp
 | `สรุปเดือนนี้` | แสดงสรุปยอดของเดือนนี้ |
 | `dashboard` / `แดชบอร์ด` | ส่งลิงก์สำหรับกดเปิดเว็บ Dashboard |
 | `ช่วยเหลือ` / `help` | แสดงคำแนะนำวิธีใช้งาน |
+
+---
+
+## 📱 ระบบดักแจ้งเตือนธนาคารอัตโนมัติ 100% (Android Notification Auto-Sync)
+
+รองรับการบันทึกรายการอัตโนมัติโดยที่ผู้ใช้ไม่ต้องพิมพ์หรือส่งสลิปเอง เมื่อเงินเข้าหรือเงินออกผ่านแอปธนาคาร:
+- **ธนาคารที่รองรับ:** K PLUS, SCB EASY, Krungthai NEXT, MAKE by KBank, ttb touch, Bualuang mBanking, Krungsri KMA, TrueMoney Wallet ฯลฯ
+- **Endpoint:** `POST /api/v1/bank-notification`
+- **Header:** `X-Api-Key: [NOTIFICATION_API_KEY]`
+- **Body:**
+  ```json
+  {
+    "title": "[not_title]",
+    "text": "[not_text]",
+    "package_name": "[not_app_package]"
+  }
+  ```
+- **ความปลอดภัย & ป้องกันซ้ำ:** 
+  - มีระบบตรวจจับและป้องกันบันทึกซ้ำภายใน 90 วินาที (หากมีการแจ้งเตือนทั้งจากแอปธนาคารและ LINE)
+  - กรองข้อความ OTP / ข่าวสารโปรโมชั่นออกให้อัตโนมัติ
+  - ส่ง LINE Push Flex Message ยืนยันรายการทันทีที่มือถือ
+- **วิธีตั้งค่า:** เปิดหน้าเว็บ Dashboard แล้วกดปุ่ม **"📱 ดักเตือนธนาคาร Auto"** เพื่อดูคู่มือและคัดลอกค่าสำหรับแอป MacroDroid ใน 3 ขั้นตอน
+

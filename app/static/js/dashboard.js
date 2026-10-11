@@ -1143,6 +1143,55 @@ if (btnSyncRichMenuConfirm) {
     };
 }
 
+// ========================================================
+// Android Bank Notification Auto-Sync Modal Logic
+// ========================================================
+const autoSyncModal = document.getElementById('autoSyncModal');
+const btnAutoSyncGuide = document.getElementById('btnAutoSyncGuide');
+const btnCloseAutoSyncModal = document.getElementById('btnCloseAutoSyncModal');
+const btnDoneAutoSyncModal = document.getElementById('btnDoneAutoSyncModal');
+const autoSyncUrlInput = document.getElementById('autoSyncUrlInput');
+const btnCopyWebhookUrl = document.getElementById('btnCopyWebhookUrl');
+const btnCopyApiKey = document.getElementById('btnCopyApiKey');
+const btnCopyJsonBody = document.getElementById('btnCopyJsonBody');
+const autoSyncKeyInput = document.getElementById('autoSyncKeyInput');
+const autoSyncJsonTemplate = document.getElementById('autoSyncJsonTemplate');
+
+if (btnAutoSyncGuide) {
+    btnAutoSyncGuide.onclick = () => {
+        if (autoSyncUrlInput) {
+            autoSyncUrlInput.value = `${window.location.origin}/api/v1/bank-notification`;
+        }
+        if (autoSyncModal) autoSyncModal.classList.add('show');
+    };
+}
+
+if (btnCloseAutoSyncModal) {
+    btnCloseAutoSyncModal.onclick = () => autoSyncModal.classList.remove('show');
+}
+if (btnDoneAutoSyncModal) {
+    btnDoneAutoSyncModal.onclick = () => autoSyncModal.classList.remove('show');
+}
+
+function copyToClipboard(text, successMsg) {
+    navigator.clipboard.writeText(text).then(() => {
+        showToast(successMsg);
+    }).catch(() => {
+        showToast('⚠️ ไม่สามารถคัดลอกได้อัตโนมัติ กรุณากดคัดลอกด้วยตนเอง');
+    });
+}
+
+if (btnCopyWebhookUrl && autoSyncUrlInput) {
+    btnCopyWebhookUrl.onclick = () => copyToClipboard(autoSyncUrlInput.value, '📋 คัดลอก Webhook URL เรียบร้อยแล้ว!');
+}
+if (btnCopyApiKey && autoSyncKeyInput) {
+    btnCopyApiKey.onclick = () => copyToClipboard(autoSyncKeyInput.value, '📋 คัดลอก API Key เรียบร้อยแล้ว!');
+}
+if (btnCopyJsonBody && autoSyncJsonTemplate) {
+    btnCopyJsonBody.onclick = () => copyToClipboard(autoSyncJsonTemplate.textContent, '📋 คัดลอก JSON Body Template เรียบร้อยแล้ว!');
+}
+
+
 // Global Modal Dismissal (Backdrop Click & Escape Key)
 document.querySelectorAll('.modal-backdrop').forEach(modal => {
     modal.addEventListener('click', (e) => {
