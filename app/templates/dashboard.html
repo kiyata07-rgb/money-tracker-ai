@@ -298,6 +298,52 @@
                 </div>
             </div>
 
+            <!-- Filter Toolbar for Transactions -->
+            <div class="table-filter-bar">
+                <div class="filter-group">
+                    <label for="tableFilterStart">ตั้งแต่วันที่</label>
+                    <input type="date" id="tableFilterStart" class="form-input filter-input-date" />
+                </div>
+                <div class="filter-group">
+                    <label for="tableFilterEnd">ถึงวันที่</label>
+                    <input type="date" id="tableFilterEnd" class="form-input filter-input-date" />
+                </div>
+                <div class="filter-group">
+                    <label for="tableFilterType">ประเภท</label>
+                    <select id="tableFilterType" class="form-select filter-select">
+                        <option value="">ทั้งหมด (All)</option>
+                        <option value="expense">รายจ่าย (-)</option>
+                        <option value="income">รายรับ (+)</option>
+                    </select>
+                </div>
+                <div class="filter-group">
+                    <label for="tableFilterChannel">ช่องทาง</label>
+                    <select id="tableFilterChannel" class="form-select filter-select">
+                        <option value="">ทั้งหมด (All)</option>
+                        <option value="SCB">SCB / Easy App</option>
+                        <option value="KBANK">K PLUS / กสิกร</option>
+                        <option value="โอนเงิน">โอนเงิน / PromptPay</option>
+                        <option value="เงินสด">เงินสด</option>
+                        <option value="บัตรเครดิต">บัตรเครดิต</option>
+                        <option value="slip">สลิปโอนเงิน</option>
+                        <option value="email">อีเมล (SCB Email)</option>
+                    </select>
+                </div>
+                <div class="filter-group filter-search-wrap">
+                    <label for="tableSearchInput">ค้นหา</label>
+                    <div class="search-input-box">
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
+                        <input type="text" id="tableSearchInput" class="form-input filter-search-input" placeholder="ค้นหาบันทึก / หมวดหมู่..." />
+                    </div>
+                </div>
+                <div class="filter-group filter-actions-wrap">
+                    <button id="btnResetTableFilters" class="btn btn-secondary-sm" title="ล้างตัวกรองทั้งหมด">
+                        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="1 4 1 10 7 10"></polyline><path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"></path></svg>
+                        <span>ล้างตัวกรอง</span>
+                    </button>
+                </div>
+            </div>
+
             <div class="table-responsive">
                 <table class="styled-table" id="transactionsTable">
                     <thead>
@@ -336,6 +382,35 @@
                         </tr>
                     </tbody>
                 </table>
+            </div>
+
+            <!-- Table Pagination Footer -->
+            <div class="table-pagination-footer">
+                <div class="pagination-info">
+                    <span id="pageInfoText">กำลังโหลด...</span>
+                    <div class="page-size-picker">
+                        <label for="pageSizeSelect">แสดง:</label>
+                        <select id="pageSizeSelect" class="form-select pagination-page-size">
+                            <option value="10">10 / หน้า</option>
+                            <option value="15" selected>15 / หน้า</option>
+                            <option value="25">25 / หน้า</option>
+                            <option value="50">50 / หน้า</option>
+                        </select>
+                    </div>
+                </div>
+                <div class="pagination-controls">
+                    <button id="btnPrevPage" class="pagination-nav-btn" disabled title="หน้าก่อนหน้า">
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="15 18 9 12 15 6"></polyline></svg>
+                        <span>ก่อนหน้า</span>
+                    </button>
+                    <div id="paginationNumbers" class="pagination-numbers">
+                        <!-- Dynamic page buttons via JS -->
+                    </div>
+                    <button id="btnNextPage" class="pagination-nav-btn" disabled title="หน้าถัดไป">
+                        <span>ถัดไป</span>
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="9 18 15 12 9 6"></polyline></svg>
+                    </button>
+                </div>
             </div>
         </section>
     </div>
@@ -661,8 +736,8 @@
                         <div class="rich-menu-tile-type">ส่งข้อความ: "เงินตั้งต้น"</div>
                     </div>
                     <div class="rich-menu-tile-info">
-                        <div class="rich-menu-tile-title">5. ออมเงิน</div>
-                        <div class="rich-menu-tile-type">ส่งข้อความ: "ออมเงิน"</div>
+                        <div class="rich-menu-tile-title">5. ดูยอดคงเหลือ</div>
+                        <div class="rich-menu-tile-type">ส่งข้อความ: "ดูยอดคงเหลือ"</div>
                     </div>
                     <div class="rich-menu-tile-info">
                         <div class="rich-menu-tile-title">6. AI Coach</div>

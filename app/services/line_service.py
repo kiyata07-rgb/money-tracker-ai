@@ -58,8 +58,12 @@ def format_thai_datetime(dt: datetime) -> str:
     local_dt = dt.astimezone(tz) if dt.tzinfo else dt
     return f"{local_dt.day} {thai_months[local_dt.month]} {local_dt.year}, {local_dt.strftime('%H:%M')} น."
 
-def create_transaction_success_flex(tx: Transaction, dashboard_url: str) -> FlexContainer:
-    """สร้าง LINE Flex Message ยืนยันการบันทึกรายการ"""
+def create_transaction_success_flex(
+    tx: Transaction,
+    dashboard_url: str,
+    financial_status: Optional[Dict[str, Any]] = None
+) -> FlexContainer:
+    """สร้าง LINE Flex Message ยืนยันการบันทึกรายการ พร้อมแสดงยอดคงเหลือและงบประมาณ"""
     is_income = tx.type == "income"
     header_color = "#10B981" if is_income else "#EF4444"
     type_badge = "รายรับ (+)" if is_income else "รายจ่าย (-)"
@@ -131,6 +135,44 @@ def create_transaction_success_flex(tx: Transaction, dashboard_url: str) -> Flex
                 {"type": "text", "text": tx.slip_ref, "size": "xxs", "color": "#64748B", "flex": 5, "align": "end"}
             ]
         })
+
+    # แสดงยอดเงินคงเหลือและงบประมาณหลังจากทำรายการ (ตามที่ผู้ใช้ร้องขอ)
+    if financial_status:
+        monthly_bal = financial_status.get("monthly_balance", 0.0)
+        budget_rem = financial_status.get("budget_remaining", 0.0)
+        bal_color = "#059669" if monthly_bal >= 0 else "#DC2626"
+        budget_color = "#0284C7" if budget_rem > 0 else "#DC2626"
+
+        body_rows.extend([
+            {"type": "separator", "margin": "md", "color": "#E2E8F0"},
+            {
+                "type": "box",
+                "layout": "vertical",
+                "margin": "md",
+                "backgroundColor": "#F8FAFC",
+                "cornerRadius": "8px",
+                "paddingAll": "10px",
+                "contents": [
+                    {
+                        "type": "box",
+                        "layout": "horizontal",
+                        "contents": [
+                            {"type": "text", "text": "💰 ยอดคงเหลือเดือนนี้", "size": "xs", "color": "#475569", "flex": 5},
+                            {"type": "text", "text": f"฿{monthly_bal:,.2f}", "size": "xs", "color": bal_color, "weight": "bold", "flex": 5, "align": "end"}
+                        ]
+                    },
+                    {
+                        "type": "box",
+                        "layout": "horizontal",
+                        "margin": "xs",
+                        "contents": [
+                            {"type": "text", "text": "🎯 งบประมาณคงเหลือ", "size": "xs", "color": "#475569", "flex": 5},
+                            {"type": "text", "text": f"฿{budget_rem:,.2f}", "size": "xs", "color": budget_color, "weight": "bold", "flex": 5, "align": "end"}
+                        ]
+                    }
+                ]
+            }
+        ])
 
     bubble = {
         "type": "bubble",
@@ -222,6 +264,188 @@ def create_transaction_success_flex(tx: Transaction, dashboard_url: str) -> Flex
                     "action": {
                         "type": "uri",
                         "label": "📊 เปิดดู Dashboard",
+                        "uri": dashboard_url
+                    }
+                }
+            ]
+        }
+    }
+    return FlexContainer.from_dict(bubble)
+
+def create_balance_and_budget_flex(status: Dict[str, Any], dashboard_url: str) -> FlexContainer:
+    """สร้าง LINE Flex Message แสดงยอดคงเหลือและงบประมาณประจำเดือนอย่างละเอียด"""
+    month_year = status.get("month_year", datetime.now().strftime("%Y-%m"))
+    parts = month_year.split("-")
+    month_display = f"{parts[1]}/{parts[0]}" if len(parts) == 2 else month_year
+
+    monthly_income = status.get("monthly_income", 0.0)
+    monthly_expense = status.get("monthly_expense", 0.0)
+    monthly_bal = status.get("monthly_balance", 0.0)
+    total_bal = status.get("total_balance", 0.0)
+    budget_amt = status.get("budget_amount", 30000.0)
+    actual_exp = status.get("actual_expense", 0.0)
+    budget_rem = status.get("budget_remaining", 0.0)
+    pct_used = status.get("percentage_used", 0.0)
+    is_over = status.get("is_over_budget", False)
+
+    bal_color = "#059669" if monthly_bal >= 0 else "#DC2626"
+    total_color = "#059669" if total_bal >= 0 else "#DC2626"
+    bar_color = "#EF4444" if is_over else ("#F59E0B" if pct_used >= 80 else "#10B981")
+    status_tag = "⚠️ เกินงบ!" if is_over else ("⚡ ใกล้ครบงบ" if pct_used >= 80 else "✅ คุมงบได้ดี")
+
+    bubble = {
+        "type": "bubble",
+        "size": "mega",
+        "header": {
+            "type": "box",
+            "layout": "vertical",
+            "backgroundColor": "#0F172A",
+            "paddingAll": "18px",
+            "contents": [
+                {
+                    "type": "box",
+                    "layout": "horizontal",
+                    "contents": [
+                        {
+                            "type": "text",
+                            "text": "💳 ยอดคงเหลือ & งบประมาณ",
+                            "weight": "bold",
+                            "color": "#38BDF8",
+                            "size": "md"
+                        },
+                        {
+                            "type": "text",
+                            "text": f"เดือน {month_display}",
+                            "size": "xs",
+                            "color": "#94A3B8",
+                            "align": "end"
+                        }
+                    ]
+                },
+                {
+                    "type": "text",
+                    "text": f"฿{monthly_bal:,.2f}",
+                    "weight": "bold",
+                    "size": "3xl",
+                    "color": "#FFFFFF",
+                    "margin": "md"
+                },
+                {
+                    "type": "text",
+                    "text": "ยอดคงเหลือสุทธิเดือนนี้ (รายรับ - รายจ่าย)",
+                    "size": "xxs",
+                    "color": "#94A3B8"
+                }
+            ]
+        },
+        "body": {
+            "type": "box",
+            "layout": "vertical",
+            "spacing": "md",
+            "paddingAll": "16px",
+            "contents": [
+                {
+                    "type": "box",
+                    "layout": "horizontal",
+                    "contents": [
+                        {
+                            "type": "box",
+                            "layout": "vertical",
+                            "flex": 1,
+                            "contents": [
+                                {"type": "text", "text": "รายรับเดือนนี้", "size": "xxs", "color": "#64748B"},
+                                {"type": "text", "text": f"+฿{monthly_income:,.2f}", "size": "sm", "color": "#10B981", "weight": "bold"}
+                            ]
+                        },
+                        {
+                            "type": "box",
+                            "layout": "vertical",
+                            "flex": 1,
+                            "contents": [
+                                {"type": "text", "text": "รายจ่ายเดือนนี้", "size": "xxs", "color": "#64748B"},
+                                {"type": "text", "text": f"-฿{monthly_expense:,.2f}", "size": "sm", "color": "#EF4444", "weight": "bold"}
+                            ]
+                        }
+                    ]
+                },
+                {"type": "separator", "color": "#E2E8F0"},
+                {
+                    "type": "box",
+                    "layout": "horizontal",
+                    "contents": [
+                        {"type": "text", "text": "ยอดเงินคงเหลือสะสมรวม", "size": "xs", "color": "#64748B", "flex": 6},
+                        {"type": "text", "text": f"฿{total_bal:,.2f}", "size": "xs", "color": total_color, "weight": "bold", "flex": 4, "align": "end"}
+                    ]
+                },
+                {"type": "separator", "color": "#E2E8F0"},
+                {
+                    "type": "box",
+                    "layout": "vertical",
+                    "spacing": "xs",
+                    "contents": [
+                        {
+                            "type": "box",
+                            "layout": "horizontal",
+                            "contents": [
+                                {"type": "text", "text": "🎯 งบประมาณประจำเดือน", "size": "xs", "color": "#334155", "weight": "bold", "flex": 6},
+                                {"type": "text", "text": status_tag, "size": "xxs", "color": bar_color, "weight": "bold", "flex": 4, "align": "end"}
+                            ]
+                        },
+                        {
+                            "type": "box",
+                            "layout": "horizontal",
+                            "contents": [
+                                {"type": "text", "text": f"ตั้งไว้: ฿{budget_amt:,.2f}", "size": "xxs", "color": "#64748B"},
+                                {"type": "text", "text": f"ใช้ไป: ฿{actual_exp:,.2f} ({pct_used}%)", "size": "xxs", "color": "#64748B", "align": "end"}
+                            ]
+                        },
+                        {
+                            "type": "box",
+                            "layout": "vertical",
+                            "height": "6px",
+                            "backgroundColor": "#E2E8F0",
+                            "cornerRadius": "3px",
+                            "margin": "xs",
+                            "contents": [
+                                {
+                                    "type": "box",
+                                    "layout": "vertical",
+                                    "width": f"{min(100.0, pct_used)}%",
+                                    "height": "6px",
+                                    "backgroundColor": bar_color,
+                                    "cornerRadius": "3px",
+                                    "contents": []
+                                }
+                            ]
+                        },
+                        {
+                            "type": "box",
+                            "layout": "horizontal",
+                            "margin": "xs",
+                            "contents": [
+                                {"type": "text", "text": "คงเหลือให้ใช้ได้อีก:", "size": "xs", "color": "#475569", "flex": 5},
+                                {"type": "text", "text": f"฿{budget_rem:,.2f}", "size": "sm", "color": bar_color, "weight": "bold", "flex": 5, "align": "end"}
+                            ]
+                        }
+                    ]
+                }
+            ]
+        },
+        "footer": {
+            "type": "box",
+            "layout": "vertical",
+            "spacing": "sm",
+            "paddingAll": "14px",
+            "backgroundColor": "#F8FAFC",
+            "contents": [
+                {
+                    "type": "button",
+                    "style": "primary",
+                    "height": "sm",
+                    "color": "#0284C7",
+                    "action": {
+                        "type": "uri",
+                        "label": "📊 ดูแดชบอร์ดการเงิน",
                         "uri": dashboard_url
                     }
                 }
@@ -1029,6 +1253,16 @@ async def handle_line_event(event: Any, session: AsyncSession, base_url: str):
                 f"🔗 {dashboard_url}"
             )
             await reply_message(event.reply_token, [TextMessage(text=guide_msg)])
+        if text in ["ดูยอดคงเหลือ", "ยอดคงเหลือ", "เช็กยอดคงเหลือ", "เช็คยอดคงเหลือ", "งบประมาณ", "งบประมาณประจำเดือน"]:
+            status = await expense_service.get_quick_financial_status(session, user_id=user_id, current_time=current_time)
+            flex = create_balance_and_budget_flex(status, dashboard_url)
+            await reply_message(
+                event.reply_token,
+                [FlexMessage(
+                    alt_text=f"💳 ยอดคงเหลือเดือนนี้ ฿{status['monthly_balance']:,.2f} | งบประมาณคงเหลือ ฿{status['budget_remaining']:,.2f}",
+                    contents=flex
+                )]
+            )
             return
 
         if text in ["เป้าหมายออมเงิน", "กระปุกออมเงิน", "ดูเงินออม", "เงินออม"]:
@@ -1114,7 +1348,8 @@ async def handle_line_event(event: Any, session: AsyncSession, base_url: str):
                 "source": "bank_notification"
             }
             tx = await expense_service.create_transaction(session, tx_data)
-            flex = create_transaction_success_flex(tx, dashboard_url)
+            fin_status = await expense_service.get_quick_financial_status(session, user_id=user_id, current_time=current_time)
+            flex = create_transaction_success_flex(tx, dashboard_url, financial_status=fin_status)
             await reply_message(
                 event.reply_token,
                 [FlexMessage(alt_text=f"บันทึก {tx.category} ฿{tx.amount:,.2f}", contents=flex)]
@@ -1137,7 +1372,8 @@ async def handle_line_event(event: Any, session: AsyncSession, base_url: str):
                 "source": "text"
             }
             tx = await expense_service.create_transaction(session, tx_data)
-            flex = create_transaction_success_flex(tx, dashboard_url)
+            fin_status = await expense_service.get_quick_financial_status(session, user_id=user_id, current_time=current_time)
+            flex = create_transaction_success_flex(tx, dashboard_url, financial_status=fin_status)
             await reply_message(event.reply_token, [FlexMessage(alt_text=f"บันทึก {tx.category} ฿{tx.amount:,.2f}", contents=flex)])
             return
 
@@ -1307,7 +1543,8 @@ async def handle_line_event(event: Any, session: AsyncSession, base_url: str):
                     "source": "slip"
                 }
                 tx = await expense_service.create_transaction(session, tx_data)
-                flex = create_transaction_success_flex(tx, dashboard_url)
+                fin_status = await expense_service.get_quick_financial_status(session, user_id=user_id, current_time=current_time)
+                flex = create_transaction_success_flex(tx, dashboard_url, financial_status=fin_status)
                 await reply_message(event.reply_token, [
                     FlexMessage(alt_text=f"บันทึกสลิป {tx.category} ฿{tx.amount:,.2f} เรียบร้อย", contents=flex)
                 ])
@@ -1354,7 +1591,8 @@ async def handle_line_event(event: Any, session: AsyncSession, base_url: str):
             saved_txs.append(tx)
 
         if len(saved_txs) == 1:
-            flex = create_transaction_success_flex(saved_txs[0], dashboard_url)
+            fin_status = await expense_service.get_quick_financial_status(session, user_id=user_id, current_time=current_time)
+            flex = create_transaction_success_flex(saved_txs[0], dashboard_url, financial_status=fin_status)
             await reply_message(event.reply_token, [
                 TextMessage(text=f"🎙️ ถอดเสียง: \"{transcription}\""),
                 FlexMessage(alt_text=f"บันทึกเสียง {saved_txs[0].category} ฿{saved_txs[0].amount:,.2f}", contents=flex)
@@ -1550,11 +1788,11 @@ def generate_rich_menu_image() -> bytes:
         },
         {
             "col": 1, "row": 1,
-            "title": "ออมเงิน",
-            "sub": "กระปุกเป้าหมายเงินเก็บ",
-            "action_text": "จัดการเงินออม ›",
-            "color": (244, 63, 94),  # Rose #F43F5E
-            "icon": "savings"
+            "title": "ยอดคงเหลือ",
+            "sub": "ยอดเงิน & งบประมาณ",
+            "action_text": "เช็กยอดคงเหลือ ›",
+            "color": (14, 165, 233),  # Sky #0EA5E9
+            "icon": "balance"
         },
         {
             "col": 2, "row": 1,
@@ -1719,7 +1957,7 @@ async def setup_default_rich_menu(base_url: str) -> dict:
                 ),
                 RichMenuArea(
                     bounds=RichMenuBounds(x=833, y=843, width=833, height=843),
-                    action=MessageAction(text="ออมเงิน")
+                    action=MessageAction(text="ดูยอดคงเหลือ")
                 ),
                 RichMenuArea(
                     bounds=RichMenuBounds(x=1666, y=843, width=834, height=843),

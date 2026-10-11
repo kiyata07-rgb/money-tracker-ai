@@ -479,7 +479,7 @@ function renderCharts(summaryData) {
         });
     }
 
-    // 2. Trend Chart - Daily Spending
+    // 2. Trend Chart - Daily Spending (Smooth Modern Line Chart)
     const trendCanvas = document.getElementById('trendChart');
     if (!trendCanvas) return;
     const trendCtx = trendCanvas.getContext('2d');
@@ -497,34 +497,64 @@ function renderCharts(summaryData) {
         trendChartInstance.destroy();
     }
 
+    // Soft gradient fills for elegant Hallmark aesthetic
+    const gradExpense = trendCtx.createLinearGradient(0, 0, 0, 260);
+    gradExpense.addColorStop(0, 'rgba(244, 63, 94, 0.22)');
+    gradExpense.addColorStop(1, 'rgba(244, 63, 94, 0.00)');
+
+    const gradIncome = trendCtx.createLinearGradient(0, 0, 0, 260);
+    gradIncome.addColorStop(0, 'rgba(16, 185, 129, 0.22)');
+    gradIncome.addColorStop(1, 'rgba(16, 185, 129, 0.00)');
+
     trendChartInstance = new Chart(trendCtx, {
-        type: 'bar',
+        type: 'line',
         data: {
             labels: trendLabels,
             datasets: [
                 {
                     label: 'รายจ่าย',
                     data: expenseTrend,
-                    backgroundColor: 'rgba(244, 63, 94, 0.85)',
-                    borderRadius: 4
+                    borderColor: '#F43F5E',
+                    backgroundColor: gradExpense,
+                    fill: true,
+                    tension: 0.35,
+                    borderWidth: 2.5,
+                    pointRadius: 3,
+                    pointHoverRadius: 6,
+                    pointBackgroundColor: '#F43F5E',
+                    pointBorderColor: '#FFFFFF',
+                    pointBorderWidth: 1.5
                 },
                 {
                     label: 'รายรับ',
                     data: incomeTrend,
-                    backgroundColor: 'rgba(16, 185, 129, 0.85)',
-                    borderRadius: 4
+                    borderColor: '#10B981',
+                    backgroundColor: gradIncome,
+                    fill: true,
+                    tension: 0.35,
+                    borderWidth: 2.5,
+                    pointRadius: 3,
+                    pointHoverRadius: 6,
+                    pointBackgroundColor: '#10B981',
+                    pointBorderColor: '#FFFFFF',
+                    pointBorderWidth: 1.5
                 }
             ]
         },
         options: {
             responsive: true,
             maintainAspectRatio: false,
+            interaction: {
+                mode: 'index',
+                intersect: false
+            },
             scales: {
                 x: {
                     grid: { color: 'rgba(255, 255, 255, 0.04)' },
                     ticks: { color: '#64748B', font: { family: 'Space Grotesk', size: 11 } }
                 },
                 y: {
+                    beginAtZero: true,
                     grid: { color: 'rgba(255, 255, 255, 0.04)' },
                     ticks: {
                         color: '#64748B',
@@ -536,7 +566,7 @@ function renderCharts(summaryData) {
             plugins: {
                 legend: {
                     position: 'top',
-                    labels: { color: '#94A3B8', font: { family: 'Prompt', size: 12 }, boxWidth: 12 }
+                    labels: { color: '#94A3B8', font: { family: 'Prompt', size: 12 }, boxWidth: 12, usePointStyle: true }
                 },
                 tooltip: {
                     callbacks: {
@@ -550,11 +580,87 @@ function renderCharts(summaryData) {
     });
 }
 
-// Render Transactions Table
-function renderTable(transactions) {
-    txCountBadge.textContent = `${transactions.length.toLocaleString()} รายการ`;
+// Table State (Filters & Client-side Pagination)
+let rawTransactions = [];
+const tableState = {
+    currentPage: 1,
+    pageSize: 15,
+    filterStart: '',
+    filterEnd: '',
+    filterType: '',
+    filterChannel: '',
+    searchQuery: ''
+};
 
-    if (transactions.length === 0) {
+// Render Transactions Table (Receives full list, applies filters & pagination)
+function renderTable(transactions) {
+    rawTransactions = transactions || [];
+    applyTableFiltersAndRender(false);
+}
+
+function applyTableFiltersAndRender(resetPage = false) {
+    if (resetPage) {
+        tableState.currentPage = 1;
+    }
+
+    // 1. Filter raw transactions
+    let filtered = rawTransactions.filter(tx => {
+        // Filter by Date Start
+        if (tableState.filterStart) {
+            const txDate = tx.transaction_datetime ? tx.transaction_datetime.slice(0, 10) : '';
+            if (txDate && txDate < tableState.filterStart) return false;
+        }
+        // Filter by Date End
+        if (tableState.filterEnd) {
+            const txDate = tx.transaction_datetime ? tx.transaction_datetime.slice(0, 10) : '';
+            if (txDate && txDate > tableState.filterEnd) return false;
+        }
+        // Filter by Type
+        if (tableState.filterType && tx.type !== tableState.filterType) {
+            return false;
+        }
+        // Filter by Channel / Payment Method
+        if (tableState.filterChannel) {
+            const ch = tableState.filterChannel.toLowerCase();
+            if (ch === 'slip') {
+                if (!tx.slip_url && tx.source !== 'slip') return false;
+            } else if (ch === 'email') {
+                if (tx.source !== 'email' && !(tx.note || '').toLowerCase().includes('email')) return false;
+            } else {
+                const method = (tx.payment_method || '').toLowerCase();
+                const bank = (tx.bank_name || '').toLowerCase();
+                if (!method.includes(ch) && !bank.includes(ch)) return false;
+            }
+        }
+        // Filter by Search Query (Notes, Category, Bank, Ref)
+        if (tableState.searchQuery) {
+            const q = tableState.searchQuery.toLowerCase();
+            const note = (tx.note || '').toLowerCase();
+            const cat = (tx.category || '').toLowerCase();
+            const bank = (tx.bank_name || '').toLowerCase();
+            const method = (tx.payment_method || '').toLowerCase();
+            const slipRef = (tx.slip_ref || '').toLowerCase();
+            if (!note.includes(q) && !cat.includes(q) && !bank.includes(q) && !method.includes(q) && !slipRef.includes(q)) {
+                return false;
+            }
+        }
+        return true;
+    });
+
+    const totalCount = filtered.length;
+    txCountBadge.textContent = `${totalCount.toLocaleString()} รายการ`;
+
+    const totalPages = Math.max(1, Math.ceil(totalCount / tableState.pageSize));
+    if (tableState.currentPage > totalPages) {
+        tableState.currentPage = totalPages;
+    }
+
+    const startIdx = (tableState.currentPage - 1) * tableState.pageSize;
+    const endIdx = startIdx + tableState.pageSize;
+    const pageItems = filtered.slice(startIdx, endIdx);
+
+    // 2. Render Table Rows
+    if (totalCount === 0) {
         transactionList.innerHTML = `
             <tr>
                 <td colspan="8">
@@ -563,58 +669,118 @@ function renderTable(transactions) {
                             <rect x="2" y="5" width="20" height="14" rx="2"></rect>
                             <line x1="2" y1="10" x2="22" y2="10"></line>
                         </svg>
-                        <div class="empty-state-title">ไม่พบรายการบันทึกในช่วงเวลานี้</div>
-                        <div class="empty-state-desc">ลองเลือกช่วงเวลาอื่น หรือกดปุ่ม "บันทึกยอดยกมา / รายรับ" ด้านบน</div>
+                        <div class="empty-state-title">ไม่พบรายการธุรกรรมตามเงื่อนไขที่เลือก</div>
+                        <div class="empty-state-desc">ลองปรับตัวกรอง หรือกดปุ่ม "ล้างตัวกรอง" เพื่อแสดงรายการทั้งหมด</div>
                     </div>
                 </td>
             </tr>
         `;
-        return;
+    } else {
+        transactionList.innerHTML = pageItems.map(tx => {
+            const isIncome = tx.type === 'income';
+            const typeBadge = isIncome
+                ? '<span class="type-badge type-income">รายรับ</span>'
+                : '<span class="type-badge type-expense">รายจ่าย</span>';
+
+            const amountClass = isIncome ? 'text-emerald' : 'text-rose';
+            const amountSign = isIncome ? '+' : '-';
+
+            const formattedDate = new Date(tx.transaction_datetime).toLocaleDateString('th-TH', {
+                day: '2-digit', month: 'short', year: 'numeric',
+                hour: '2-digit', minute: '2-digit'
+            });
+
+            const slipButton = tx.slip_url
+                ? `<button class="slip-thumb-btn" onclick="openSlipModal('${tx.slip_url}', '${encodeURIComponent(tx.note || '')}', '${tx.amount}', '${tx.slip_ref || ''}')">
+                     <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"></path></svg>
+                     <span>สลิป</span>
+                   </button>`
+                : (tx.source === 'email'
+                    ? '<span class="source-tag" style="background:rgba(59,130,246,0.15); color:#60A5FA;">📧 อีเมล</span>'
+                    : '<span class="source-tag">แชท LINE</span>');
+
+            return `
+                <tr>
+                    <td class="tabular-nums text-muted">${formattedDate}</td>
+                    <td>${typeBadge}</td>
+                    <td><span class="cat-pill">${escapeHtml(tx.category)}</span></td>
+                    <td><span class="tx-note-text">${escapeHtml(tx.note || '-')}</span></td>
+                    <td class="${amountClass} tabular-nums" style="font-weight: 600;">
+                        ${amountSign}${formatCurrency(tx.amount)}
+                    </td>
+                    <td class="text-muted">${escapeHtml(tx.bank_name ? `${tx.payment_method} (${tx.bank_name})` : (tx.payment_method || 'โอนเงิน'))}</td>
+                    <td>${slipButton}</td>
+                    <td class="text-right">
+                        <button class="action-btn btn-edit" title="เปลี่ยนหมวดหมู่" onclick="openEditCatModal(${tx.id}, '${escapeHtml(tx.category)}', '${escapeHtml(tx.note || '')}')" aria-label="เปลี่ยนหมวดหมู่">
+                            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"></path><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"></path></svg>
+                        </button>
+                        <button class="action-btn btn-delete" title="ลบรายการ" onclick="confirmDeleteTx(${tx.id})" aria-label="ลบรายการ">
+                            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg>
+                        </button>
+                    </td>
+                </tr>
+            `;
+        }).join('');
     }
 
-    transactionList.innerHTML = transactions.map(tx => {
-        const isIncome = tx.type === 'income';
-        const typeBadge = isIncome
-            ? '<span class="type-badge type-income">รายรับ</span>'
-            : '<span class="type-badge type-expense">รายจ่าย</span>';
+    // 3. Update Pagination Text
+    const pageInfoText = document.getElementById('pageInfoText');
+    if (pageInfoText) {
+        if (totalCount === 0) {
+            pageInfoText.textContent = 'ไม่พบรายการ';
+        } else {
+            const fromNum = startIdx + 1;
+            const toNum = Math.min(endIdx, totalCount);
+            pageInfoText.textContent = `แสดง ${fromNum.toLocaleString()} - ${toNum.toLocaleString()} จากทั้งหมด ${totalCount.toLocaleString()} รายการ`;
+        }
+    }
 
-        const amountClass = isIncome ? 'text-emerald' : 'text-rose';
-        const amountSign = isIncome ? '+' : '-';
+    // 4. Update Prev / Next Button States
+    const btnPrevPage = document.getElementById('btnPrevPage');
+    const btnNextPage = document.getElementById('btnNextPage');
+    if (btnPrevPage) btnPrevPage.disabled = tableState.currentPage <= 1;
+    if (btnNextPage) btnNextPage.disabled = tableState.currentPage >= totalPages;
 
-        const formattedDate = new Date(tx.transaction_datetime).toLocaleDateString('th-TH', {
-            day: '2-digit', month: 'short', year: 'numeric',
-            hour: '2-digit', minute: '2-digit'
-        });
+    // 5. Render Page Numbers
+    const paginationNumbers = document.getElementById('paginationNumbers');
+    if (paginationNumbers) {
+        paginationNumbers.innerHTML = '';
+        if (totalPages > 1) {
+            let pagesToShow = [];
+            if (totalPages <= 7) {
+                for (let i = 1; i <= totalPages; i++) pagesToShow.push(i);
+            } else {
+                pagesToShow.push(1);
+                if (tableState.currentPage > 3) pagesToShow.push('...');
+                const startP = Math.max(2, tableState.currentPage - 1);
+                const endP = Math.min(totalPages - 1, tableState.currentPage + 1);
+                for (let i = startP; i <= endP; i++) {
+                    if (!pagesToShow.includes(i)) pagesToShow.push(i);
+                }
+                if (tableState.currentPage < totalPages - 2) pagesToShow.push('...');
+                if (!pagesToShow.includes(totalPages)) pagesToShow.push(totalPages);
+            }
 
-        const slipButton = tx.slip_url
-            ? `<button class="slip-thumb-btn" onclick="openSlipModal('${tx.slip_url}', '${encodeURIComponent(tx.note || '')}', '${tx.amount}', '${tx.slip_ref || ''}')">
-                 <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"></path></svg>
-                 <span>สลิป</span>
-               </button>`
-            : '<span class="source-tag">แชท LINE</span>';
-
-        return `
-            <tr>
-                <td class="tabular-nums text-muted">${formattedDate}</td>
-                <td>${typeBadge}</td>
-                <td><span class="cat-pill">${escapeHtml(tx.category)}</span></td>
-                <td><span class="tx-note-text">${escapeHtml(tx.note || '-')}</span></td>
-                <td class="${amountClass} tabular-nums" style="font-weight: 600;">
-                    ${amountSign}${formatCurrency(tx.amount)}
-                </td>
-                <td class="text-muted">${escapeHtml(tx.payment_method || 'โอนเงิน')}</td>
-                <td>${slipButton}</td>
-                <td class="text-right">
-                    <button class="action-btn btn-edit" title="เปลี่ยนหมวดหมู่" onclick="openEditCatModal(${tx.id}, '${escapeHtml(tx.category)}', '${escapeHtml(tx.note || '')}')" aria-label="เปลี่ยนหมวดหมู่">
-                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"></path><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"></path></svg>
-                    </button>
-                    <button class="action-btn btn-delete" title="ลบรายการ" onclick="confirmDeleteTx(${tx.id})" aria-label="ลบรายการ">
-                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg>
-                    </button>
-                </td>
-            </tr>
-        `;
-    }).join('');
+            pagesToShow.forEach(p => {
+                if (p === '...') {
+                    const span = document.createElement('span');
+                    span.className = 'page-ellipsis';
+                    span.textContent = '...';
+                    paginationNumbers.appendChild(span);
+                } else {
+                    const btn = document.createElement('button');
+                    btn.type = 'button';
+                    btn.className = `page-number-btn ${p === tableState.currentPage ? 'active' : ''}`;
+                    btn.textContent = p;
+                    btn.onclick = () => {
+                        tableState.currentPage = p;
+                        applyTableFiltersAndRender(false);
+                    };
+                    paginationNumbers.appendChild(btn);
+                }
+            });
+        }
+    }
 }
 
 function escapeHtml(str) {
@@ -1207,7 +1373,134 @@ document.addEventListener('keydown', (e) => {
     }
 });
 
-// Initial Load - Set default to "This Month" (เดือนนี้)
+// ========================================================
+// Table Controls Initialization (Filters & Pagination)
+// ========================================================
+function initTableControls() {
+    const tableFilterStart = document.getElementById('tableFilterStart');
+    const tableFilterEnd = document.getElementById('tableFilterEnd');
+    const tableFilterType = document.getElementById('tableFilterType');
+    const tableFilterChannel = document.getElementById('tableFilterChannel');
+    const tableSearchInput = document.getElementById('tableSearchInput');
+    const btnResetTableFilters = document.getElementById('btnResetTableFilters');
+    const pageSizeSelect = document.getElementById('pageSizeSelect');
+    const btnPrevPage = document.getElementById('btnPrevPage');
+    const btnNextPage = document.getElementById('btnNextPage');
+
+    if (tableFilterStart) {
+        tableFilterStart.addEventListener('change', (e) => {
+            tableState.filterStart = e.target.value;
+            applyTableFiltersAndRender(true);
+        });
+    }
+
+    if (tableFilterEnd) {
+        tableFilterEnd.addEventListener('change', (e) => {
+            tableState.filterEnd = e.target.value;
+            applyTableFiltersAndRender(true);
+        });
+    }
+
+    if (tableFilterType) {
+        tableFilterType.addEventListener('change', (e) => {
+            tableState.filterType = e.target.value;
+            applyTableFiltersAndRender(true);
+        });
+    }
+
+    if (tableFilterChannel) {
+        tableFilterChannel.addEventListener('change', (e) => {
+            tableState.filterChannel = e.target.value;
+            applyTableFiltersAndRender(true);
+        });
+    }
+
+    if (tableSearchInput) {
+        let debounceTimer = null;
+        tableSearchInput.addEventListener('input', (e) => {
+            clearTimeout(debounceTimer);
+            debounceTimer = setTimeout(() => {
+                tableState.searchQuery = e.target.value.trim();
+                applyTableFiltersAndRender(true);
+            }, 150);
+        });
+    }
+
+    if (btnResetTableFilters) {
+        btnResetTableFilters.addEventListener('click', () => {
+            tableState.filterStart = '';
+            tableState.filterEnd = '';
+            tableState.filterType = '';
+            tableState.filterChannel = '';
+            tableState.searchQuery = '';
+            if (tableFilterStart) tableFilterStart.value = '';
+            if (tableFilterEnd) tableFilterEnd.value = '';
+            if (tableFilterType) tableFilterType.value = '';
+            if (tableFilterChannel) tableFilterChannel.value = '';
+            if (tableSearchInput) tableSearchInput.value = '';
+            applyTableFiltersAndRender(true);
+            showToast('🔄 ล้างตัวกรองรายการเรียบร้อย');
+        });
+    }
+
+    if (pageSizeSelect) {
+        pageSizeSelect.addEventListener('change', (e) => {
+            tableState.pageSize = parseInt(e.target.value, 10) || 15;
+            applyTableFiltersAndRender(true);
+        });
+    }
+
+    if (btnPrevPage) {
+        btnPrevPage.addEventListener('click', () => {
+            if (tableState.currentPage > 1) {
+                tableState.currentPage--;
+                applyTableFiltersAndRender(false);
+            }
+        });
+    }
+
+    if (btnNextPage) {
+        btnNextPage.addEventListener('click', () => {
+            tableState.currentPage++;
+            applyTableFiltersAndRender(false);
+        });
+    }
+}
+
+// ========================================================
+// Real-Time Live Updates via Server-Sent Events (SSE)
+// ========================================================
+function initRealtimeUpdates() {
+    if (!window.EventSource) return;
+    try {
+        const evtSource = new EventSource('/api/stream-updates');
+        evtSource.onmessage = function(e) {
+            try {
+                const data = JSON.parse(e.data);
+                if (data.event === 'connected') return;
+                
+                // เคลียร์ LocalStorage SWR Cache ทันทีเมื่อมีรายการใหม่
+                clearAllDashboardCache();
+                
+                // แจ้งเตือนและอัปเดตข้อมูลบนหน้าเว็บแบบสดๆ (Live Sync)
+                showToast('⚡ มีรายการใหม่ อัปเดตข้อมูลบนแดชบอร์ดทันที', 3000);
+                loadDashboardData(true);
+            } catch (err) {
+                console.error('Error handling SSE message:', err);
+            }
+        };
+        evtSource.onerror = function() {
+            // EventSource จะพยายามเชื่อมต่อใหม่ให้อัตโนมัติในเบื้องหลัง
+            console.debug('SSE disconnected, reconnecting in background...');
+        };
+    } catch (e) {
+        console.warn('Realtime update setup error:', e);
+    }
+}
+
+// Initial Load - Set default to "This Month" (เดือนนี้) & Init Real-Time SSE
 document.addEventListener('DOMContentLoaded', () => {
+    initTableControls();
+    initRealtimeUpdates();
     setDatePreset('month');
 });

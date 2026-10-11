@@ -334,7 +334,8 @@ async def check_and_process_bank_emails(session: AsyncSession) -> Dict[str, Any]
         if target_user_id and target_user_id != "default_user":
             try:
                 dashboard_url = f"{settings.BASE_URL}/dashboard"
-                flex_content = line_service.create_transaction_success_flex(tx, dashboard_url)
+                fin_status = await expense_service.get_quick_financial_status(session, user_id=target_user_id)
+                flex_content = line_service.create_transaction_success_flex(tx, dashboard_url, financial_status=fin_status)
                 from linebot.v3.messaging import FlexMessage
                 await line_service.push_message(
                     to_user_id=target_user_id,

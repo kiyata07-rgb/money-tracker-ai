@@ -6,6 +6,7 @@ from sqlalchemy import select, func, and_, desc, delete
 from sqlalchemy.ext.asyncio import AsyncSession
 from app.models import Transaction, Budget, SavingsGoal, RecurringBill
 from app.config import settings
+from app.services import broadcaster
 
 logger = logging.getLogger("money_tracker.expense")
 
@@ -76,6 +77,10 @@ async def create_transaction(session: AsyncSession, data: Dict[str, Any]) -> Tra
     session.add(transaction)
     await session.commit()
     await session.refresh(transaction)
+    try:
+        await broadcaster.broadcast_event("transaction_created", transaction.to_dict())
+    except Exception as e:
+        logger.warning(f"Failed to broadcast transaction_created: {e}")
     return transaction
 
 async def get_summary(
@@ -254,7 +259,13 @@ async def delete_transaction(session: AsyncSession, transaction_id: int) -> bool
     stmt = delete(Transaction).where(Transaction.id == transaction_id)
     res = await session.execute(stmt)
     await session.commit()
-    return res.rowcount > 0
+    success = res.rowcount > 0
+    if success:
+        try:
+            await broadcaster.broadcast_event("transaction_deleted", {"id": transaction_id})
+        except Exception as e:
+            logger.warning(f"Failed to broadcast transaction_deleted: {e}")
+    return success
 
 async def update_transaction_category(session: AsyncSession, transaction_id: int, new_category: str) -> Optional[Transaction]:
     """แก้ไขหมวดหมู่ของธุรกรรม"""
@@ -265,6 +276,10 @@ async def update_transaction_category(session: AsyncSession, transaction_id: int
         tx.category = new_category.strip()
         await session.commit()
         await session.refresh(tx)
+        try:
+            await broadcaster.broadcast_event("transaction_updated", tx.to_dict())
+        except Exception as e:
+            logger.warning(f"Failed to broadcast transaction_updated: {e}")
     return tx
 
 # ========================================================
@@ -294,6 +309,10 @@ async def set_monthly_budget(session: AsyncSession, user_id: str, month_year: st
         session.add(budget)
     await session.commit()
     await session.refresh(budget)
+    try:
+        await broadcaster.broadcast_event("budget_updated", {"amount": budget.amount, "month_year": month_year})
+    except Exception as e:
+        logger.warning(f"Failed to broadcast budget_updated: {e}")
     return budget
 
 async def get_budget_status(session: AsyncSession, user_id: str, month_year: str) -> Dict[str, Any]:
@@ -345,6 +364,36 @@ async def get_budget_status(session: AsyncSession, user_id: str, month_year: str
         "is_over_budget": actual_expense > budget_amount,
         "is_alert_80": pct >= 80.0,
         "is_alert_100": pct >= 100.0
+    }
+
+async def get_quick_financial_status(session: AsyncSession, user_id: str, current_time: Optional[datetime] = None) -> Dict[str, Any]:
+    """
+    คำนวณและสรุปสถานะการเงินอย่างรวดเร็ว (ยอดคงเหลือประจำเดือน, ยอดคงเหลือสะสมสุทธิ, และงบประมาณคงเหลือ)
+    สำหรับนำไปแสดงบน LINE Flex Card และหน้าสรุปยอด
+    """
+    tz = ZoneInfo(settings.TIMEZONE)
+    now = current_time or datetime.now(tz)
+    month_year = now.strftime("%Y-%m")
+    start_dt = datetime(now.year, now.month, 1, 0, 0, 0, tzinfo=tz)
+
+    # 1. สรุปรายรับ-รายจ่ายของเดือนปัจจุบัน
+    monthly_summary = await get_summary(session, user_id=user_id, start_date=start_dt, end_date=now)
+    # 2. สรุปภาพรวมสะสมทั้งหมด (All-time Net Balance)
+    total_summary = await get_summary(session, user_id=user_id)
+    # 3. สถานะงบประมาณประจำเดือน
+    budget_status = await get_budget_status(session, user_id=user_id, month_year=month_year)
+
+    return {
+        "month_year": month_year,
+        "monthly_income": monthly_summary.get("total_income", 0.0),
+        "monthly_expense": monthly_summary.get("total_expense", 0.0),
+        "monthly_balance": monthly_summary.get("balance", 0.0),
+        "total_balance": total_summary.get("balance", 0.0),
+        "budget_amount": budget_status.get("budget_amount", 30000.0),
+        "actual_expense": budget_status.get("actual_expense", 0.0),
+        "budget_remaining": budget_status.get("remaining_amount", 0.0),
+        "percentage_used": budget_status.get("percentage_used", 0.0),
+        "is_over_budget": budget_status.get("is_over_budget", False),
     }
 
 # ========================================================
@@ -410,6 +459,10 @@ async def deposit_to_savings_goal(
             goal.is_completed = 1
         await session.commit()
         await session.refresh(goal)
+        try:
+            await broadcaster.broadcast_event("savings_updated", {"goal_name": goal.name, "amount": goal.current_amount})
+        except Exception as e:
+            logger.warning(f"Failed to broadcast savings_updated: {e}")
     return goal
 
 # ========================================================

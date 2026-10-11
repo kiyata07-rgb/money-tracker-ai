@@ -9,7 +9,7 @@ from typing import Optional, List, Dict, Any, Tuple
 
 import re
 from fastapi import FastAPI, Request, Header, HTTPException, Depends, Query, status, BackgroundTasks
-from fastapi.responses import HTMLResponse, RedirectResponse, JSONResponse, Response, FileResponse
+from fastapi.responses import HTMLResponse, RedirectResponse, JSONResponse, Response, FileResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from pydantic import BaseModel
@@ -26,7 +26,7 @@ from linebot.v3.exceptions import InvalidSignatureError
 from app.config import settings
 from app.database import init_db, get_db, AsyncSessionLocal
 from app.models import Transaction
-from app.services import expense_service, line_service, scheduler_service, ai_service, notification_service, email_service
+from app.services import expense_service, line_service, scheduler_service, ai_service, notification_service, email_service, broadcaster
 
 # Logging Setup
 logging.basicConfig(
@@ -98,6 +98,8 @@ def set_cached_data(key: str, val: Any):
 
 def invalidate_dashboard_cache():
     _dashboard_cache.clear()
+
+broadcaster.register_cache_clear_callback(invalidate_dashboard_cache)
 
 # ========================================================
 # Slip Image Handler (Railway 5GB Volume -> LINE API fallback)
@@ -575,6 +577,42 @@ async def get_dashboard_data_api(
     return response_payload
 
 # ========================================================
+# Real-Time SSE Stream Endpoint
+# ========================================================
+
+@app.get("/api/stream-updates")
+async def stream_dashboard_updates(request: Request):
+    """Server-Sent Events (SSE) สำหรับอัปเดตหน้า Dashboard แบบ Real-Time ทันทีที่มีการบันทึกรายการ"""
+    import json
+    queue = broadcaster.subscribe_dashboard()
+
+    async def event_generator():
+        try:
+            yield f"data: {json.dumps({'event': 'connected'})}\n\n"
+            while True:
+                if await request.is_disconnected():
+                    break
+                try:
+                    msg = await asyncio.wait_for(queue.get(), timeout=20.0)
+                    yield f"data: {msg}\n\n"
+                except asyncio.TimeoutError:
+                    yield ": ping\n\n"
+        except asyncio.CancelledError:
+            pass
+        finally:
+            broadcaster.unsubscribe_dashboard(queue)
+
+    return StreamingResponse(
+        event_generator(),
+        media_type="text/event-stream",
+        headers={
+            "Cache-Control": "no-cache",
+            "Connection": "keep-alive",
+            "X-Accel-Buffering": "no"
+        }
+    )
+
+# ========================================================
 # CSV Export Endpoint
 # ========================================================
 
@@ -1014,7 +1052,9 @@ async def receive_bank_notification(
 
         async def _push_line():
             try:
-                flex_content = line_service.create_transaction_success_flex(tx, dashboard_url)
+                async with AsyncSessionLocal() as s_bg:
+                    fin_status = await expense_service.get_quick_financial_status(s_bg, user_id=target_user_id)
+                flex_content = line_service.create_transaction_success_flex(tx, dashboard_url, financial_status=fin_status)
                 from linebot.v3.messaging import FlexMessage
                 await line_service.push_message(
                     to_user_id=target_user_id,
