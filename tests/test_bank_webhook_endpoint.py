@@ -83,3 +83,28 @@ class TestBankWebhookEndpoint:
         assert data["transaction"]["amount"] == 59.0
         assert data["transaction"]["type"] == "expense"
 
+    def test_bank_notification_push_disabled(self, client: TestClient, monkeypatch: pytest.MonkeyPatch):
+        from unittest.mock import AsyncMock, patch
+        from app.config import settings
+
+        monkeypatch.setattr(settings, "ENABLE_BANK_NOTIFICATION_PUSH", False)
+        valid_key = settings.NOTIFICATION_API_KEY
+        
+        with patch("app.services.line_service.push_message", new_callable=AsyncMock) as mock_push:
+            res = client.post(
+                "/api/v1/bank-notification",
+                headers={"X-Api-Key": valid_key},
+                json={
+                    "title": "SCB",
+                    "text": "เงินโอนออก 888.00 บาท",
+                    "user_id": "U_test_admin_push",
+                    "notify_line": True  # User requested notify_line, but feature flag is False
+                }
+            )
+            assert res.status_code == 200
+            data = res.json()
+            assert data["success"] is True
+            # push_message must NOT have been called because ENABLE_BANK_NOTIFICATION_PUSH is False
+            mock_push.assert_not_called()
+
+

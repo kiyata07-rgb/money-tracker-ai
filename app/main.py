@@ -1054,8 +1054,8 @@ async def receive_bank_notification(
     tx = await expense_service.create_transaction(session, tx_data)
     invalidate_dashboard_cache()
 
-    # 5. ส่ง Push แจ้งเตือนยืนยันทาง LINE ทันที (Background Task)
-    if notify_line and target_user_id and target_user_id != "default_user":
+    # 5. ส่ง Push แจ้งเตือนยืนยันทาง LINE ทันที (ตรวจสอบ ENABLE_BANK_NOTIFICATION_PUSH)
+    if settings.ENABLE_BANK_NOTIFICATION_PUSH and notify_line and target_user_id and target_user_id != "default_user":
         base_url = str(request.base_url).rstrip("/")
         if "localhost" not in base_url and not base_url.startswith("https"):
             forwarded_proto = request.headers.get("x-forwarded-proto", "https")
@@ -1095,6 +1095,11 @@ async def trigger_test_email_sync(
     session: AsyncSession = Depends(get_db)
 ):
     """ทดสอบเชื่อมต่อและดึงอีเมลธนาคารจาก Gmail / IMAP ทันที"""
+    if not settings.ENABLE_EMAIL_SYNC:
+        return {
+            "success": False,
+            "message": "ระบบตรวจจับอีเมลธนาคารถูกปิดใช้งานชั่วคราว (ENABLE_EMAIL_SYNC=False)"
+        }
     if not settings.IMAP_USER or not settings.IMAP_PASSWORD:
         return {
             "success": False,

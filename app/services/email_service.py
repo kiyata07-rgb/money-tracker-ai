@@ -216,6 +216,9 @@ async def check_and_process_bank_emails(session: AsyncSession) -> Dict[str, Any]
     """
     ฟังก์ชันหลักในการดึงอีเมลธนาคาร แปลงเป็นรายการบัญชี และส่งแจ้งเตือนเข้า LINE
     """
+    if not settings.ENABLE_EMAIL_SYNC:
+        return {"success": False, "reason": "IMAP Email sync is currently disabled (ENABLE_EMAIL_SYNC=False)"}
+
     if not settings.IMAP_USER or not settings.IMAP_PASSWORD:
         return {"success": False, "reason": "IMAP credentials not configured in .env"}
 
@@ -330,8 +333,8 @@ async def check_and_process_bank_emails(session: AsyncSession) -> Dict[str, Any]
         if ref_id:
             await mark_email_as_processed(session, ref_id, subject, sender, status="recorded")
 
-        # 9. ส่ง Flex Message แจ้งเตือนเข้า LINE Admin ทันที
-        if target_user_id and target_user_id != "default_user":
+        # 9. ส่ง Flex Message แจ้งเตือนเข้า LINE Admin ทันที (ตรวจสอบ Feature Flag)
+        if settings.ENABLE_EMAIL_LINE_PUSH and target_user_id and target_user_id != "default_user":
             try:
                 dashboard_url = f"{settings.BASE_URL}/dashboard"
                 fin_status = await expense_service.get_quick_financial_status(session, user_id=target_user_id)
