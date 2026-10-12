@@ -282,6 +282,165 @@ async def update_transaction_category(session: AsyncSession, transaction_id: int
             logger.warning(f"Failed to broadcast transaction_updated: {e}")
     return tx
 
+async def get_latest_transaction(session: AsyncSession, user_id: str) -> Optional[Transaction]:
+    """ดึงรายการธุรกรรมล่าสุดของผู้ใช้"""
+    stmt = (
+        select(Transaction)
+        .where(Transaction.user_id == user_id)
+        .order_by(desc(Transaction.transaction_datetime), desc(Transaction.id))
+        .limit(1)
+    )
+    res = await session.execute(stmt)
+    return res.scalar_one_or_none()
+
+async def update_transaction_amount(session: AsyncSession, transaction_id: int, new_amount: float) -> Optional[Transaction]:
+    """แก้ไขจำนวนเงินของธุรกรรม"""
+    stmt = select(Transaction).where(Transaction.id == transaction_id).limit(1)
+    res = await session.execute(stmt)
+    tx = res.scalar_one_or_none()
+    if tx:
+        tx.amount = float(new_amount)
+        await session.commit()
+        await session.refresh(tx)
+        try:
+            await broadcaster.broadcast_event("transaction_updated", tx.to_dict())
+        except Exception as e:
+            logger.warning(f"Failed to broadcast transaction_updated: {e}")
+    return tx
+
+async def search_user_expenses(
+    session: AsyncSession,
+    user_id: str,
+    keyword: str,
+    start_date: Optional[datetime] = None,
+    end_date: Optional[datetime] = None,
+    limit: int = 25
+) -> List[Transaction]:
+    """ค้นหารายการธุรกรรมตามคำค้นหา (ค้นใน note หรือ category)"""
+    conditions = [Transaction.user_id == user_id]
+    if keyword and keyword.strip():
+        kw = f"%{keyword.strip()}%"
+        conditions.append(
+            (Transaction.note.ilike(kw)) | (Transaction.category.ilike(kw))
+        )
+    if start_date:
+        conditions.append(Transaction.transaction_datetime >= start_date)
+    if end_date:
+        conditions.append(Transaction.transaction_datetime <= end_date)
+
+    stmt = (
+        select(Transaction)
+        .where(and_(*conditions))
+        .order_by(desc(Transaction.transaction_datetime), desc(Transaction.id))
+        .limit(limit)
+    )
+    res = await session.execute(stmt)
+    return list(res.scalars().all())
+
+async def get_monthly_wrapup(
+    session: AsyncSession,
+    user_id: str,
+    year: int,
+    month: int
+) -> Dict[str, Any]:
+    """
+    สร้างข้อมูลสรุปปิดงบประจำเดือน (Monthly Wrap-up / Financial Health Score)
+    พร้อมการตัดเกรด, เปรียบเทียบกับเดือนที่แล้ว, Top 3 หมวดหมู่, และรายการที่จ่ายหนักที่สุด
+    """
+    tz = ZoneInfo(settings.TIMEZONE)
+    start_dt = datetime(year, month, 1, 0, 0, 0, tzinfo=tz)
+    if month == 12:
+        next_dt = datetime(year + 1, 1, 1, 0, 0, 0, tzinfo=tz)
+    else:
+        next_dt = datetime(year, month + 1, 1, 0, 0, 0, tzinfo=tz)
+    end_dt = next_dt - timedelta(seconds=1)
+
+    # เดือนก่อนหน้า
+    if month == 1:
+        prev_y, prev_m = year - 1, 12
+    else:
+        prev_y, prev_m = year, month - 1
+    prev_start_dt = datetime(prev_y, prev_m, 1, 0, 0, 0, tzinfo=tz)
+    prev_end_dt = start_dt - timedelta(seconds=1)
+
+    summary = await get_summary(session, user_id, start_date=start_dt, end_date=end_dt)
+    prev_summary = await get_summary(session, user_id, start_date=prev_start_dt, end_date=prev_end_dt)
+    month_year = f"{year:04d}-{month:02d}"
+    budget_status = await get_budget_status(session, user_id, month_year)
+
+    total_income = summary.get("total_income", 0.0)
+    total_expense = summary.get("total_expense", 0.0)
+    net_balance = total_income - total_expense
+    savings_rate = round((net_balance / total_income * 100), 1) if total_income > 0 else 0.0
+
+    prev_expense = prev_summary.get("total_expense", 0.0)
+    diff_expense = total_expense - prev_expense
+    if prev_expense > 0:
+        diff_expense_pct = round((diff_expense / prev_expense) * 100, 1)
+    else:
+        diff_expense_pct = 100.0 if total_expense > 0 else 0.0
+
+    # ตัดเกรดวินัยการเงิน (Financial Discipline Grade)
+    pct_used = budget_status.get("percentage_used", 0.0)
+    if (savings_rate >= 30.0 or (pct_used <= 85.0 and net_balance >= 0)) and total_expense > 0:
+        grade = "A"
+        grade_badge = "🏆 เกรด A (ยอดเยี่ยม)"
+        grade_desc = "วินัยการเงินยอดเยี่ยม ออมเงินได้สูงและคุมงบได้อยู่หมัด!"
+        grade_color = "#10B981"
+    elif (savings_rate >= 10.0 or (pct_used <= 100.0 and net_balance >= 0)) or total_expense == 0:
+        grade = "B"
+        grade_badge = "👍 เกรด B (ผ่านเกณฑ์ดี)"
+        grade_desc = "บริหารเงินได้ดี รายรับครอบคลุมรายจ่ายตามแผน"
+        grade_color = "#0284C7"
+    else:
+        grade = "C"
+        grade_badge = "⚠️ เกรด C (ควรระวัง)"
+        grade_desc = "เดือนนี้ใช้จ่ายค่อนข้างตึงมือ แนะนำทบทวนหมวดที่ใช้เยอะเป็นพิเศษ"
+        grade_color = "#F59E0B" if net_balance >= 0 else "#EF4444"
+
+    # รายการที่จ่ายหนักที่สุดของเดือน (Largest Expense)
+    largest_stmt = (
+        select(Transaction)
+        .where(
+            and_(
+                Transaction.user_id == user_id,
+                Transaction.type == "expense",
+                Transaction.transaction_datetime >= start_dt,
+                Transaction.transaction_datetime <= end_dt
+            )
+        )
+        .order_by(desc(Transaction.amount))
+        .limit(1)
+    )
+    largest_tx = (await session.execute(largest_stmt)).scalar_one_or_none()
+
+    thai_months = [
+        "", "มกราคม", "กุมภาพันธ์", "มีนาคม", "เมษายน", "พฤษภาคม", "มิถุนายน",
+        "กรกฎาคม", "สิงหาคม", "กันยายน", "ตุลาคม", "พฤศจิกายน", "ธันวาคม"
+    ]
+    month_title = f"{thai_months[month]} {year + 543}"
+
+    return {
+        "month_year": month_year,
+        "month_title": month_title,
+        "total_income": total_income,
+        "total_expense": total_expense,
+        "net_balance": net_balance,
+        "savings_rate": savings_rate,
+        "transaction_count": summary.get("transaction_count", 0),
+        "prev_expense": prev_expense,
+        "diff_expense": diff_expense,
+        "diff_expense_pct": diff_expense_pct,
+        "budget": budget_status,
+        "grade": grade,
+        "grade_badge": grade_badge,
+        "grade_desc": grade_desc,
+        "grade_color": grade_color,
+        "top_categories": summary.get("category_breakdown", [])[:3],
+        "largest_expense": largest_tx.to_dict() if largest_tx else None
+    }
+
+
 # ========================================================
 # Budget Management Functions
 # ========================================================

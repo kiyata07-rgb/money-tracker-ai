@@ -1,4 +1,5 @@
 import os
+import re
 import json
 import asyncio
 import logging
@@ -820,6 +821,222 @@ def create_weekly_push_flex(weekly_data: Dict[str, Any], dashboard_url: str) -> 
     }
     return FlexContainer.from_dict(bubble)
 
+def create_monthly_wrapup_flex(
+    wrapup_data: Dict[str, Any],
+    dashboard_url: str,
+    report_url: str = ""
+) -> FlexContainer:
+    """สร้าง LINE Flex Message สรุปปิดงบประจำเดือน พร้อมเกรดวินัยการเงิน และปุ่มเปิด PDF"""
+    month_title = wrapup_data.get("month_title", "ประจำเดือน")
+    income = wrapup_data.get("total_income", 0.0)
+    expense = wrapup_data.get("total_expense", 0.0)
+    balance = wrapup_data.get("net_balance", 0.0)
+    savings_rate = wrapup_data.get("savings_rate", 0.0)
+    tx_count = wrapup_data.get("transaction_count", 0)
+    diff_pct = wrapup_data.get("diff_expense_pct", 0.0)
+    diff_amt = wrapup_data.get("diff_expense", 0.0)
+    grade_badge = wrapup_data.get("grade_badge", "เกรด B")
+    grade_desc = wrapup_data.get("grade_desc", "")
+    grade_color = wrapup_data.get("grade_color", "#0284C7")
+    top_cats = wrapup_data.get("top_categories", [])
+    largest = wrapup_data.get("largest_expense")
+
+    bal_color = "#10B981" if balance >= 0 else "#EF4444"
+    bal_sign = "+" if balance >= 0 else ""
+
+    if diff_amt > 0:
+        compare_text = f"🔺 ใช้เพิ่ม +{abs(diff_pct):.1f}% (+฿{abs(diff_amt):,.0f})"
+        compare_color = "#DC2626"
+    elif diff_amt < 0:
+        compare_text = f"🔻 ประหยัด -{abs(diff_pct):.1f}% (-฿{abs(diff_amt):,.0f})"
+        compare_color = "#059669"
+    else:
+        compare_text = "➖ ใกล้เคียงกับเดือนก่อนหน้า"
+        compare_color = "#64748B"
+
+    top_cat_contents = []
+    if top_cats:
+        for idx, cat in enumerate(top_cats, 1):
+            top_cat_contents.append({
+                "type": "box",
+                "layout": "horizontal",
+                "contents": [
+                    {"type": "text", "text": f"{idx}. {cat['category']}", "size": "xs", "color": "#334155", "flex": 5},
+                    {"type": "text", "text": f"฿{cat['amount']:,.2f}", "size": "xs", "color": "#0F172A", "weight": "bold", "flex": 4, "align": "end"},
+                    {"type": "text", "text": f"{cat['percentage']}%", "size": "xxs", "color": "#64748B", "flex": 2, "align": "end"}
+                ]
+            })
+    else:
+        top_cat_contents.append({
+            "type": "text",
+            "text": "ไม่มีรายการรายจ่ายในเดือนนี้",
+            "size": "xs",
+            "color": "#94A3B8",
+            "align": "center"
+        })
+
+    body_contents = [
+        {
+            "type": "box",
+            "layout": "vertical",
+            "backgroundColor": "#F8FAFC",
+            "cornerRadius": "14px",
+            "paddingAll": "12px",
+            "contents": [
+                {
+                    "type": "box",
+                    "layout": "horizontal",
+                    "contents": [
+                        {"type": "text", "text": grade_badge, "weight": "bold", "color": grade_color, "size": "sm", "flex": 1},
+                        {"type": "text", "text": f"ออมได้ {savings_rate}%", "size": "xs", "color": "#64748B", "align": "end"}
+                    ]
+                },
+                {"type": "text", "text": grade_desc, "size": "xxs", "color": "#64748B", "wrap": True, "margin": "xs"}
+            ]
+        },
+        {
+            "type": "box",
+            "layout": "vertical",
+            "margin": "md",
+            "contents": [
+                {"type": "text", "text": "ยอดคงเหลือสุทธิ (Net Savings)", "size": "xxs", "color": "#64748B"},
+                {"type": "text", "text": f"{bal_sign}฿{balance:,.2f}", "size": "xxl", "weight": "bold", "color": bal_color}
+            ]
+        },
+        {"type": "separator", "margin": "md", "color": "#F1F5F9"},
+        {
+            "type": "box",
+            "layout": "vertical",
+            "margin": "md",
+            "spacing": "sm",
+            "contents": [
+                {
+                    "type": "box",
+                    "layout": "horizontal",
+                    "contents": [
+                        {"type": "text", "text": "🟢 รายรับรวม", "size": "xs", "color": "#64748B", "flex": 4},
+                        {"type": "text", "text": f"+฿{income:,.2f}", "size": "xs", "weight": "bold", "color": "#059669", "flex": 6, "align": "end"}
+                    ]
+                },
+                {
+                    "type": "box",
+                    "layout": "horizontal",
+                    "contents": [
+                        {"type": "text", "text": "🔴 รายจ่ายรวม", "size": "xs", "color": "#64748B", "flex": 4},
+                        {"type": "text", "text": f"-฿{expense:,.2f}", "size": "xs", "weight": "bold", "color": "#DC2626", "flex": 6, "align": "end"}
+                    ]
+                },
+                {
+                    "type": "box",
+                    "layout": "horizontal",
+                    "contents": [
+                        {"type": "text", "text": "📊 เทียบเดือนก่อน", "size": "xs", "color": "#64748B", "flex": 4},
+                        {"type": "text", "text": compare_text, "size": "xs", "color": compare_color, "flex": 6, "align": "end"}
+                    ]
+                },
+                {
+                    "type": "box",
+                    "layout": "horizontal",
+                    "contents": [
+                        {"type": "text", "text": "📝 บันทึกทั้งหมด", "size": "xs", "color": "#64748B", "flex": 4},
+                        {"type": "text", "text": f"{tx_count} รายการ", "size": "xs", "color": "#334155", "flex": 6, "align": "end"}
+                    ]
+                }
+            ]
+        },
+        {"type": "separator", "margin": "md", "color": "#F1F5F9"},
+        {
+            "type": "box",
+            "layout": "vertical",
+            "margin": "md",
+            "spacing": "xs",
+            "contents": [
+                {"type": "text", "text": "🏆 3 หมวดหมู่ที่จ่ายเยอะสุด:", "size": "xs", "weight": "bold", "color": "#1E293B"},
+                *top_cat_contents
+            ]
+        }
+    ]
+
+    if largest:
+        body_contents.append({"type": "separator", "margin": "md", "color": "#F1F5F9"})
+        body_contents.append({
+            "type": "box",
+            "layout": "vertical",
+            "margin": "md",
+            "contents": [
+                {"type": "text", "text": "⚡ รายการที่จ่ายสูงสุดในเดือน:", "size": "xxs", "color": "#64748B"},
+                {
+                    "type": "box",
+                    "layout": "horizontal",
+                    "margin": "xs",
+                    "contents": [
+                        {"type": "text", "text": f"• {largest.get('category')} ({largest.get('note') or '-'})", "size": "xs", "color": "#0F172A", "flex": 6},
+                        {"type": "text", "text": f"฿{largest.get('amount', 0):,.2f}", "size": "xs", "weight": "bold", "color": "#DC2626", "flex": 4, "align": "end"}
+                    ]
+                }
+            ]
+        })
+
+    footer_buttons = []
+    if report_url:
+        footer_buttons.append({
+            "type": "button",
+            "style": "primary",
+            "height": "sm",
+            "color": "#2563EB",
+            "action": {
+                "type": "uri",
+                "label": "📄 ดูรายงาน Statement / PDF",
+                "uri": report_url
+            }
+        })
+    footer_buttons.append({
+        "type": "button",
+        "style": "secondary",
+        "height": "sm",
+        "action": {
+            "type": "uri",
+            "label": "📊 เปิดดู Dashboard สรุปเต็ม",
+            "uri": dashboard_url
+        }
+    })
+
+    bubble = {
+        "type": "bubble",
+        "size": "mega",
+        "header": {
+            "type": "box",
+            "layout": "vertical",
+            "backgroundColor": "#1E1B4B",
+            "paddingAll": "18px",
+            "contents": [
+                {
+                    "type": "box",
+                    "layout": "horizontal",
+                    "contents": [
+                        {"type": "text", "text": "🏆 สรุปปิดงบการเงิน", "weight": "bold", "color": "#FCD34D", "size": "md", "flex": 7},
+                        {"type": "text", "text": "Wrap-up", "size": "xs", "color": "#A5B4FC", "align": "end", "flex": 3}
+                    ]
+                },
+                {"type": "text", "text": month_title, "size": "xs", "color": "#E0E7FF", "margin": "xs"}
+            ]
+        },
+        "body": {
+            "type": "box",
+            "layout": "vertical",
+            "paddingAll": "18px",
+            "contents": body_contents
+        },
+        "footer": {
+            "type": "box",
+            "layout": "vertical",
+            "spacing": "sm",
+            "paddingAll": "14px",
+            "contents": footer_buttons
+        }
+    }
+    return FlexContainer.from_dict(bubble)
+
 def create_bill_split_flex(total_amount: float, num_people: int, per_person: float, note: str, participants: List[str] = None) -> FlexContainer:
     """สร้าง Flex Message สำหรับหารค่าใช้จ่ายกับเพื่อน"""
     part_rows = []
@@ -1253,6 +1470,74 @@ async def handle_line_event(event: Any, session: AsyncSession, base_url: str):
                 f"🔗 {dashboard_url}"
             )
             await reply_message(event.reply_token, [TextMessage(text=guide_msg)])
+            return
+
+        # คำสั่งยกเลิกรายการล่าสุด (Undo)
+        if text in ["ยกเลิก", "ยกเลิกรายการ", "ลบล่าสุด", "ลบรายการล่าสุด", "ยกเลิกล่าสุด", "undo", "cancel", "ขอยกเลิก"]:
+            latest_tx = await expense_service.get_latest_transaction(session, user_id=user_id)
+            if not latest_tx:
+                await reply_message(event.reply_token, [TextMessage(text="ℹ️ ไม่พบรายการล่าสุดที่สามารถยกเลิกได้ครับ")])
+                return
+            t_type = "รายรับ" if latest_tx.type == "income" else "รายจ่าย"
+            tx_detail = f"• หมวดหมู่: {latest_tx.category}\n• รายละเอียด: {latest_tx.note or '-'}\n• ยอดเงิน: ฿{latest_tx.amount:,.2f} ({t_type})\n• เวลาที่บันทึก: {format_thai_datetime(latest_tx.transaction_datetime)}"
+            deleted = await expense_service.delete_transaction(session, latest_tx.id)
+            if deleted:
+                await reply_message(
+                    event.reply_token,
+                    [TextMessage(text=f"🗑️ ยกเลิกรายการล่าสุดเรียบร้อยแล้วครับ!\n\n{tx_detail}")]
+                )
+            else:
+                await reply_message(event.reply_token, [TextMessage(text="❌ ไม่สามารถยกเลิกรายการได้ กรุณาลองใหม่อีกครั้งครับ")])
+            return
+
+        # คำสั่งสรุปปิดงบประจำเดือน (Monthly Wrap-up & Financial Grade)
+        if text in ["สรุปปิดเดือน", "ปิดเดือน", "wrapup", "wrap-up", "สรุปสิ้นเดือน", "ปิดงวด", "รีวิวเดือนนี้", "รีวิวสิ้นเดือน"]:
+            wrapup_data = await expense_service.get_monthly_wrapup(session, user_id=user_id, year=current_time.year, month=current_time.month)
+            report_url = f"{base_url}/report/monthly?month={wrapup_data['month_year']}"
+            flex = create_monthly_wrapup_flex(wrapup_data, dashboard_url, report_url=report_url)
+            await reply_message(
+                event.reply_token,
+                [FlexMessage(alt_text=f"🏆 สรุปปิดงบประจำเดือน {wrapup_data['month_title']} ({wrapup_data['grade_badge']})", contents=flex)]
+            )
+            return
+
+        # คำสั่งลัดแก้ไขจำนวนเงินรายการล่าสุด เช่น "แก้เป็น 120", "แก้เงิน 150", "แก้ 80", "เปลี่ยนเป็น 250"
+        edit_amt_match = re.match(r"^(?:แก้เป็น|แก้เงิน|แก้จำนวนเงิน|เปลี่ยนเป็น|เปลี่ยนยอดเป็น|แก้)\s*([0-9]+(?:\.[0-9]+)?)\s*(?:บาท|บ\.)?$", text)
+        if edit_amt_match:
+            new_amt = float(edit_amt_match.group(1))
+            if new_amt > 0:
+                latest_tx = await expense_service.get_latest_transaction(session, user_id=user_id)
+                if not latest_tx:
+                    await reply_message(event.reply_token, [TextMessage(text="ℹ️ ไม่พบรายการล่าสุดที่สามารถแก้ไขได้ครับ")])
+                    return
+                old_amt = latest_tx.amount
+                updated_tx = await expense_service.update_transaction_amount(session, latest_tx.id, new_amt)
+                fin_status = await expense_service.get_quick_financial_status(session, user_id=user_id, current_time=current_time)
+                flex = create_transaction_success_flex(updated_tx, dashboard_url, financial_status=fin_status)
+                await reply_message(
+                    event.reply_token,
+                    [
+                        TextMessage(text=f"✏️ แก้ไขยอดเงินรายการล่าสุดเรียบร้อยครับ:\nจาก ฿{old_amt:,.2f} ➜ ยอดใหม่: ฿{new_amt:,.2f}"),
+                        FlexMessage(alt_text=f"อัปเดต {updated_tx.category} ฿{updated_tx.amount:,.2f}", contents=flex)
+                    ]
+                )
+                return
+
+        # คำสั่งลัดเปลี่ยนหมวดหมู่รายการล่าสุด เช่น "เปลี่ยนหมวดเป็น เดินทาง", "แก้หมวดเป็น ช้อปปิ้ง", "แก้หมวด อาหาร"
+        edit_cat_match = re.match(r"^(?:เปลี่ยนหมวดเป็น|แก้หมวดเป็น|เปลี่ยนหมวด|แก้หมวด)\s*(.+)$", text)
+        if edit_cat_match:
+            new_cat = edit_cat_match.group(1).strip()
+            latest_tx = await expense_service.get_latest_transaction(session, user_id=user_id)
+            if not latest_tx:
+                await reply_message(event.reply_token, [TextMessage(text="ℹ️ ไม่พบรายการล่าสุดที่สามารถเปลี่ยนหมวดได้ครับ")])
+                return
+            old_cat = latest_tx.category
+            updated_tx = await expense_service.update_transaction_category(session, latest_tx.id, new_cat)
+            await reply_message(
+                event.reply_token,
+                [TextMessage(text=f"🔄 เปลี่ยนหมวดหมู่รายการล่าสุดเรียบร้อยครับ:\nจาก '{old_cat}' ➜ '{new_cat}'\n({updated_tx.note or '-'} ฿{updated_tx.amount:,.2f})")]
+            )
+            return
         if text in ["ดูยอดคงเหลือ", "ยอดคงเหลือ", "เช็กยอดคงเหลือ", "เช็คยอดคงเหลือ", "งบประมาณ", "งบประมาณประจำเดือน"]:
             status = await expense_service.get_quick_financial_status(session, user_id=user_id, current_time=current_time)
             flex = create_balance_and_budget_flex(status, dashboard_url)
@@ -1417,13 +1702,41 @@ async def handle_line_event(event: Any, session: AsyncSession, base_url: str):
             start_dt = datetime(current_time.year, current_time.month, 1, tzinfo=tz)
             summary = await expense_service.get_summary(session, user_id=user_id, start_date=start_dt, end_date=current_time)
             b_status = await expense_service.get_budget_status(session, user_id, current_time.strftime("%Y-%m"))
+            
+            # ค้นหารายการที่เกี่ยวข้องกับคำถามในประวัติ (Itemized Smart Search)
+            search_kw = ai_res.get("query_topic") or ""
+            if not search_kw or search_kw in ["วิเคราะห์รายจ่าย", "คำแนะนำ", "ภาพรวม"]:
+                cleaned_kw = re.sub(r"(เดือนนี้|สัปดาห์นี้|วันนี้|กิน|ซื้อ|จ่าย|ไปกี่บาท|เท่าไหร่|มีอะไรบ้าง|ใช้อะไร|เปลืองสุด|ช่วยดู|หา|เช็ค|กี่บาท|หน่อย)", "", text).strip()
+                if cleaned_kw and len(cleaned_kw) >= 2:
+                    search_kw = cleaned_kw
+
+            matched_txs = []
+            if search_kw:
+                matched_raw = await expense_service.search_user_expenses(
+                    session, user_id=user_id, keyword=search_kw, start_date=start_dt, end_date=current_time, limit=20
+                )
+                matched_txs = [
+                    {
+                        "date": t.transaction_datetime.strftime("%d/%m/%Y"),
+                        "category": t.category,
+                        "note": t.note,
+                        "amount": t.amount,
+                        "type": t.type
+                    }
+                    for t in matched_raw
+                ]
+
             fin_context = {
                 "period": f"เดือน {current_time.strftime('%m/%Y')}",
                 "total_income": summary.get("total_income", 0.0),
                 "total_expense": summary.get("total_expense", 0.0),
                 "balance": summary.get("balance", 0.0),
                 "budget": b_status,
-                "top_categories": summary.get("category_breakdown", [])[:5]
+                "top_categories": summary.get("category_breakdown", [])[:5],
+                "search_keyword": search_kw,
+                "matched_transactions": matched_txs,
+                "matched_count": len(matched_txs),
+                "matched_total_amount": sum(m["amount"] for m in matched_txs) if matched_txs else 0.0
             }
             advice = await ai_service.answer_financial_query(text, fin_context)
             await reply_message(event.reply_token, [TextMessage(text=advice)])

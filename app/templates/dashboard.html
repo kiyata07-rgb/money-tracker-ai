@@ -61,6 +61,11 @@
                     <span>ตั้งค่า Rich Menu</span>
                 </button>
 
+                <a href="/report/monthly" target="_blank" class="btn btn-secondary" title="เปิดหน้ารายงานสรุปปิดงบประจำเดือน พร้อมพิมพ์หรือบันทึกเป็น PDF" style="text-decoration:none;">
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="16" y1="13" x2="8" y2="13"></line><line x1="16" y1="17" x2="8" y2="17"></line></svg>
+                    <span>📄 สรุปปิดเดือน (PDF)</span>
+                </a>
+
                 <button id="btnTestPush" class="btn btn-secondary" title="ทดสอบยิง Flex Message สรุปเข้า LINE ของคุณทันที">
                     <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"></path><path d="M13.73 21a2 2 0 0 1-3.46 0"></path></svg>
                     <span>ทดสอบ Push LINE</span>
@@ -292,8 +297,12 @@
                 <div class="header-tools" style="display:flex; align-items:center; gap:8px;">
                     <button id="btnExportCSV" class="btn btn-secondary-sm" title="ดาวน์โหลดข้อมูลเป็นไฟล์ Excel / CSV พร้อมรองรับภาษาไทย">
                         <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
-                        <span>ส่งออก CSV (Excel)</span>
+                        <span>ส่งออก CSV</span>
                     </button>
+                    <a href="/report/monthly" target="_blank" class="btn btn-secondary-sm" title="เปิดหน้ารายงานสรุปปิดงบประจำเดือน พร้อมพิมพ์หรือบันทึกเป็น PDF" style="text-decoration:none;">
+                        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 6 2 18 2 18 9"></polyline><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"></path><rect x="6" y="14" width="12" height="8"></rect></svg>
+                        <span>พิมพ์รายงาน PDF</span>
+                    </a>
                     <span class="badge" id="txCountBadge">0 รายการ</span>
                 </div>
             </div>

@@ -1,0 +1,545 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>รายงานสรุปการเงินประจำเดือน {{ wrapup.month_title }} | Money Tracker PRO</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Prompt:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --primary: #2563EB;
+            --primary-dark: #1D4ED8;
+            --emerald: #059669;
+            --rose: #DC2626;
+            --amber: #D97706;
+            --slate-900: #0F172A;
+            --slate-800: #1E293B;
+            --slate-700: #334155;
+            --slate-600: #475569;
+            --slate-500: #64748B;
+            --slate-400: #94A3B8;
+            --slate-200: #E2E8F0;
+            --slate-100: #F1F5F9;
+            --slate-50: #F8FAFC;
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+
+        body {
+            font-family: 'Prompt', 'Plus Jakarta Sans', -apple-system, sans-serif;
+            background-color: #F8FAFC;
+            color: var(--slate-900);
+            line-height: 1.5;
+            -webkit-font-smoothing: antialiased;
+        }
+
+        .no-print-bar {
+            background: #0F172A;
+            color: #FFFFFF;
+            padding: 12px 24px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            position: sticky;
+            top: 0;
+            z-index: 100;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.15);
+        }
+
+        .bar-left {
+            display: flex;
+            align-items: center;
+            gap: 16px;
+        }
+
+        .btn-back {
+            color: #94A3B8;
+            text-decoration: none;
+            font-size: 14px;
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            padding: 6px 12px;
+            border-radius: 8px;
+            background: rgba(255,255,255,0.05);
+            transition: all 0.2s;
+        }
+        .btn-back:hover {
+            color: #FFFFFF;
+            background: rgba(255,255,255,0.15);
+        }
+
+        .bar-actions {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+        }
+
+        .btn-print {
+            background: #2563EB;
+            color: #FFFFFF;
+            border: none;
+            padding: 8px 20px;
+            border-radius: 10px;
+            font-weight: 600;
+            font-size: 14px;
+            cursor: pointer;
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            transition: all 0.2s;
+            font-family: inherit;
+        }
+        .btn-print:hover {
+            background: #1D4ED8;
+            transform: translateY(-1px);
+        }
+
+        .month-select {
+            background: #1E293B;
+            border: 1px solid #334155;
+            color: #F8FAFC;
+            padding: 7px 12px;
+            border-radius: 8px;
+            font-family: inherit;
+            font-size: 14px;
+            cursor: pointer;
+        }
+
+        /* Paper Container */
+        .paper-container {
+            max-width: 900px;
+            margin: 32px auto;
+            background: #FFFFFF;
+            padding: 48px;
+            border-radius: 16px;
+            box-shadow: 0 8px 30px rgba(0,0,0,0.06);
+            border: 1px solid var(--slate-200);
+        }
+
+        /* Statement Header */
+        .statement-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-start;
+            border-bottom: 2px solid var(--slate-900);
+            padding-bottom: 24px;
+            margin-bottom: 28px;
+        }
+
+        .brand-logo {
+            font-size: 22px;
+            font-weight: 800;
+            letter-spacing: -0.5px;
+            color: var(--slate-900);
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .brand-sub {
+            font-size: 13px;
+            color: var(--slate-500);
+            margin-top: 4px;
+        }
+
+        .doc-meta {
+            text-align: right;
+        }
+
+        .doc-title {
+            font-size: 20px;
+            font-weight: 700;
+            color: var(--slate-900);
+        }
+
+        .doc-period {
+            font-size: 14px;
+            font-weight: 600;
+            color: var(--primary);
+            margin-top: 4px;
+        }
+
+        .doc-date {
+            font-size: 12px;
+            color: var(--slate-400);
+            margin-top: 4px;
+        }
+
+        /* Grade Banner */
+        .grade-banner {
+            background: var(--slate-50);
+            border: 1px solid var(--slate-200);
+            border-radius: 12px;
+            padding: 18px 24px;
+            margin-bottom: 28px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+        }
+
+        .grade-badge-pill {
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            font-weight: 700;
+            font-size: 16px;
+            color: {{ wrapup.grade_color }};
+            background: #FFFFFF;
+            padding: 6px 16px;
+            border-radius: 9999px;
+            border: 1.5px solid {{ wrapup.grade_color }};
+        }
+
+        .grade-desc {
+            font-size: 13px;
+            color: var(--slate-600);
+            margin-top: 4px;
+        }
+
+        /* KPI Metric Grid */
+        .kpi-grid {
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            gap: 16px;
+            margin-bottom: 32px;
+        }
+
+        .kpi-box {
+            background: #FFFFFF;
+            border: 1px solid var(--slate-200);
+            border-radius: 12px;
+            padding: 16px;
+        }
+
+        .kpi-label {
+            font-size: 12px;
+            font-weight: 500;
+            color: var(--slate-500);
+            margin-bottom: 6px;
+        }
+
+        .kpi-value {
+            font-size: 20px;
+            font-weight: 700;
+            font-family: 'Plus Jakarta Sans', sans-serif;
+            letter-spacing: -0.5px;
+        }
+
+        .kpi-sub {
+            font-size: 11px;
+            color: var(--slate-400);
+            margin-top: 4px;
+        }
+
+        .text-emerald { color: var(--emerald); }
+        .text-rose { color: var(--rose); }
+        .text-primary { color: var(--primary); }
+
+        /* Section Headings */
+        .section-title {
+            font-size: 15px;
+            font-weight: 700;
+            color: var(--slate-900);
+            margin-bottom: 14px;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        /* Tables */
+        table.statement-table {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 13px;
+            margin-bottom: 32px;
+        }
+
+        table.statement-table th {
+            background: var(--slate-100);
+            color: var(--slate-700);
+            font-weight: 600;
+            text-align: left;
+            padding: 10px 14px;
+            border-bottom: 1.5px solid var(--slate-200);
+        }
+
+        table.statement-table td {
+            padding: 10px 14px;
+            border-bottom: 1px solid var(--slate-100);
+            color: var(--slate-700);
+        }
+
+        table.statement-table tr:last-child td {
+            border-bottom: 1.5px solid var(--slate-200);
+        }
+
+        .text-right { text-align: right; }
+        .font-semibold { font-weight: 600; }
+        .tabular { font-family: 'Plus Jakarta Sans', monospace; }
+
+        .progress-track {
+            height: 6px;
+            background: var(--slate-100);
+            border-radius: 9999px;
+            overflow: hidden;
+            width: 100px;
+            display: inline-block;
+            vertical-align: middle;
+            margin-right: 8px;
+        }
+
+        .progress-fill {
+            height: 100%;
+            background: var(--primary);
+            border-radius: 9999px;
+        }
+
+        /* Statement Ledger (Transactions) */
+        .type-badge {
+            display: inline-block;
+            font-size: 10px;
+            font-weight: 600;
+            padding: 2px 8px;
+            border-radius: 4px;
+        }
+        .badge-income { background: #DCFCE7; color: #166534; }
+        .badge-expense { background: #FEE2E2; color: #991B1B; }
+
+        /* Footer */
+        .statement-footer {
+            border-top: 1px solid var(--slate-200);
+            padding-top: 20px;
+            margin-top: 36px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            font-size: 11px;
+            color: var(--slate-400);
+        }
+
+        /* Print Specific CSS */
+        @media print {
+            body {
+                background: #FFFFFF !important;
+                color: #000000 !important;
+            }
+            .no-print-bar {
+                display: none !important;
+            }
+            .paper-container {
+                max-width: 100% !important;
+                margin: 0 !important;
+                padding: 0 !important;
+                box-shadow: none !important;
+                border: none !important;
+            }
+            @page {
+                size: A4 portrait;
+                margin: 12mm 15mm;
+            }
+            .grade-banner, .kpi-box, table.statement-table tr {
+                break-inside: avoid;
+            }
+        }
+    </style>
+</head>
+<body>
+
+    <!-- Sticky Top Navigation / Print Bar -->
+    <div class="no-print-bar">
+        <div class="bar-left">
+            <a href="/dashboard" class="btn-back">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="15 18 9 12 15 6"></polyline></svg>
+                <span>กลับสู่แดชบอร์ด</span>
+            </a>
+            <span style="color:#64748B;">|</span>
+            <span style="font-size: 14px; font-weight: 500;">รายงานสรุปปิดงบ: <strong>{{ wrapup.month_title }}</strong></span>
+        </div>
+        <div class="bar-actions">
+            <form method="get" action="/report/monthly" style="display:inline;">
+                <select name="month" class="month-select" onchange="this.form.submit()">
+                    <option value="{{ wrapup.month_year }}" selected>{{ wrapup.month_title }}</option>
+                    {% for m_val, m_label in available_months %}
+                        {% if m_val != wrapup.month_year %}
+                        <option value="{{ m_val }}">{{ m_label }}</option>
+                        {% endif %}
+                    {% endfor %}
+                </select>
+            </form>
+            <button class="btn-print" onclick="window.print()">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 6 2 18 2 18 9"></polyline><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"></path><rect x="6" y="14" width="12" height="8"></rect></svg>
+                <span>พิมพ์ / บันทึก PDF</span>
+            </button>
+        </div>
+    </div>
+
+    <!-- Main Printable Paper Container -->
+    <div class="paper-container">
+
+        <!-- Statement Header -->
+        <header class="statement-header">
+            <div>
+                <div class="brand-logo">
+                    <span>💰 Money Tracker PRO</span>
+                </div>
+                <div class="brand-sub">ระบบผู้ช่วยบริหารและบันทึกการเงินส่วนบุคคล</div>
+            </div>
+            <div class="doc-meta">
+                <div class="doc-title">ใบสรุปสถานะการเงินประจำเดือน</div>
+                <div class="doc-period">รอบเดือน: {{ wrapup.month_title }}</div>
+                <div class="doc-date">ออกเอกสาร ณ วันที่: {{ current_date_str }}</div>
+            </div>
+        </header>
+
+        <!-- Grade Banner -->
+        <section class="grade-banner">
+            <div>
+                <div style="font-size: 12px; color: var(--slate-500); margin-bottom: 2px;">เกณฑ์ประเมินวินัยทางการเงิน</div>
+                <div style="font-size: 15px; font-weight: 700; color: var(--slate-900);">{{ wrapup.grade_badge }}</div>
+                <div class="grade-desc">{{ wrapup.grade_desc }}</div>
+            </div>
+            <div style="text-align: right;">
+                <div class="grade-badge-pill">
+                    <span>เกรด {{ wrapup.grade }}</span>
+                </div>
+            </div>
+        </section>
+
+        <!-- KPI Executive Cards -->
+        <section class="kpi-grid">
+            <div class="kpi-box">
+                <div class="kpi-label">รายรับรวม (Income)</div>
+                <div class="kpi-value text-emerald tabular">+฿{{ "{:,.2f}".format(wrapup.total_income) }}</div>
+                <div class="kpi-sub">จากเงินเดือน / รายรับอื่น</div>
+            </div>
+            <div class="kpi-box">
+                <div class="kpi-label">รายจ่ายรวม (Expense)</div>
+                <div class="kpi-value text-rose tabular">-฿{{ "{:,.2f}".format(wrapup.total_expense) }}</div>
+                <div class="kpi-sub">{{ wrapup.transaction_count }} รายการที่บันทึก</div>
+            </div>
+            <div class="kpi-box">
+                <div class="kpi-label">เงินคงเหลือสุทธิ (Net Savings)</div>
+                <div class="kpi-value tabular {% if wrapup.net_balance >= 0 %}text-emerald{% else %}text-rose{% endif %}">
+                    {% if wrapup.net_balance >= 0 %}+{% endif %}฿{{ "{:,.2f}".format(wrapup.net_balance) }}
+                </div>
+                <div class="kpi-sub">อัตราการออม {{ wrapup.savings_rate }}%</div>
+            </div>
+            <div class="kpi-box">
+                <div class="kpi-label">เปรียบเทียบเดือนก่อน</div>
+                <div class="kpi-value tabular {% if wrapup.diff_expense > 0 %}text-rose{% else %}text-emerald{% endif %}">
+                    {% if wrapup.diff_expense > 0 %}+{% endif %}{{ wrapup.diff_expense_pct }}%
+                </div>
+                <div class="kpi-sub">
+                    {% if wrapup.diff_expense > 0 %}ใช้เพิ่ม ฿{{ "{:,.0f}".format(wrapup.diff_expense) }}{% else %}ประหยัด ฿{{ "{:,.0f}".format(wrapup.diff_expense|abs) }}{% endif %}
+                </div>
+            </div>
+        </section>
+
+        <!-- Category Breakdown Table -->
+        <section>
+            <h2 class="section-title">
+                <span>📊 สรุปสัดส่วนค่าใช้จ่ายแยกตามหมวดหมู่</span>
+            </h2>
+            <table class="statement-table">
+                <thead>
+                    <tr>
+                        <th style="width: 35%;">หมวดหมู่</th>
+                        <th class="text-right" style="width: 15%;">จำนวนครั้ง</th>
+                        <th class="text-right" style="width: 25%;">ยอดเงินรวม (บาท)</th>
+                        <th class="text-right" style="width: 25%;">สัดส่วน (%)</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for cat in category_breakdown %}
+                    <tr>
+                        <td class="font-semibold">{{ cat.category }}</td>
+                        <td class="text-right tabular">{{ cat.count }}</td>
+                        <td class="text-right font-semibold tabular">฿{{ "{:,.2f}".format(cat.amount) }}</td>
+                        <td class="text-right tabular">
+                            <span class="progress-track">
+                                <span class="progress-fill" style="width: {{ cat.percentage }}%;"></span>
+                            </span>
+                            {{ cat.percentage }}%
+                        </td>
+                    </tr>
+                    {% else %}
+                    <tr>
+                        <td colspan="4" style="text-align: center; color: var(--slate-400); padding: 20px;">
+                            ไม่มีรายการค่าใช้จ่ายในรอบเดือนนี้
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </section>
+
+        <!-- Itemized Transaction Ledger -->
+        <section>
+            <h2 class="section-title">
+                <span>📋 รายการบันทึกบัญชีทั้งหมดในรอบเดือน (Ledger Statement)</span>
+            </h2>
+            <table class="statement-table">
+                <thead>
+                    <tr>
+                        <th style="width: 18%;">วันและเวลา</th>
+                        <th style="width: 10%;">ประเภท</th>
+                        <th style="width: 22%;">หมวดหมู่</th>
+                        <th style="width: 25%;">รายละเอียด</th>
+                        <th style="width: 12%;">ช่องทาง</th>
+                        <th class="text-right" style="width: 13%;">จำนวนเงิน</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for tx in transactions %}
+                    <tr>
+                        <td class="tabular" style="font-size: 12px; color: var(--slate-600);">
+                            {{ tx.transaction_datetime.strftime('%d/%m/%Y %H:%M') if tx.transaction_datetime else '-' }}
+                        </td>
+                        <td>
+                            {% if tx.type == 'income' %}
+                            <span class="type-badge badge-income">รายรับ</span>
+                            {% else %}
+                            <span class="type-badge badge-expense">รายจ่าย</span>
+                            {% endif %}
+                        </td>
+                        <td class="font-semibold">{{ tx.category }}</td>
+                        <td style="color: var(--slate-700);">{{ tx.note or '-' }}</td>
+                        <td style="font-size: 12px; color: var(--slate-500);">{{ tx.payment_method or 'โอนเงิน' }}</td>
+                        <td class="text-right font-semibold tabular {% if tx.type == 'income' %}text-emerald{% else %}text-rose{% endif %}">
+                            {% if tx.type == 'income' %}+{% else %}-{% endif %}฿{{ "{:,.2f}".format(tx.amount) }}
+                        </td>
+                    </tr>
+                    {% else %}
+                    <tr>
+                        <td colspan="6" style="text-align: center; color: var(--slate-400); padding: 24px;">
+                            ไม่พบรายการธุรกรรมในรอบเดือนนี้
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </section>
+
+        <!-- Footer -->
+        <footer class="statement-footer">
+            <div>
+                <div>เอกสารนี้ออกโดยระบบอัตโนมัติ Money Tracker PRO</div>
+                <div>สามารถกด Ctrl+P หรือคลิกปุ่ม "พิมพ์ / บันทึก PDF" ด้านบนเพื่อจัดเก็บเป็นไฟล์ PDF ได้ทันที</div>
+            </div>
+            <div style="text-align: right;">
+                <div>หน้า 1 / 1 (Executive Summary)</div>
+                <div>ID ผู้ใช้งาน: {{ user_id }}</div>
+            </div>
+        </footer>
+
+    </div>
+
+</body>
+</html>

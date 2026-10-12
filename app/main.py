@@ -180,6 +180,87 @@ async def dashboard_view(request: Request):
         }
     )
 
+@app.get("/report/monthly", response_class=HTMLResponse)
+async def monthly_report_page(
+    request: Request,
+    month: Optional[str] = None,
+    user_id: Optional[str] = None,
+    session: AsyncSession = Depends(get_db)
+):
+    """หน้าเอกสารรายงานสรุปสถานะการเงินประจำเดือน พร้อมจัดพิมพ์ / บันทึกเป็น PDF"""
+    tz = ZoneInfo(settings.TIMEZONE)
+    now = datetime.now(tz)
+    
+    if month and len(month) == 7 and "-" in month:
+        try:
+            year, m = map(int, month.split("-"))
+        except Exception:
+            year, m = now.year, now.month
+    else:
+        year, m = now.year, now.month
+
+    target_user_id = user_id or settings.LINE_ADMIN_USER_ID or "default_user"
+
+    start_dt = datetime(year, m, 1, 0, 0, 0, tzinfo=tz)
+    if m == 12:
+        next_dt = datetime(year + 1, 1, 1, 0, 0, 0, tzinfo=tz)
+    else:
+        next_dt = datetime(year, m + 1, 1, 0, 0, 0, tzinfo=tz)
+    end_dt = next_dt - timedelta(seconds=1)
+
+    wrapup = await expense_service.get_monthly_wrapup(session, target_user_id, year, m)
+    summary = await expense_service.get_summary(session, user_id=target_user_id, start_date=start_dt, end_date=end_dt)
+    transactions = await expense_service.get_transactions(session, user_id=target_user_id, start_date=start_dt, end_date=end_dt, limit=500)
+
+    thai_months = [
+        "", "ม.ค.", "ก.พ.", "มี.ค.", "เม.ย.", "พ.ค.", "มิ.ย.",
+        "ก.ค.", "ส.ค.", "ก.ย.", "ต.ค.", "พ.ย.", "ธ.ค."
+    ]
+    available_months = []
+    for i in range(6):
+        cur_dt = now - timedelta(days=i * 28)
+        val = cur_dt.strftime("%Y-%m")
+        label = f"{thai_months[cur_dt.month]} {cur_dt.year + 543}"
+        if (val, label) not in available_months:
+            available_months.append((val, label))
+
+    current_date_str = f"{now.day} {thai_months[now.month]} {now.year + 543}, {now.strftime('%H:%M')} น."
+
+    return templates.TemplateResponse(
+        request=request,
+        name="monthly_report.html",
+        context={
+            "wrapup": wrapup,
+            "category_breakdown": summary.get("category_breakdown", []),
+            "transactions": transactions,
+            "available_months": available_months,
+            "current_date_str": current_date_str,
+            "user_id": target_user_id
+        }
+    )
+
+@app.get("/api/v1/reports/monthly-wrapup")
+async def get_monthly_wrapup_api(
+    month: Optional[str] = None,
+    user_id: Optional[str] = None,
+    session: AsyncSession = Depends(get_db)
+):
+    """API ดึงข้อมูลสรุปปิดงบประจำเดือน"""
+    tz = ZoneInfo(settings.TIMEZONE)
+    now = datetime.now(tz)
+    if month and len(month) == 7 and "-" in month:
+        try:
+            year, m = map(int, month.split("-"))
+        except Exception:
+            year, m = now.year, now.month
+    else:
+        year, m = now.year, now.month
+
+    target_user_id = user_id or settings.LINE_ADMIN_USER_ID or "default_user"
+    wrapup = await expense_service.get_monthly_wrapup(session, target_user_id, year, m)
+    return {"success": True, "data": wrapup}
+
+
 @app.get("/profile-images", response_class=HTMLResponse)
 async def profile_images_page():
     html = """<!DOCTYPE html>

@@ -137,5 +137,183 @@ def test_daily_trend_balance_calculation(client: TestClient):
         assert "net" in first
         assert "balance" in first
 
+@pytest.mark.asyncio
+async def test_undo_and_quick_edit_latest_transaction(db_session):
+    """ทดสอบการดึงรายการล่าสุด การยกเลิก (Undo) และการแก้ไขจำนวนเงินด่วน"""
+    user_id = "test_user_undo_flow"
+    tz = ZoneInfo(settings.TIMEZONE)
+    now = datetime.now(tz)
+
+    # 1. สร้างรายการแรก 100 บาท และรายการที่สอง 200 บาท
+    tx1 = await expense_service.create_transaction(db_session, {
+        "user_id": user_id,
+        "type": "expense",
+        "category": "อาหารและเครื่องดื่ม",
+        "amount": 100.0,
+        "note": "ชานมไข่มุก",
+        "transaction_datetime": now
+    })
+    tx2 = await expense_service.create_transaction(db_session, {
+        "user_id": user_id,
+        "type": "expense",
+        "category": "เดินทาง",
+        "amount": 200.0,
+        "note": "แท็กซี่",
+        "transaction_datetime": now
+    })
+
+    # 2. ตรวจสอบว่า get_latest_transaction ดึง tx2
+    latest = await expense_service.get_latest_transaction(db_session, user_id=user_id)
+    assert latest is not None
+    assert latest.id == tx2.id
+    assert latest.amount == 200.0
+
+    # 3. แก้ไขจำนวนเงินของ tx2 เป็น 250 บาท
+    updated = await expense_service.update_transaction_amount(db_session, latest.id, 250.0)
+    assert updated.amount == 250.0
+
+    # 4. ทดสอบ Undo (ลบ tx2)
+    deleted = await expense_service.delete_transaction(db_session, latest.id)
+    assert deleted is True
+
+    # 5. รายการล่าสุดตอนนี้ต้องกลับมาเป็น tx1 (100 บาท)
+    latest_after_undo = await expense_service.get_latest_transaction(db_session, user_id=user_id)
+    assert latest_after_undo is not None
+    assert latest_after_undo.id == tx1.id
+    assert latest_after_undo.amount == 100.0
+
+@pytest.mark.asyncio
+async def test_search_user_expenses(db_session):
+    """ทดสอบการค้นหารายการธุรกรรมตามคำค้นหา (search_user_expenses)"""
+    user_id = "test_user_search"
+    tz = ZoneInfo(settings.TIMEZONE)
+    now = datetime.now(tz)
+
+    await expense_service.create_transaction(db_session, {
+        "user_id": user_id,
+        "type": "expense",
+        "category": "อาหารและเครื่องดื่ม",
+        "amount": 65.0,
+        "note": "กาแฟอเมซอนยามเช้า",
+        "transaction_datetime": now
+    })
+    await expense_service.create_transaction(db_session, {
+        "user_id": user_id,
+        "type": "expense",
+        "category": "เดินทาง",
+        "amount": 800.0,
+        "note": "เติมน้ำมัน ปตท",
+        "transaction_datetime": now
+    })
+
+    # ค้นหาคำว่า "กาแฟ"
+    coffee_results = await expense_service.search_user_expenses(db_session, user_id, keyword="กาแฟ")
+    assert len(coffee_results) == 1
+    assert "กาแฟ" in coffee_results[0].note
+
+    # ค้นหาคำว่า "น้ำมัน"
+    gas_results = await expense_service.search_user_expenses(db_session, user_id, keyword="น้ำมัน")
+    assert len(gas_results) == 1
+    assert gas_results[0].amount == 800.0
+
+@pytest.mark.asyncio
+async def test_get_monthly_wrapup_calculation(db_session):
+    """ทดสอบการคำนวณสรุปปิดงบประจำเดือน (Wrap-up) เกรดวินัยการเงิน และการเปรียบเทียบ"""
+    user_id = "test_user_wrapup"
+    tz = ZoneInfo(settings.TIMEZONE)
+    target_dt = datetime(2026, 10, 15, 12, 0, 0, tzinfo=tz)
+
+    # สร้างรายรับ 50,000 บาท
+    await expense_service.create_transaction(db_session, {
+        "user_id": user_id,
+        "type": "income",
+        "category": "เงินเดือน",
+        "amount": 50000.0,
+        "note": "เงินเดือนเดือนตุลาคม",
+        "transaction_datetime": target_dt
+    })
+
+    # สร้างรายจ่าย 15,000 บาท (อัตราออม 70% -> เกรด A)
+    await expense_service.create_transaction(db_session, {
+        "user_id": user_id,
+        "type": "expense",
+        "category": "อาหารและเครื่องดื่ม",
+        "amount": 5000.0,
+        "note": "ค่าอาหารรวม",
+        "transaction_datetime": target_dt
+    })
+    await expense_service.create_transaction(db_session, {
+        "user_id": user_id,
+        "type": "expense",
+        "category": "ช้อปปิ้ง",
+        "amount": 10000.0,
+        "note": "ซื้อโทรศัพท์ใหม่",
+        "transaction_datetime": target_dt
+    })
+
+    wrapup = await expense_service.get_monthly_wrapup(db_session, user_id=user_id, year=2026, month=10)
+    assert wrapup["total_income"] == 50000.0
+    assert wrapup["total_expense"] == 15000.0
+    assert wrapup["net_balance"] == 35000.0
+    assert wrapup["savings_rate"] == 70.0
+    assert wrapup["grade"] == "A"
+    assert "เกรด A" in wrapup["grade_badge"]
+    assert len(wrapup["top_categories"]) >= 2
+    assert wrapup["largest_expense"]["amount"] == 10000.0
+
+def test_create_monthly_wrapup_flex():
+    """ทดสอบสร้าง Flex Card สรุปปิดงบประจำเดือน"""
+    wrapup_mock = {
+        "month_year": "2026-10",
+        "month_title": "ตุลาคม 2569",
+        "total_income": 40000.0,
+        "total_expense": 22000.0,
+        "net_balance": 18000.0,
+        "savings_rate": 45.0,
+        "transaction_count": 28,
+        "diff_expense_pct": -12.5,
+        "diff_expense": -3000.0,
+        "grade": "A",
+        "grade_badge": "🏆 เกรด A (ยอดเยี่ยม)",
+        "grade_desc": "วินัยการเงินยอดเยี่ยม ออมเงินได้สูงและคุมงบได้อยู่หมัด!",
+        "grade_color": "#10B981",
+        "top_categories": [
+            {"category": "อาหารและเครื่องดื่ม", "amount": 8000.0, "percentage": 36.4},
+            {"category": "เดินทาง", "amount": 5000.0, "percentage": 22.7}
+        ],
+        "largest_expense": {"category": "ค่าหอ", "note": "จ่ายค่าเช่าห้อง", "amount": 6500.0}
+    }
+
+    flex = line_service.create_monthly_wrapup_flex(
+        wrapup_mock,
+        dashboard_url="http://localhost:8000/dashboard",
+        report_url="http://localhost:8000/report/monthly?month=2026-10"
+    )
+    flex_json = json.dumps(flex.to_dict(), ensure_ascii=False)
+
+    assert "สรุปปิดงบการเงิน" in flex_json
+    assert "ตุลาคม 2569" in flex_json
+    assert "เกรด A (ยอดเยี่ยม)" in flex_json
+    assert "18,000.00" in flex_json
+    assert "ดูรายงาน Statement / PDF" in flex_json
+
+def test_monthly_report_page_and_api(client: TestClient):
+    """ทดสอบหน้าเอกสารรายงานสรุปรายเดือน /report/monthly และ API /api/v1/reports/monthly-wrapup"""
+    # 1. ตรวจสอบ HTML page
+    res_page = client.get("/report/monthly?month=2026-10")
+    assert res_page.status_code == 200
+    assert "ใบสรุปสถานะการเงินประจำเดือน" in res_page.text
+    assert "พิมพ์ / บันทึก PDF" in res_page.text
+    assert "Money Tracker PRO" in res_page.text
+
+    # 2. ตรวจสอบ API JSON
+    res_api = client.get("/api/v1/reports/monthly-wrapup?month=2026-10")
+    assert res_api.status_code == 200
+    data = res_api.json()
+    assert data["success"] is True
+    assert "data" in data
+    assert "grade" in data["data"]
+
+
 
 
