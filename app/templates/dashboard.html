@@ -71,11 +71,35 @@
                     <span>ทดสอบ Push LINE</span>
                 </button>
 
+                <button id="btnHeaderBotHealth" class="btn btn-secondary btn-health-pill" title="คลิกเพื่อเปิดหน้า Monitor สุขภาพและโควตาของ LINE Bot">
+                    <span class="pulsing-dot-emerald" id="headerBotDot" aria-hidden="true"></span>
+                    <span id="headerBotText">🤖 เช็คโควตา Push: 25/300</span>
+                </button>
+
                 <div class="datetime-pill" id="liveClock" aria-label="เวลาปัจจุบัน">
                     --:--:--
                 </div>
             </div>
         </header>
+
+        <!-- Primary Navigation Tabs -->
+        <nav class="dashboard-tabs" role="tablist" aria-label="แถบสลับหน้าหลัก">
+            <button class="nav-tab-btn active" id="tabBtnFinance" role="tab" aria-selected="true" aria-controls="tabPanelFinance" data-target="finance">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="12" y1="1" x2="12" y2="23"></line><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"></path></svg>
+                <span>📊 ภาพรวมการเงิน (Financial Dashboard)</span>
+            </button>
+            <button class="nav-tab-btn" id="tabBtnBotHealth" role="tab" aria-selected="false" aria-controls="tabPanelBotHealth" data-target="health">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="11" width="18" height="10" rx="2"></rect><circle cx="12" cy="5" r="2"></circle><path d="M12 7v4"></path><line x1="8" y1="16" x2="8" y2="16"></line><line x1="16" y1="16" x2="16" y2="16"></line></svg>
+                <span>🤖 สถานะและสุขภาพบอท (Bot Health & Push Monitor)</span>
+                <span class="tab-chip-status" id="tabChipQuota">
+                    <span class="chip-dot-pulse"></span>
+                    <span id="tabChipQuotaVal">กำลังโหลด...</span>
+                </span>
+            </button>
+        </nav>
+
+        <!-- Tab 1: Financial Dashboard Panel -->
+        <div id="tabPanelFinance" class="tab-panel active" role="tabpanel" aria-labelledby="tabBtnFinance">
 
         <!-- Filter Controls -->
         <section class="filter-section card" aria-label="ตัวกรองช่วงเวลา">
@@ -422,7 +446,345 @@
                 </div>
             </div>
         </section>
-    </div>
+        </div> <!-- /tabPanelFinance -->
+
+        <!-- Tab 2: Bot Health & Push Limit Monitoring Panel -->
+        <div id="tabPanelBotHealth" class="tab-panel" role="tabpanel" aria-labelledby="tabBtnBotHealth" style="display: none;">
+            
+            <!-- Hero Status Banner -->
+            <section class="bot-health-hero" aria-label="สถานะรวมระบบ">
+                <div class="hero-main-row">
+                    <div>
+                        <div class="hero-status-group">
+                            <span class="status-badge-lg badge-emerald" id="heroOverallBadge">
+                                <span class="pulsing-dot-emerald" id="heroOverallDot"></span>
+                                <span id="heroOverallStatusText">ALL SYSTEMS OPERATIONAL</span>
+                            </span>
+                            <span class="badge" id="heroUptimePill">Uptime: --</span>
+                        </div>
+                        <h2 class="hero-title" id="heroOverallTitle">สถานะระบบบอทและโควตา Push Message</h2>
+                        <p class="hero-subtitle">
+                            ระบบติดตามสุขภาพ LINE Bot อัตโนมัติ, โควตาข้อความ Push Message รายเดือน, ประสิทธิภาพ Google Gemini AI, ฐานข้อมูล และตารางงานเบื้องหลังแบบ Real-time
+                        </p>
+                        <div class="hero-checked-at">
+                            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"></circle><polyline points="12 6 12 12 16 14"></polyline></svg>
+                            <span>ตรวจสอบล่าสุดเมื่อ: <strong id="healthCheckedAt" class="font-mono">--:--:--</strong></span>
+                        </div>
+                    </div>
+
+                    <div class="hero-toolbar">
+                        <button id="btnHealthRefresh" class="btn btn-secondary-sm" title="บังคับรีเฟรชข้อมูลสุขภาพบอทสด">
+                            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21.5 2v6h-6M21.34 15.57a10 10 0 1 1-.57-8.38l5.67-5.67"/></svg>
+                            <span>รีเฟรชสถานะ</span>
+                        </button>
+                        <button id="btnHealthPingLine" class="btn btn-secondary-sm" title="ทดสอบเชื่อมต่อและวัด Latency กับ LINE API">
+                            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg>
+                            <span>Ping LINE</span>
+                        </button>
+                        <button id="btnHealthPingAI" class="btn btn-secondary-sm" title="ทดสอบความพร้อมของ Gemini AI">
+                            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon></svg>
+                            <span>Test AI</span>
+                        </button>
+                        <button id="btnHealthTestPush" class="btn btn-primary-sm" title="ทดสอบยิงข้อความ Push สรุปเข้า LINE Admin ทันที">
+                            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"></path><path d="M13.73 21a2 2 0 0 1-3.46 0"></path></svg>
+                            <span>ทดสอบ Push เข้า LINE</span>
+                        </button>
+                    </div>
+                </div>
+            </section>
+
+            <!-- 4 Main Instruments Cards -->
+            <section class="health-instruments-grid" aria-label="เครื่องมือวัดสุขภาพหลัก">
+                
+                <!-- 1. Monthly Push Quota Meter -->
+                <div class="instrument-card border-cobalt">
+                    <div class="instrument-header">
+                        <div class="instrument-title-wrap">
+                            <h3 class="instrument-title">โควตา Push Message ประจำเดือน</h3>
+                            <span class="instrument-subtitle">LINE Official Account Quota</span>
+                        </div>
+                        <div class="instrument-icon icon-cobalt">
+                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path></svg>
+                        </div>
+                    </div>
+
+                    <div class="quota-meter-body">
+                        <div class="quota-meter-numbers">
+                            <div>
+                                <span class="quota-huge-num" id="quotaUsageNum">0</span>
+                                <span style="font-size:0.9rem; color:var(--color-ink-muted);"> / <span id="quotaLimitNum" class="font-mono">300</span> ข้อความ</span>
+                            </div>
+                            <span class="quota-pct-badge status-badge-lg badge-emerald" id="quotaPctBadge">0%</span>
+                        </div>
+
+                        <div class="quota-track">
+                            <div class="quota-fill fill-safe" id="quotaProgressBar" style="width: 0%;"></div>
+                        </div>
+
+                        <div class="quota-detail-row">
+                            <div class="quota-detail-item">
+                                <span class="label">คงเหลือโควตา</span>
+                                <span class="val text-emerald" id="quotaRemainingVal">--</span>
+                            </div>
+                            <div class="quota-detail-item">
+                                <span class="label">เฉลี่ยต่อวัน</span>
+                                <span class="val" id="quotaDailyAvgVal">--</span>
+                            </div>
+                            <div class="quota-detail-item">
+                                <span class="label">คาดการณ์สิ้นเดือน</span>
+                                <span class="val" id="quotaProjectedVal">--</span>
+                            </div>
+                        </div>
+
+                        <div class="quota-tip-box">
+                            💡 <strong>ฟรี 100% ไม่นับโควตา:</strong> ข้อความที่บอทตอบกลับในห้องแชท (Reply Token) เมื่อผู้ใช้คุย/ส่งสลิปจะไม่มีค่าใช้จ่ายและไม่จำกัดจำนวน! โควตา 300 ข้อความนี้นับเฉพาะตอนบอทยิงข้อความออกหาผู้ใช้เอง (Push Message)
+                        </div>
+                    </div>
+
+                    <div class="meta-row" style="margin-top:auto; padding-top:8px;">
+                        <span class="meta-key">รอบรีเซ็ตถัดไป:</span>
+                        <span class="meta-val text-cobalt" id="quotaResetDateVal">1 พ.ย. 2569</span>
+                    </div>
+                </div>
+
+                <!-- 2. LINE Bot Profile & Identity -->
+                <div class="instrument-card border-emerald">
+                    <div class="instrument-header">
+                        <div class="instrument-title-wrap">
+                            <h3 class="instrument-title">โปรไฟล์ LINE BOT</h3>
+                            <span class="instrument-subtitle">บัญชีทางการและการเชื่อมต่อ</span>
+                        </div>
+                        <div class="instrument-icon icon-emerald">
+                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path><circle cx="12" cy="7" r="4"></circle></svg>
+                        </div>
+                    </div>
+
+                    <div class="bot-profile-box">
+                        <div class="bot-avatar-wrap">
+                            <img id="botProfilePic" src="/static/img/profile_emblem.jpg" alt="LINE Bot Avatar" class="bot-avatar-img">
+                            <span class="bot-online-badge" title="บอทออนไลน์"></span>
+                        </div>
+                        <div class="bot-profile-info">
+                            <div class="bot-name-row">
+                                <span class="bot-display-name" id="botDisplayName">Money Tracker Bot</span>
+                                <span class="badge-pro" style="font-size:0.65rem;">VERIFIED</span>
+                            </div>
+                            <div class="bot-basic-id-wrap">
+                                <span class="bot-basic-id" id="botBasicId">@243nijbx</span>
+                                <button class="btn-mini-copy" id="btnCopyBotId" title="คัดลอก LINE Bot ID">📋 คัดลอก ID</button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="meta-key-val-list">
+                        <div class="meta-row">
+                            <span class="meta-key">โหมดการทำงาน</span>
+                            <span class="meta-val" id="botChatMode">Bot Mode (Webhook)</span>
+                        </div>
+                        <div class="meta-row">
+                            <span class="meta-key">LINE API Latency</span>
+                            <span class="meta-val text-emerald" id="botApiLatency">-- ms</span>
+                        </div>
+                        <div class="meta-row">
+                            <span class="meta-key">LINE Admin ID</span>
+                            <span class="meta-val font-mono" id="botAdminIdDisplay" style="font-size:0.75rem;">{{ admin_user_id[:10] }}...</span>
+                        </div>
+                        <div class="meta-row">
+                            <span class="meta-key">Webhook Status</span>
+                            <span class="meta-val text-emerald">🟢 Active & Verified</span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 3. Google Gemini AI Engine -->
+                <div class="instrument-card border-amber">
+                    <div class="instrument-header">
+                        <div class="instrument-title-wrap">
+                            <h3 class="instrument-title">GOOGLE GEMINI AI</h3>
+                            <span class="instrument-subtitle">โมเดลประมวลผลสลิปและผู้ช่วยการเงิน</span>
+                        </div>
+                        <div class="instrument-icon icon-amber">
+                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2a10 10 0 1 0 10 10A10 10 0 0 0 12 2zm1 14.5a1.5 1.5 0 1 1-3 0 1.5 1.5 0 0 1 3 0zm0-4.5a1 1 0 0 1-2 0V7a1 1 0 0 1 2 0z"/></svg>
+                        </div>
+                    </div>
+
+                    <div style="margin: 8px 0 14px 0;">
+                        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
+                            <span style="font-weight:700; font-size:1.05rem; font-family:var(--font-mono); color:var(--primitive-amber-400);" id="aiModelName">gemini-2.5-flash</span>
+                            <span class="badge" id="aiStatusBadge">กำลังตรวจสอบ...</span>
+                        </div>
+                        <p style="font-size:0.8rem; color:var(--color-ink-muted); margin:0;" id="aiStatusDesc">
+                            ประมวลผลข้อความ, รูปภาพสลิปโอนเงิน (OCR Vision), และให้คำปรึกษา AI Coach
+                        </p>
+                    </div>
+
+                    <div class="meta-key-val-list">
+                        <div class="meta-row">
+                            <span class="meta-key">OCR Slip Vision</span>
+                            <span class="meta-val text-emerald" id="aiVisionStatus">🟢 พร้อมถอดสลิป</span>
+                        </div>
+                        <div class="meta-row">
+                            <span class="meta-key">AI Financial Coach</span>
+                            <span class="meta-val" id="aiCoachStatus">🟢 พร้อมวิเคราะห์</span>
+                        </div>
+                        <div class="meta-row">
+                            <span class="meta-key">AI Response Latency</span>
+                            <span class="meta-val font-mono" id="aiLatencyVal">-- ms</span>
+                        </div>
+                    </div>
+
+                    <div id="aiRateLimitNotice" style="display:none; margin-top:12px; padding:8px 10px; background:rgba(245,158,11,0.1); border:1px solid rgba(245,158,11,0.3); border-radius:6px; font-size:0.75rem; color:#FBBF24;">
+                        ⚠️ <strong>หมายเหตุโควตา AI ฟรี:</strong> ขณะนี้คำขอฟรีรายวันของ Gemini ถึงขีดจำกัด ระบบบันทึกแบบ Regex และคำสั่งสรุปใน LINE ยังใช้งานได้ 100%
+                    </div>
+                </div>
+
+                <!-- 4. Database & Slip Storage -->
+                <div class="instrument-card border-indigo">
+                    <div class="instrument-header">
+                        <div class="instrument-title-wrap">
+                            <h3 class="instrument-title">ฐานข้อมูล & คลังสลิป</h3>
+                            <span class="instrument-subtitle">Database & Persistent Storage</span>
+                        </div>
+                        <div class="instrument-icon icon-indigo">
+                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="5" rx="9" ry="3"></ellipse><path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3"></path><path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"></path></svg>
+                        </div>
+                    </div>
+
+                    <div style="margin: 8px 0 14px 0;">
+                        <span style="font-weight:700; font-size:1.02rem; color:var(--color-ink);" id="dbEngineName">Supabase PostgreSQL</span>
+                        <p style="font-size:0.8rem; color:var(--color-ink-muted); margin:2px 0 0 0;" id="dbStorageNote">
+                            Persistent Volume Storage & Cloud Database
+                        </p>
+                    </div>
+
+                    <div class="meta-key-val-list">
+                        <div class="meta-row">
+                            <span class="meta-key">DB Round-trip Latency</span>
+                            <span class="meta-val text-emerald font-mono" id="dbLatencyVal">-- ms</span>
+                        </div>
+                        <div class="meta-row">
+                            <span class="meta-key">จำนวนรายการธุรกรรม</span>
+                            <span class="meta-val font-mono" id="dbTxCountVal">-- รายการ</span>
+                        </div>
+                        <div class="meta-row">
+                            <span class="meta-key">ภาพสลิปใน Persistent Disk</span>
+                            <span class="meta-val font-mono" id="dbSlipsCountVal">-- ไฟล์</span>
+                        </div>
+                        <div class="meta-row">
+                            <span class="meta-key">ขนาดไฟล์ฐานข้อมูล</span>
+                            <span class="meta-val font-mono" id="dbSizeVal">--</span>
+                        </div>
+                    </div>
+                </div>
+
+            </section>
+
+            <!-- Secondary Multi-Column Grid: Background Schedulers & Inbound Channels -->
+            <section class="health-secondary-grid">
+                
+                <!-- Background Schedulers -->
+                <div class="card" style="padding: var(--space-md) var(--space-lg);">
+                    <div class="card-header space-between" style="padding: 0 0 var(--space-sm) 0;">
+                        <div>
+                            <h3 class="card-title">⏰ ตารางงานอัตโนมัติ (Background Jobs)</h3>
+                            <p class="card-subtitle">APScheduler จัดการงานส่งรายงานและแจ้งเตือน</p>
+                        </div>
+                        <span class="badge" id="schedulerStatusBadge">🟢 ทำงานอยู่</span>
+                    </div>
+
+                    <div class="jobs-list" id="schedulerJobsList">
+                        <div class="job-item-card">
+                            <div>
+                                <div class="job-info-title">📊 สรุปรายจ่ายสัปดาห์ (Weekly Push)</div>
+                                <div class="job-info-schedule">กำหนดส่ง: ทุกวันจันทร์ เวลา 08:00 น.</div>
+                            </div>
+                            <div class="job-next-pill" id="jobWeeklyNext">กำลังคำนวณ...</div>
+                        </div>
+
+                        <div class="job-item-card">
+                            <div>
+                                <div class="job-info-title">🌙 เช็คอินเตือนบันทึกก่อนนอน (Daily Nudge)</div>
+                                <div class="job-info-schedule">กำหนดส่ง: ทุกวัน เวลา 21:00 น.</div>
+                            </div>
+                            <div class="job-next-pill" id="jobEveningNext">กำลังคำนวณ...</div>
+                        </div>
+
+                        <div class="job-item-card">
+                            <div>
+                                <div class="job-info-title">✉️ ตรวจจับอีเมลแจ้งเตือนธนาคาร (IMAP Sync)</div>
+                                <div class="job-info-schedule">ตรวจจับเงินเข้าออกผ่านอีเมล SCB / Gmail</div>
+                            </div>
+                            <span class="badge" id="jobEmailSyncStatus">ปิดใช้งาน</span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Inbound Channels & Integrations -->
+                <div class="card" style="padding: var(--space-md) var(--space-lg);">
+                    <div class="card-header space-between" style="padding: 0 0 var(--space-sm) 0;">
+                        <div>
+                            <h3 class="card-title">📡 ช่องทางรับข้อมูล & เว็บฮุก (Inbound Integrations)</h3>
+                            <p class="card-subtitle">ช่องทางการเชื่อมต่อจากภายนอกสู่ Money Tracker</p>
+                        </div>
+                        <span class="badge" style="background:rgba(59,130,246,0.15); color:var(--primitive-cobalt-400);">4 ช่องทาง</span>
+                    </div>
+
+                    <div class="jobs-list">
+                        <div class="job-item-card">
+                            <div>
+                                <div class="job-info-title">📱 ดักแจ้งเตือนธนาคารอัตโนมัติ (MacroDroid)</div>
+                                <div class="job-info-schedule">URL: <code>/api/v1/bank-notification</code> (พร้อม X-Api-Key)</div>
+                            </div>
+                            <span class="badge" style="background:rgba(16,185,129,0.15); color:var(--primitive-emerald-400);">🟢 พร้อมรับข้อมูล</span>
+                        </div>
+
+                        <div class="job-item-card">
+                            <div>
+                                <div class="job-info-title">💬 LINE Webhook Receiver</div>
+                                <div class="job-info-schedule">URL: <code>/callback</code> (HMAC-SHA256 Signature Verified)</div>
+                            </div>
+                            <span class="badge" style="background:rgba(16,185,129,0.15); color:var(--primitive-emerald-400);">🟢 รับข้อความปกติ</span>
+                        </div>
+
+                        <div class="job-item-card">
+                            <div>
+                                <div class="job-info-title">⚡ Live Web Real-time Stream (SSE)</div>
+                                <div class="job-info-schedule">URL: <code>/api/stream-updates</code> (ส่งข้อมูลเข้าเว็บทันที 0ms)</div>
+                            </div>
+                            <span class="job-next-pill" id="sseSubscribersPill">0 แดชบอร์ดออนไลน์</span>
+                        </div>
+                    </div>
+                </div>
+
+            </section>
+
+            <!-- Diagnostics Console & Live Log -->
+            <section class="diagnostics-panel card" aria-label="เครื่องมือวินิจฉัยและบันทึกประวัติการทำงาน">
+                <div class="diagnostics-header">
+                    <div class="diag-title-box">
+                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="color:var(--primitive-cobalt-400);"><polyline points="4 17 10 11 4 5"></polyline><line x1="12" y1="19" x2="20" y2="19"></line></svg>
+                        <h3 class="card-title" style="margin:0;">คอนโซลทดสอบและบันทึกวินิจฉัยสด (Diagnostics Terminal)</h3>
+                    </div>
+                    <div class="diag-actions-bar">
+                        <button id="btnClearDiagLog" class="btn btn-secondary-sm">ล้างคอนโซล</button>
+                        <button id="btnCopyHealthSummary" class="btn btn-secondary-sm">📋 คัดลอกรายงานสถานะ</button>
+                    </div>
+                </div>
+
+                <div class="terminal-console-box" id="diagConsoleBox">
+                    <div class="terminal-line info">
+                        <span class="time">[INIT]</span>
+                        <span class="text">Money Tracker Bot Health Station เริ่มต้นทำงาน...</span>
+                    </div>
+                    <div class="terminal-line info">
+                        <span class="time">[SYSTEM]</span>
+                        <span class="text">พร้อมเชื่อมต่อ LINE Messaging API & Gemini AI Engine</span>
+                    </div>
+                </div>
+            </section>
+
+        </div> <!-- /tabPanelBotHealth -->
+    </div> <!-- /app-container -->
 
     <!-- Slip Image Preview Modal -->
     <div id="slipModal" class="modal-backdrop">

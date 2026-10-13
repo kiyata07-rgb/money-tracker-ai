@@ -55,3 +55,7 @@ async def broadcast_event(event_type: str = "transaction_updated", data: Optiona
         unsubscribe_dashboard(dq)
 
     logger.debug(f"Broadcasted event '{event_type}' to {len(_dashboard_subscribers)} dashboard clients")
+
+def get_subscriber_count() -> int:
+    """ส่งกลับจำนวน Subscriber ที่เปิดหน้าเว็บและเชื่อมต่อ SSE ในขณะนี้"""
+    return len(_dashboard_subscribers)

@@ -1526,9 +1526,430 @@ function initRealtimeUpdates() {
     }
 }
 
+// ========================================================
+// Primary Tab Navigation & Bot Health Monitoring Hub
+// ========================================================
+let currentMainTab = 'finance';
+let botHealthDataCache = null;
+
+function logDiagConsole(level, message) {
+    const box = document.getElementById('diagConsoleBox');
+    if (!box) return;
+    const now = new Date();
+    const timeStr = now.toLocaleTimeString('th-TH', { hour12: false });
+    const line = document.createElement('div');
+    line.className = `terminal-line ${level}`;
+    line.innerHTML = `<span class="time">[${timeStr}]</span> <span class="text">${message}</span>`;
+    box.appendChild(line);
+    box.scrollTop = box.scrollHeight;
+}
+
+function switchMainTab(targetTab) {
+    if (targetTab !== 'finance' && targetTab !== 'health') targetTab = 'finance';
+    currentMainTab = targetTab;
+
+    const tabBtnFinance = document.getElementById('tabBtnFinance');
+    const tabBtnBotHealth = document.getElementById('tabBtnBotHealth');
+    const tabPanelFinance = document.getElementById('tabPanelFinance');
+    const tabPanelBotHealth = document.getElementById('tabPanelBotHealth');
+
+    if (targetTab === 'health') {
+        if (tabBtnFinance) {
+            tabBtnFinance.classList.remove('active');
+            tabBtnFinance.setAttribute('aria-selected', 'false');
+        }
+        if (tabBtnBotHealth) {
+            tabBtnBotHealth.classList.add('active');
+            tabBtnBotHealth.setAttribute('aria-selected', 'true');
+        }
+        if (tabPanelFinance) tabPanelFinance.style.display = 'none';
+        if (tabPanelBotHealth) tabPanelBotHealth.style.display = 'block';
+
+        if (window.location.hash !== '#health') {
+            history.replaceState(null, '', '#health');
+        }
+        loadBotHealthData(false);
+    } else {
+        if (tabBtnBotHealth) {
+            tabBtnBotHealth.classList.remove('active');
+            tabBtnBotHealth.setAttribute('aria-selected', 'false');
+        }
+        if (tabBtnFinance) {
+            tabBtnFinance.classList.add('active');
+            tabBtnFinance.setAttribute('aria-selected', 'true');
+        }
+        if (tabPanelBotHealth) tabPanelBotHealth.style.display = 'none';
+        if (tabPanelFinance) tabPanelFinance.style.display = 'block';
+
+        if (window.location.hash === '#health') {
+            history.replaceState(null, '', '#finance');
+        }
+    }
+}
+
+async function loadBotHealthData(forceRefresh = false) {
+    try {
+        if (forceRefresh) {
+            logDiagConsole('info', 'กำลังรีเฟรชข้อมูลสุขภาพบอทสดจากเซิร์ฟเวอร์...');
+        }
+        const resp = await fetch(`/api/bot-health?refresh=${forceRefresh ? 'true' : 'false'}`);
+        if (!resp.ok) {
+            throw new Error(`HTTP Error: ${resp.status}`);
+        }
+        const data = await resp.json();
+        botHealthDataCache = data;
+        renderBotHealthUI(data);
+        if (forceRefresh) {
+            logDiagConsole('success', 'รีเฟรชข้อมูลสุขภาพบอทและโควตาสำเร็จเรียบร้อย');
+            showToast('✅ อัปเดตข้อมูลสุขภาพบอทสดเรียบร้อย');
+        }
+    } catch (err) {
+        console.error('Error fetching bot health:', err);
+        logDiagConsole('error', `ไม่สามารถดึงข้อมูลสุขภาพบอทได้: ${err.message}`);
+    }
+}
+
+function renderBotHealthUI(data) {
+    if (!data) return;
+
+    const line = data.line_bot || {};
+    const quota = line.quota || {};
+    const ai = data.ai_engine || {};
+    const db = data.database || {};
+    const overall = data.overall || {};
+    const sched = data.scheduler || {};
+    const sys = data.system || {};
+    const inb = data.inbound_integrations || {};
+
+    // 1. Header Button & Tab Chip
+    const headerText = document.getElementById('headerBotText');
+    const headerDot = document.getElementById('headerBotDot');
+    const tabChipVal = document.getElementById('tabChipQuotaVal');
+
+    const used = quota.used !== undefined ? quota.used : 0;
+    const limit = quota.limit || 300;
+    const remaining = quota.remaining !== undefined ? quota.remaining : (limit - used);
+
+    if (headerText) {
+        headerText.textContent = `🤖 LINE Push: ${used}/${limit} (เหลือ ${remaining})`;
+    }
+    if (tabChipVal) {
+        tabChipVal.textContent = `${used}/${limit} Push`;
+    }
+    if (headerDot) {
+        headerDot.className = quota.status_level === 'safe' ? 'pulsing-dot-emerald' : (quota.status_level === 'warning' ? 'pulsing-dot-amber' : 'pulsing-dot-rose');
+    }
+
+    // 2. Hero Banner
+    const heroBadge = document.getElementById('heroOverallBadge');
+    const heroDot = document.getElementById('heroOverallDot');
+    const heroStatusText = document.getElementById('heroOverallStatusText');
+    const heroTitle = document.getElementById('heroOverallTitle');
+    const heroUptime = document.getElementById('heroUptimePill');
+    const healthCheckedAt = document.getElementById('healthCheckedAt');
+
+    if (heroStatusText) heroStatusText.textContent = overall.status === 'operational' ? 'ALL SYSTEMS OPERATIONAL' : (overall.status === 'degraded' ? 'PARTIAL DEGRADATION' : 'NEEDS ATTENTION');
+    if (heroBadge) heroBadge.className = `status-badge-lg badge-${overall.badge_color || 'emerald'}`;
+    if (heroDot) heroDot.className = `pulsing-dot-${overall.badge_color || 'emerald'}`;
+    if (heroTitle) heroTitle.textContent = overall.title || 'สถานะระบบบอทและโควตา Push Message';
+    if (heroUptime && sys.uptime_formatted) heroUptime.textContent = `Uptime: ${sys.uptime_formatted}`;
+    if (healthCheckedAt && overall.checked_at) healthCheckedAt.textContent = overall.checked_at;
+
+    // 3. Quota Meter Card
+    const quotaUsageNum = document.getElementById('quotaUsageNum');
+    const quotaLimitNum = document.getElementById('quotaLimitNum');
+    const quotaPctBadge = document.getElementById('quotaPctBadge');
+    const quotaProgressBar = document.getElementById('quotaProgressBar');
+    const quotaRemainingVal = document.getElementById('quotaRemainingVal');
+    const quotaDailyAvgVal = document.getElementById('quotaDailyAvgVal');
+    const quotaProjectedVal = document.getElementById('quotaProjectedVal');
+    const quotaResetDateVal = document.getElementById('quotaResetDateVal');
+
+    if (quotaUsageNum) quotaUsageNum.textContent = Number(used).toLocaleString();
+    if (quotaLimitNum) quotaLimitNum.textContent = Number(limit).toLocaleString();
+    
+    const pct = quota.usage_percent !== undefined ? quota.usage_percent : 0;
+    if (quotaPctBadge) {
+        quotaPctBadge.textContent = `${pct}%`;
+        quotaPctBadge.className = `quota-pct-badge status-badge-lg badge-${quota.badge_color || 'emerald'}`;
+    }
+    if (quotaProgressBar) {
+        quotaProgressBar.style.width = `${Math.min(100, Math.max(0, pct))}%`;
+        quotaProgressBar.className = `quota-fill fill-${quota.status_level || 'safe'}`;
+    }
+    if (quotaRemainingVal) {
+        quotaRemainingVal.textContent = `${remaining} ข้อความ`;
+    }
+    if (quotaDailyAvgVal) {
+        quotaDailyAvgVal.textContent = `~${quota.daily_avg_usage || 0} / วัน`;
+    }
+    if (quotaProjectedVal) {
+        quotaProjectedVal.textContent = `~${quota.projected_month_end || 0} ข้อความ`;
+    }
+    if (quotaResetDateVal) {
+        quotaResetDateVal.textContent = `${quota.reset_date_str || '-'} (อีก ${quota.days_until_reset || 0} วัน)`;
+    }
+
+    // 4. LINE Bot Profile Card
+    const botPic = document.getElementById('botProfilePic');
+    const botName = document.getElementById('botDisplayName');
+    const botId = document.getElementById('botBasicId');
+    const botMode = document.getElementById('botChatMode');
+    const botLatency = document.getElementById('botApiLatency');
+
+    const botInfo = line.bot_info || {};
+    if (botPic && botInfo.picture_url) botPic.src = botInfo.picture_url;
+    if (botName && botInfo.display_name) botName.textContent = botInfo.display_name;
+    if (botId && botInfo.basic_id) botId.textContent = botInfo.basic_id;
+    if (botMode) botMode.textContent = botInfo.chat_mode ? `${botInfo.chat_mode.toUpperCase()} (Webhook Mode)` : 'Bot Mode';
+    if (botLatency && line.latency_ms !== undefined) botLatency.textContent = `${line.latency_ms} ms`;
+
+    // 5. Google Gemini AI Card
+    const aiModelName = document.getElementById('aiModelName');
+    const aiStatusBadge = document.getElementById('aiStatusBadge');
+    const aiStatusDesc = document.getElementById('aiStatusDesc');
+    const aiVisionStatus = document.getElementById('aiVisionStatus');
+    const aiLatencyVal = document.getElementById('aiLatencyVal');
+    const aiRateNotice = document.getElementById('aiRateLimitNotice');
+
+    if (aiModelName && ai.model) aiModelName.textContent = ai.model;
+    if (aiStatusBadge) {
+        aiStatusBadge.textContent = ai.status_text || 'พร้อมใช้งาน';
+        aiStatusBadge.className = `badge badge-${ai.badge_color || 'emerald'}`;
+    }
+    if (aiStatusDesc && ai.detail) aiStatusDesc.textContent = ai.detail;
+    if (aiVisionStatus) {
+        aiVisionStatus.textContent = ai.vision_active ? '🟢 พร้อมถอดสลิป' : '⚠️ ปิดชั่วคราว';
+    }
+    if (aiLatencyVal && ai.latency_ms !== undefined) {
+        aiLatencyVal.textContent = `${ai.latency_ms} ms`;
+    }
+    if (aiRateNotice) {
+        aiRateNotice.style.display = ai.status === 'rate_limited' ? 'block' : 'none';
+    }
+
+    // 6. Database Card
+    const dbEngine = document.getElementById('dbEngineName');
+    const dbLatency = document.getElementById('dbLatencyVal');
+    const dbTxCount = document.getElementById('dbTxCountVal');
+    const dbSlipsCount = document.getElementById('dbSlipsCountVal');
+    const dbSize = document.getElementById('dbSizeVal');
+
+    if (dbEngine && db.type) dbEngine.textContent = db.type;
+    if (dbLatency && db.latency_ms !== undefined) dbLatency.textContent = `${db.latency_ms} ms`;
+    if (dbTxCount && db.transactions_count !== undefined) dbTxCount.textContent = `${db.transactions_count} รายการ`;
+    if (dbSlipsCount && db.slips_cached_count !== undefined) dbSlipsCount.textContent = `${db.slips_cached_count} ภาพ`;
+    if (dbSize) {
+        dbSize.textContent = db.db_size_kb ? `${db.db_size_kb} KB` : 'Cloud Pool Managed';
+    }
+
+    // 7. Scheduler Jobs Card
+    const jobWeeklyNext = document.getElementById('jobWeeklyNext');
+    const jobEveningNext = document.getElementById('jobEveningNext');
+    const ssePill = document.getElementById('sseSubscribersPill');
+
+    const jobs = sched.jobs || [];
+    const weeklyJob = jobs.find(j => j.id === 'weekly_summary_monday');
+    const eveningJob = jobs.find(j => j.id === 'evening_nudge_daily');
+
+    if (jobWeeklyNext) {
+        jobWeeklyNext.textContent = weeklyJob && weeklyJob.next_run_formatted ? weeklyJob.next_run_formatted : 'จันทร์ 08:00 น.';
+    }
+    if (jobEveningNext) {
+        jobEveningNext.textContent = eveningJob && eveningJob.next_run_formatted ? eveningJob.next_run_formatted : 'ทุกวัน 21:00 น.';
+    }
+    if (ssePill && inb.sse_active_subscribers !== undefined) {
+        ssePill.textContent = `${inb.sse_active_subscribers} แดชบอร์ดออนไลน์`;
+    }
+}
+
+function initTabNavigation() {
+    const tabBtnFinance = document.getElementById('tabBtnFinance');
+    const tabBtnBotHealth = document.getElementById('tabBtnBotHealth');
+    const btnHeaderBotHealth = document.getElementById('btnHeaderBotHealth');
+
+    if (tabBtnFinance) {
+        tabBtnFinance.addEventListener('click', () => switchMainTab('finance'));
+    }
+    if (tabBtnBotHealth) {
+        tabBtnBotHealth.addEventListener('click', () => switchMainTab('health'));
+    }
+    if (btnHeaderBotHealth) {
+        btnHeaderBotHealth.addEventListener('click', () => switchMainTab('health'));
+    }
+
+    window.addEventListener('hashchange', () => {
+        if (window.location.hash === '#health') {
+            switchMainTab('health');
+        } else {
+            switchMainTab('finance');
+        }
+    });
+
+    if (window.location.hash === '#health') {
+        switchMainTab('health');
+    }
+}
+
+function initBotHealthControls() {
+    const btnRefresh = document.getElementById('btnHealthRefresh');
+    const btnPingLine = document.getElementById('btnHealthPingLine');
+    const btnPingAI = document.getElementById('btnHealthPingAI');
+    const btnTestPush = document.getElementById('btnHealthTestPush');
+    const btnCopyBotId = document.getElementById('btnCopyBotId');
+    const btnCopyReport = document.getElementById('btnCopyHealthSummary');
+    const btnClearConsole = document.getElementById('btnClearDiagLog');
+
+    if (btnRefresh) {
+        btnRefresh.addEventListener('click', () => loadBotHealthData(true));
+    }
+
+    if (btnPingLine) {
+        btnPingLine.addEventListener('click', async () => {
+            logDiagConsole('info', 'กำลังส่งคำขอ Ping ไปยัง LINE Messaging API...');
+            btnPingLine.disabled = true;
+            try {
+                const res = await fetch('/api/bot/test-ping', { method: 'POST' });
+                const json = await res.json();
+                if (json.success) {
+                    logDiagConsole('success', `[LINE API PING] ตอบกลับสำเร็จ: Latency ${json.latency_ms} ms | ส่ง Push ไปแล้ว ${json.total_usage} ข้อความ`);
+                    showToast(`⚡ Ping LINE สำเร็จ (${json.latency_ms} ms)`);
+                } else {
+                    logDiagConsole('error', `[LINE API PING] ล้มเหลว: ${json.error || 'Unknown error'}`);
+                    showToast('❌ Ping LINE ล้มเหลว');
+                }
+            } catch (e) {
+                logDiagConsole('error', `[LINE API PING] ขัดข้อง: ${e.message}`);
+            } finally {
+                btnPingLine.disabled = false;
+            }
+        });
+    }
+
+    if (btnPingAI) {
+        btnPingAI.addEventListener('click', async () => {
+            logDiagConsole('info', 'กำลังทดสอบความพร้อมของ Google Gemini AI Engine...');
+            btnPingAI.disabled = true;
+            try {
+                const res = await fetch('/api/bot/test-ai', { method: 'POST' });
+                const json = await res.json();
+                if (json.status === 'ready') {
+                    logDiagConsole('success', `[GEMINI AI] โมเดล ${json.model} พร้อมทำงาน: Latency ${json.latency_ms || '-'} ms`);
+                    showToast(`🧠 Gemini AI พร้อมใช้งาน (${json.latency_ms} ms)`);
+                } else if (json.status === 'rate_limited') {
+                    logDiagConsole('warning', `[GEMINI AI] แจ้งเตือน: ${json.status_text} (ระบบคำนวณและตอบแบบ Regex ยังทำงานปกติ)`);
+                    showToast('⚠️ Gemini ติดขีดจำกัดฟรี (429 Rate Limited)');
+                } else {
+                    logDiagConsole('error', `[GEMINI AI] ขัดข้อง: ${json.status_text || 'Error'}`);
+                    showToast('❌ ตรวจสอบ Gemini AI พบปัญหา');
+                }
+            } catch (e) {
+                logDiagConsole('error', `[GEMINI AI] ขัดข้อง: ${e.message}`);
+            } finally {
+                btnPingAI.disabled = false;
+            }
+        });
+    }
+
+    if (btnTestPush) {
+        btnTestPush.addEventListener('click', async () => {
+            if (!confirm('ยืนยันส่งข้อความ Push ทดสอบเข้า LINE ของคุณทันที? (การกดทดสอบจะนับโควตา Push 1 ข้อความ)')) {
+                return;
+            }
+            logDiagConsole('info', 'กำลังส่ง Push Flex Message ทดสอบเข้า LINE Admin...');
+            btnTestPush.disabled = true;
+            try {
+                const res = await fetch('/api/test-weekly-push', { method: 'POST' });
+                const json = await res.json();
+                if (json.success) {
+                    logDiagConsole('success', `[LINE PUSH] ส่งสำเร็จไปยัง LINE Admin: ${json.user_id}`);
+                    showToast('🚀 ส่ง Push ทดสอบเข้า LINE สำเร็จแล้ว!');
+                    loadBotHealthData(true);
+                } else {
+                    logDiagConsole('error', `[LINE PUSH] ส่งล้มเหลว: ${json.message || 'Error'}`);
+                    showToast(`❌ ${json.message || 'ส่ง Push ล้มเหลว'}`);
+                }
+            } catch (e) {
+                logDiagConsole('error', `[LINE PUSH] ข้อผิดพลาด: ${e.message}`);
+                showToast('❌ ข้อผิดพลาดในการส่ง Push');
+            } finally {
+                btnTestPush.disabled = false;
+            }
+        });
+    }
+
+    if (btnCopyBotId) {
+        btnCopyBotId.addEventListener('click', () => {
+            const botIdText = document.getElementById('botBasicId')?.textContent || '@243nijbx';
+            navigator.clipboard.writeText(botIdText).then(() => {
+                showToast(`📋 คัดลอก Bot ID: ${botIdText}`);
+            }).catch(() => {
+                prompt('คัดลอก Bot ID:', botIdText);
+            });
+        });
+    }
+
+    if (btnCopyReport) {
+        btnCopyReport.addEventListener('click', () => {
+            if (!botHealthDataCache) {
+                showToast('กำลังโหลดข้อมูล กรุณารอสักครู่');
+                return;
+            }
+            const data = botHealthDataCache;
+            const q = data.line_bot?.quota || {};
+            const sys = data.system || {};
+            const report = `=== รายงานสถานะสุขภาพบอท Money Tracker PRO ===
+เวลาที่ตรวจสอบ: ${data.overall?.checked_at_full || '-'}
+สถานะโดยรวม: ${data.overall?.title || '-'}
+เซิร์ฟเวอร์ Uptime: ${sys.uptime_formatted || '-'}
+
+[LINE Messaging API & Push Quota]
+- บอท: ${data.line_bot?.bot_info?.display_name || '-'} (${data.line_bot?.bot_info?.basic_id || '-'})
+- โควตา Push รายเดือน: ${q.used || 0} / ${q.limit || 300} ข้อความ (ใช้ไป ${q.usage_percent || 0}%)
+- คงเหลือที่ส่งได้: ${q.remaining || 0} ข้อความ (สถานะ: ${q.status_text || '-'})
+- รอบรีเซ็ตโควตา: ${q.reset_date_str || '-'}
+
+[Google Gemini AI]
+- โมเดล: ${data.ai_engine?.model || '-'}
+- สถานะ: ${data.ai_engine?.status_text || '-'}
+
+[ฐานข้อมูล & จัดเก็บสลิป]
+- Engine: ${data.database?.type || '-'} (${data.database?.latency_ms || 0} ms)
+- ธุรกรรมทั้งหมด: ${data.database?.transactions_count || 0} รายการ
+- สลิปที่จัดเก็บ: ${data.database?.slips_cached_count || 0} ไฟล์
+
+[ตารางงานอัตโนมัติ]
+- สรุปสัปดาห์: ทุกวันจันทร์ 08:00 น.
+- เช็คอินก่อนนอน: ทุกวัน 21:00 น.
+- MacroDroid Webhook: พร้อมรับแจ้งเตือนธนาคารอัตโนมัติ 100%
+==============================================`;
+
+            navigator.clipboard.writeText(report).then(() => {
+                showToast('📋 คัดลอกรายงานสถานะเรียบร้อยแล้ว');
+                logDiagConsole('info', 'คัดลอกรายงานสรุปสถานะสุขภาพบอทไปยัง Clipboard สำเร็จ');
+            }).catch(() => {
+                prompt('คัดลอกรายงานสถานะ:', report);
+            });
+        });
+    }
+
+    if (btnClearConsole) {
+        btnClearConsole.addEventListener('click', () => {
+            const box = document.getElementById('diagConsoleBox');
+            if (box) {
+                box.innerHTML = '';
+                logDiagConsole('info', 'คอนโซลถูกล้างเรียบร้อย');
+            }
+        });
+    }
+}
+
 // Initial Load - Set default to "This Month" (เดือนนี้) & Init Real-Time SSE
 document.addEventListener('DOMContentLoaded', () => {
     initTableControls();
     initRealtimeUpdates();
+    initTabNavigation();
+    initBotHealthControls();
     setDatePreset('month');
+    loadBotHealthData(false);
 });

@@ -131,3 +131,44 @@ def shutdown_scheduler():
     if scheduler.running:
         scheduler.shutdown()
         logger.info("Scheduler shut down successfully.")
+
+def get_scheduler_status() -> dict:
+    """ดึงข้อมูลสถานะและคิวงานของ APScheduler"""
+    jobs_info = []
+    if scheduler.running:
+        tz = ZoneInfo(settings.TIMEZONE)
+        thai_day_map = {
+            "mon": "จันทร์", "tue": "อังคาร", "wed": "พุธ", "thu": "พฤหัสบดี", "fri": "ศุกร์", "sat": "เสาร์", "sun": "อาทิตย์"
+        }
+        thai_month_abbr = [
+            "", "ม.ค.", "ก.พ.", "มี.ค.", "เม.ย.", "พ.ค.", "มิ.ย.",
+            "ก.ค.", "ส.ค.", "ก.ย.", "ต.ค.", "พ.ย.", "ธ.ค."
+        ]
+        
+        job_display_names = {
+            "weekly_summary_monday": "สรุปรายจ่ายสัปดาห์ (Weekly Push)",
+            "evening_nudge_daily": "เตือนเช็คอินก่อนนอน (Daily Nudge)",
+            "bank_emails_poll": "ตรวจจับอีเมลแจ้งเตือนธนาคาร (IMAP)"
+        }
+
+        for job in scheduler.get_jobs():
+            next_run_iso = job.next_run_time.isoformat() if job.next_run_time else None
+            next_run_th = None
+            if job.next_run_time:
+                local_next = job.next_run_time.astimezone(tz)
+                day_name = ["จันทร์", "อังคาร", "พุธ", "พฤหัสบดี", "ศุกร์", "เสาร์", "อาทิตย์"][local_next.weekday()]
+                month_name = thai_month_abbr[local_next.month]
+                year_th = local_next.year + 543
+                next_run_th = f"วัน{day_name}ที่ {local_next.day} {month_name} {year_th} เวลา {local_next.strftime('%H:%M น.')}"
+            
+            jobs_info.append({
+                "id": job.id,
+                "name": job_display_names.get(job.id, job.name or job.id),
+                "next_run_time": next_run_iso,
+                "next_run_formatted": next_run_th
+            })
+            
+    return {
+        "running": scheduler.running,
+        "jobs": jobs_info
+    }

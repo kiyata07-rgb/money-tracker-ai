@@ -1499,3 +1499,645 @@ html, body {
     font-size: 0.8rem;
 }
 
+/* ==========================================================================
+   PRIMARY TAB NAVIGATION SYSTEM (Finance vs Bot Health Monitor)
+   ========================================================================== */
+.dashboard-tabs {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: var(--space-lg);
+    border-bottom: 1px solid var(--color-hairline);
+    padding-bottom: 2px;
+    overflow-x: auto;
+    scrollbar-width: none;
+}
+.dashboard-tabs::-webkit-scrollbar {
+    display: none;
+}
+
+.nav-tab-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    padding: 10px 18px;
+    background: transparent;
+    border: none;
+    border-bottom: 2px solid transparent;
+    border-radius: var(--radius-sm) var(--radius-sm) 0 0;
+    color: var(--color-ink-muted);
+    font-family: var(--font-body);
+    font-size: 0.92rem;
+    font-weight: 500;
+    cursor: pointer;
+    transition: all 180ms ease;
+    white-space: nowrap;
+    position: relative;
+}
+
+.nav-tab-btn:hover {
+    color: var(--color-ink);
+    background: rgba(255, 255, 255, 0.03);
+}
+
+.nav-tab-btn.active {
+    color: #FFFFFF;
+    font-weight: 600;
+    border-bottom-color: var(--color-accent);
+    background: rgba(59, 130, 246, 0.08);
+}
+
+.nav-tab-btn.active svg {
+    color: var(--primitive-cobalt-400);
+}
+
+.tab-chip-status {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 2px 8px;
+    border-radius: var(--radius-full);
+    background: rgba(16, 185, 129, 0.15);
+    border: 1px solid rgba(16, 185, 129, 0.35);
+    color: var(--primitive-emerald-400);
+    font-size: 0.72rem;
+    font-family: var(--font-mono);
+    font-weight: 600;
+}
+
+.chip-dot-pulse {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--primitive-emerald-400);
+    box-shadow: 0 0 8px var(--primitive-emerald-400);
+    animation: pulse-dot 1.8s infinite;
+}
+
+.pulsing-dot-emerald {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--primitive-emerald-500);
+    box-shadow: 0 0 10px rgba(16, 185, 129, 0.8);
+    display: inline-block;
+    animation: pulse-dot 1.8s infinite;
+}
+
+.pulsing-dot-amber {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--primitive-amber-500);
+    box-shadow: 0 0 10px rgba(245, 158, 11, 0.8);
+    display: inline-block;
+    animation: pulse-dot 1.8s infinite;
+}
+
+.pulsing-dot-rose {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--primitive-rose-500);
+    box-shadow: 0 0 10px rgba(244, 63, 94, 0.8);
+    display: inline-block;
+    animation: pulse-dot 1.8s infinite;
+}
+
+.btn-health-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    font-family: var(--font-mono);
+    font-size: 0.82rem;
+    font-weight: 500;
+    border-color: rgba(59, 130, 246, 0.3);
+    background: rgba(15, 23, 42, 0.7);
+}
+
+.tab-panel {
+    animation: fadeInTab 220ms ease forwards;
+}
+
+@keyframes fadeInTab {
+    from {
+        opacity: 0;
+        transform: translateY(4px);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+
+/* ==========================================================================
+   BOT HEALTH & PUSH MONITOR DASHBOARD
+   ========================================================================== */
+
+/* Hero Status Banner */
+.bot-health-hero {
+    background: linear-gradient(135deg, rgba(16, 22, 36, 0.95) 0%, rgba(11, 15, 23, 0.98) 100%);
+    border: 1px solid var(--color-hairline-strong);
+    border-radius: var(--radius-lg);
+    padding: var(--space-lg);
+    margin-bottom: var(--space-lg);
+    box-shadow: var(--shadow-md);
+    position: relative;
+    overflow: hidden;
+}
+
+.bot-health-hero::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: 2px;
+    background: linear-gradient(90deg, #3B82F6, #10B981, #6366F1);
+}
+
+.hero-main-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 20px;
+    flex-wrap: wrap;
+}
+
+.hero-status-group {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin-bottom: 8px;
+}
+
+.status-badge-lg {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 6px 14px;
+    border-radius: var(--radius-full);
+    font-size: 0.82rem;
+    font-weight: 600;
+    letter-spacing: 0.5px;
+    text-transform: uppercase;
+}
+
+.status-badge-lg.badge-emerald {
+    background: rgba(16, 185, 129, 0.16);
+    color: var(--primitive-emerald-400);
+    border: 1px solid rgba(16, 185, 129, 0.35);
+}
+
+.status-badge-lg.badge-amber {
+    background: rgba(245, 158, 11, 0.16);
+    color: var(--primitive-amber-400);
+    border: 1px solid rgba(245, 158, 11, 0.35);
+}
+
+.status-badge-lg.badge-rose {
+    background: rgba(244, 63, 94, 0.16);
+    color: var(--primitive-rose-400);
+    border: 1px solid rgba(244, 63, 94, 0.35);
+}
+
+.hero-title {
+    font-size: 1.35rem;
+    font-weight: 700;
+    color: var(--color-ink);
+    margin: 4px 0 6px 0;
+    font-family: var(--font-display);
+}
+
+.hero-subtitle {
+    font-size: 0.86rem;
+    color: var(--color-ink-muted);
+    margin: 0;
+    max-width: 720px;
+    line-height: 1.5;
+}
+
+.hero-toolbar {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+
+.hero-checked-at {
+    font-size: 0.78rem;
+    color: var(--color-ink-muted);
+    font-family: var(--font-mono);
+    margin-top: 10px;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+
+/* 4-Card Instruments Grid */
+.health-instruments-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+    gap: var(--space-md);
+    margin-bottom: var(--space-lg);
+}
+
+.instrument-card {
+    background: var(--color-surface);
+    border: 1px solid var(--color-hairline);
+    border-radius: var(--radius-md);
+    padding: var(--space-md) var(--space-lg);
+    box-shadow: var(--shadow-sm);
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    position: relative;
+    transition: transform 180ms ease, border-color 180ms ease;
+}
+
+.instrument-card:hover {
+    transform: translateY(-2px);
+    border-color: var(--color-hairline-strong);
+}
+
+.instrument-card.border-cobalt { border-top: 3px solid var(--primitive-cobalt-500); }
+.instrument-card.border-emerald { border-top: 3px solid var(--primitive-emerald-500); }
+.instrument-card.border-amber { border-top: 3px solid var(--primitive-amber-500); }
+.instrument-card.border-indigo { border-top: 3px solid var(--primitive-indigo-500); }
+
+.instrument-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    margin-bottom: 12px;
+}
+
+.instrument-title-wrap {
+    display: flex;
+    flex-direction: column;
+}
+
+.instrument-title {
+    font-size: 0.85rem;
+    font-weight: 600;
+    color: var(--color-ink-muted);
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    margin: 0;
+}
+
+.instrument-subtitle {
+    font-size: 0.78rem;
+    color: var(--color-ink-faint);
+    margin-top: 2px;
+}
+
+.instrument-icon {
+    width: 32px;
+    height: 32px;
+    border-radius: var(--radius-xs);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.icon-cobalt { background: rgba(59, 130, 246, 0.15); color: var(--primitive-cobalt-400); }
+.icon-emerald { background: rgba(16, 185, 129, 0.15); color: var(--primitive-emerald-400); }
+.icon-amber { background: rgba(245, 158, 11, 0.15); color: var(--primitive-amber-400); }
+.icon-indigo { background: rgba(99, 102, 241, 0.15); color: var(--primitive-indigo-500); }
+
+/* Push Quota Meter Detail */
+.quota-meter-body {
+    margin: 10px 0 16px 0;
+}
+
+.quota-meter-numbers {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    margin-bottom: 8px;
+}
+
+.quota-huge-num {
+    font-size: 1.85rem;
+    font-weight: 700;
+    font-family: var(--font-mono);
+    color: var(--color-ink);
+}
+
+.quota-pct-badge {
+    font-size: 0.85rem;
+    font-weight: 600;
+    font-family: var(--font-mono);
+    padding: 3px 8px;
+    border-radius: var(--radius-xs);
+}
+
+.quota-track {
+    width: 100%;
+    height: 10px;
+    background: rgba(255, 255, 255, 0.06);
+    border-radius: var(--radius-full);
+    overflow: hidden;
+    position: relative;
+}
+
+.quota-fill {
+    height: 100%;
+    border-radius: var(--radius-full);
+    transition: width 400ms cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.quota-fill.fill-safe {
+    background: linear-gradient(90deg, #10B981, #34D399);
+}
+
+.quota-fill.fill-warning {
+    background: linear-gradient(90deg, #F59E0B, #FBBF24);
+}
+
+.quota-fill.fill-critical {
+    background: linear-gradient(90deg, #F43F5E, #FB7185);
+}
+
+.quota-detail-row {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 8px;
+    background: rgba(11, 15, 23, 0.6);
+    padding: 10px;
+    border-radius: var(--radius-xs);
+    border: 1px solid var(--color-hairline);
+    margin-top: 12px;
+}
+
+.quota-detail-item {
+    display: flex;
+    flex-direction: column;
+}
+
+.quota-detail-item .label {
+    font-size: 0.72rem;
+    color: var(--color-ink-muted);
+}
+
+.quota-detail-item .val {
+    font-size: 0.85rem;
+    font-weight: 600;
+    font-family: var(--font-mono);
+    color: var(--color-ink);
+    margin-top: 2px;
+}
+
+.quota-tip-box {
+    margin-top: 12px;
+    padding: 8px 12px;
+    background: rgba(59, 130, 246, 0.08);
+    border: 1px solid rgba(59, 130, 246, 0.2);
+    border-radius: var(--radius-xs);
+    font-size: 0.76rem;
+    color: var(--primitive-cobalt-400);
+    line-height: 1.45;
+}
+
+/* Bot Profile Identity Box */
+.bot-profile-box {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    margin: 8px 0 16px 0;
+}
+
+.bot-avatar-wrap {
+    position: relative;
+    width: 54px;
+    height: 54px;
+    flex-shrink: 0;
+}
+
+.bot-avatar-img {
+    width: 54px;
+    height: 54px;
+    border-radius: 50%;
+    object-fit: cover;
+    border: 2px solid var(--primitive-cobalt-500);
+}
+
+.bot-online-badge {
+    position: absolute;
+    bottom: 0;
+    right: 0;
+    width: 14px;
+    height: 14px;
+    border-radius: 50%;
+    background: var(--primitive-emerald-500);
+    border: 2px solid var(--primitive-obsidian-900);
+}
+
+.bot-profile-info {
+    display: flex;
+    flex-direction: column;
+}
+
+.bot-name-row {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.bot-display-name {
+    font-size: 1.05rem;
+    font-weight: 700;
+    color: var(--color-ink);
+}
+
+.bot-basic-id-wrap {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-top: 2px;
+}
+
+.bot-basic-id {
+    font-family: var(--font-mono);
+    font-size: 0.84rem;
+    color: var(--primitive-cobalt-400);
+    font-weight: 600;
+}
+
+.btn-mini-copy {
+    padding: 2px 6px;
+    font-size: 0.7rem;
+    background: rgba(255, 255, 255, 0.06);
+    border: 1px solid var(--color-hairline);
+    border-radius: var(--radius-xs);
+    color: var(--color-ink-muted);
+    cursor: pointer;
+    transition: all 120ms ease;
+}
+
+.btn-mini-copy:hover {
+    color: #FFFFFF;
+    background: rgba(255, 255, 255, 0.12);
+}
+
+.meta-key-val-list {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin-top: 8px;
+    font-size: 0.82rem;
+}
+
+.meta-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding-bottom: 6px;
+    border-bottom: 1px solid var(--color-hairline-subtle);
+}
+
+.meta-key {
+    color: var(--color-ink-muted);
+}
+
+.meta-val {
+    font-family: var(--font-mono);
+    font-weight: 500;
+    color: var(--color-ink);
+}
+
+/* Secondary Multi-Column Grid */
+.health-secondary-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: var(--space-md);
+    margin-bottom: var(--space-lg);
+}
+
+@media (max-width: 900px) {
+    .health-secondary-grid {
+        grid-template-columns: 1fr;
+    }
+}
+
+.jobs-list {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    margin-top: 10px;
+}
+
+.job-item-card {
+    background: rgba(11, 15, 23, 0.7);
+    border: 1px solid var(--color-hairline);
+    border-radius: var(--radius-sm);
+    padding: 12px 14px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+}
+
+.job-info-title {
+    font-size: 0.88rem;
+    font-weight: 600;
+    color: var(--color-ink);
+}
+
+.job-info-schedule {
+    font-size: 0.76rem;
+    color: var(--color-ink-muted);
+    margin-top: 2px;
+}
+
+.job-next-pill {
+    font-size: 0.76rem;
+    font-family: var(--font-mono);
+    color: var(--primitive-cobalt-400);
+    background: rgba(59, 130, 246, 0.1);
+    padding: 4px 8px;
+    border-radius: var(--radius-xs);
+    white-space: nowrap;
+}
+
+/* Interactive Diagnostics Terminal */
+.diagnostics-panel {
+    background: var(--color-surface);
+    border: 1px solid var(--color-hairline);
+    border-radius: var(--radius-md);
+    padding: var(--space-md) var(--space-lg);
+    box-shadow: var(--shadow-sm);
+    margin-bottom: var(--space-lg);
+}
+
+.diagnostics-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 14px;
+}
+
+.diag-title-box {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.diag-actions-bar {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+
+.terminal-console-box {
+    background: #06090F;
+    border: 1px solid #1E293B;
+    border-radius: var(--radius-sm);
+    padding: 14px;
+    font-family: var(--font-mono);
+    font-size: 0.82rem;
+    color: #CBD5E1;
+    min-height: 140px;
+    max-height: 280px;
+    overflow-y: auto;
+    line-height: 1.6;
+}
+
+.terminal-line {
+    display: flex;
+    gap: 8px;
+    margin-bottom: 4px;
+}
+
+.terminal-line .time {
+    color: #64748B;
+    user-select: none;
+}
+
+.terminal-line.success .text { color: #34D399; }
+.terminal-line.warning .text { color: #FBBF24; }
+.terminal-line.error .text { color: #FB7185; }
+.terminal-line.info .text { color: #60A5FA; }
+
+/* Responsive adjustments */
+@media (max-width: 768px) {
+    .hero-main-row {
+        flex-direction: column;
+        align-items: stretch;
+    }
+    
+    .hero-toolbar {
+        margin-top: 10px;
+    }
+    
+    .quota-detail-row {
+        grid-template-columns: 1fr;
+    }
+    
+    .health-instruments-grid {
+        grid-template-columns: 1fr;
+    }
+}
+

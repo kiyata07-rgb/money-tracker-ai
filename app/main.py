@@ -26,7 +26,7 @@ from linebot.v3.exceptions import InvalidSignatureError
 from app.config import settings
 from app.database import init_db, get_db, AsyncSessionLocal
 from app.models import Transaction
-from app.services import expense_service, line_service, scheduler_service, ai_service, notification_service, email_service, broadcaster
+from app.services import expense_service, line_service, scheduler_service, ai_service, notification_service, email_service, broadcaster, bot_health_service
 
 # Logging Setup
 logging.basicConfig(
@@ -1197,4 +1197,32 @@ async def health_check():
         "database": "Supabase" if "postgresql" in settings.DATABASE_URL else "Local SQLite",
         "admin_id": settings.LINE_ADMIN_USER_ID[:6] + "..." if settings.LINE_ADMIN_USER_ID else "none"
     }
+
+@app.get("/api/bot-health")
+async def get_bot_health_endpoint(
+    refresh: bool = Query(False, description="บังคับรีเฟรชข้อมูลสุขภาพบอทสดโดยไม่ใช้แคช"),
+    session: AsyncSession = Depends(get_db)
+):
+    """ส่งคืนข้อมูลสถานะสุขภาพบอท โควตา Push Message และระบบที่เกี่ยวข้องทั้งหมด"""
+    try:
+        metrics = await bot_health_service.get_bot_health_metrics(session, force_refresh=refresh)
+        return metrics
+    except Exception as e:
+        logger.error(f"Error in /api/bot-health: {e}", exc_info=True)
+        return JSONResponse(
+            status_code=500,
+            content={"status": "error", "message": f"ไม่สามารถดึงข้อมูลสุขภาพบอทได้: {str(e)}"}
+        )
+
+@app.post("/api/bot/test-ping")
+async def test_bot_line_ping_endpoint():
+    """ทดสอบเชื่อมต่อและวัดความเร็ว Response Latency กับ LINE Messaging API"""
+    res = await bot_health_service.test_line_ping_direct()
+    return res
+
+@app.post("/api/bot/test-ai")
+async def test_bot_ai_ping_endpoint():
+    """ทดสอบความพร้อมของ Gemini AI Engine และประเมินสถานะ Quota"""
+    res = await bot_health_service.check_ai_engine_metrics()
+    return res
 
