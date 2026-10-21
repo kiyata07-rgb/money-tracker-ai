@@ -216,7 +216,7 @@ async def fetch_line_api_metrics() -> Dict[str, Any]:
 async def check_ai_engine_metrics() -> Dict[str, Any]:
     """ตรวจสอบสถานะของ Google Gemini AI Engine"""
     api_key_set = bool(settings.GEMINI_API_KEY)
-    model_name = getattr(settings, "GEMINI_MODEL", "gemini-2.5-flash")
+    model_name = getattr(settings, "GEMINI_MODEL", "gemini-3.5-flash")
     
     if not api_key_set:
         return {

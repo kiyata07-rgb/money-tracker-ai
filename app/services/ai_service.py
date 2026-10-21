@@ -20,6 +20,31 @@ def get_gemini_client() -> genai.Client:
         _gemini_client = genai.Client(api_key=settings.GEMINI_API_KEY)
     return _gemini_client
 
+async def _generate_content_robust(contents: Any, config: Optional[types.GenerateContentConfig] = None) -> Any:
+    """
+    เรียกใช้งาน Gemini โมเดลหลัก (settings.GEMINI_MODEL)
+    หากเกิดข้อผิดพลาดชั่วคราวจากเซิร์ฟเวอร์ (เช่น 503 Unavailable หรือ 429 Quota)
+    จะสลับไปเรียก fallback model (gemini-2.5-flash) อัตโนมัติ เพื่อให้ระบบแชตและสแกนสลิปไม่สะดุด
+    """
+    client = get_gemini_client()
+    primary_model = settings.GEMINI_MODEL
+    fallback_model = "gemini-2.5-flash"
+
+    kwargs: Dict[str, Any] = {"model": primary_model, "contents": contents}
+    if config:
+        kwargs["config"] = config
+
+    try:
+        return await client.aio.models.generate_content(**kwargs)
+    except Exception as e:
+        if primary_model != fallback_model:
+            logger.warning(
+                f"Primary model '{primary_model}' encountered error: {e}. Falling back to '{fallback_model}'..."
+            )
+            kwargs["model"] = fallback_model
+            return await client.aio.models.generate_content(**kwargs)
+        raise e
+
 import re
 
 def clean_json_response(raw_text: str) -> dict:
@@ -131,9 +156,7 @@ async def parse_text_transaction(user_text: str, current_time: datetime = None) 
 }}
 """
     try:
-        client = get_gemini_client()
-        response = await client.aio.models.generate_content(
-            model=settings.GEMINI_MODEL,
+        response = await _generate_content_robust(
             contents=prompt,
             config=types.GenerateContentConfig(
                 response_mime_type="application/json"
@@ -188,13 +211,11 @@ async def parse_voice_message(audio_bytes: bytes, mime_type: str = "audio/m4a", 
 }}
 """
     try:
-        client = get_gemini_client()
         audio_part = types.Part.from_bytes(
             data=audio_bytes,
             mime_type=mime_type
         )
-        response = await client.aio.models.generate_content(
-            model=settings.GEMINI_MODEL,
+        response = await _generate_content_robust(
             contents=[prompt, audio_part],
             config=types.GenerateContentConfig(
                 response_mime_type="application/json"
@@ -271,13 +292,11 @@ async def parse_financial_document(image_bytes: bytes, current_time: datetime = 
 }}
 """
     try:
-        client = get_gemini_client()
         image_part = types.Part.from_bytes(
             data=image_bytes,
             mime_type="image/jpeg"
         )
-        response = await client.aio.models.generate_content(
-            model=settings.GEMINI_MODEL,
+        response = await _generate_content_robust(
             contents=[prompt, image_part],
             config=types.GenerateContentConfig(
                 response_mime_type="application/json"
@@ -316,9 +335,7 @@ async def answer_financial_query(user_query: str, financial_context: dict) -> st
 6. ความยาวกระชับ ไม่เยิ่นเย้อ (ประมาณ 2-4 ย่อหน้า)
 """
     try:
-        client = get_gemini_client()
-        response = await client.aio.models.generate_content(
-            model=settings.GEMINI_MODEL,
+        response = await _generate_content_robust(
             contents=prompt
         )
         return response.text.strip()
@@ -344,9 +361,7 @@ async def generate_financial_advice(summary_data: dict, budget_data: dict = None
 ตอบเป็นข้อๆ เริ่มต้นด้วยหัวข้อย่อยและคำอธิบายสั้นๆ (รวมไม่เกิน 150 คำ)
 """
     try:
-        client = get_gemini_client()
-        response = await client.aio.models.generate_content(
-            model=settings.GEMINI_MODEL,
+        response = await _generate_content_robust(
             contents=prompt
         )
         return response.text.strip()
