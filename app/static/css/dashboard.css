@@ -2305,6 +2305,7 @@ html, body {
     border-radius: var(--radius-full);
     color: var(--color-ink-muted);
     font-size: 0.82rem;
+    font-family: inherit;
     text-decoration: none;
     transition: all 0.15s ease;
     cursor: pointer;
@@ -2327,6 +2328,10 @@ html, body {
 
 .jump-chip.print-btn:hover {
     background: rgba(59, 130, 246, 0.15);
+}
+
+#manualSecStart, #manualSecRecord, #manualSecCommands, #manualSecPC, #manualSecFeatures, #manualSecFaq {
+    scroll-margin-top: 90px;
 }
 
 /* Command Chips Grid */

@@ -1857,7 +1857,7 @@ function switchMainTab(targetTab) {
         }
         if (tabPanelManual) tabPanelManual.style.display = 'block';
 
-        if (window.location.hash !== '#manual') {
+        if (!window.location.hash.startsWith('#manual')) {
             history.replaceState(null, '', '#manual');
         }
     } else {
@@ -1867,7 +1867,7 @@ function switchMainTab(targetTab) {
         }
         if (tabPanelFinance) tabPanelFinance.style.display = 'block';
 
-        if (window.location.hash === '#health' || window.location.hash === '#manual') {
+        if (window.location.hash === '#health' || window.location.hash.startsWith('#manual')) {
             history.replaceState(null, '', '#finance');
         }
     }
@@ -2086,10 +2086,22 @@ function initTabNavigation() {
         });
     });
 
+    // Attach smooth scroll click listeners for manual quick jumps
+    document.querySelectorAll('.manual-quick-jumps .jump-chip[data-jump]').forEach(btn => {
+        btn.addEventListener('click', (e) => {
+            e.preventDefault();
+            const targetId = btn.getAttribute('data-jump');
+            const targetEl = document.getElementById(targetId);
+            if (targetEl) {
+                targetEl.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            }
+        });
+    });
+
     window.addEventListener('hashchange', () => {
         if (window.location.hash === '#health') {
             switchMainTab('health');
-        } else if (window.location.hash === '#manual') {
+        } else if (window.location.hash.startsWith('#manual')) {
             switchMainTab('manual');
         } else {
             switchMainTab('finance');
@@ -2098,7 +2110,7 @@ function initTabNavigation() {
 
     if (window.location.hash === '#health') {
         switchMainTab('health');
-    } else if (window.location.hash === '#manual') {
+    } else if (window.location.hash.startsWith('#manual')) {
         switchMainTab('manual');
     }
 }
