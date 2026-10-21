@@ -155,15 +155,30 @@ class SlipImage(Base):
     image_data = Column(LargeBinary, nullable=False)
     created_at = Column(DateTime(timezone=True), server_default=func.now())
 
-class ProcessedEmail(Base):
-    __tablename__ = "processed_emails"
+class User(Base):
+    __tablename__ = "users"
 
-    id = Column(Integer, primary_key=True, index=True, autoincrement=True)
-    message_id = Column(String(255), unique=True, index=True, nullable=False)
-    subject = Column(String(255), nullable=True)
-    sender = Column(String(255), nullable=True)
-    status = Column(String(50), default="recorded", nullable=False)  # 'recorded' | 'ignored'
+    id = Column(String(100), primary_key=True, index=True)  # LINE User ID (e.g. U50bdc...)
+    display_name = Column(String(100), nullable=True)
+    picture_url = Column(String(500), nullable=True)
+    role = Column(String(20), default="user", nullable=False)  # 'admin' | 'user'
+    auth_token = Column(String(128), unique=True, index=True, nullable=True)  # Persistent Magic Token
+    otp_code = Column(String(10), nullable=True)  # 6-digit PIN for PC Login
+    otp_expires_at = Column(DateTime(timezone=True), nullable=True)  # PIN expiration
     created_at = Column(DateTime(timezone=True), server_default=func.now())
+    updated_at = Column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
+    last_active_at = Column(DateTime(timezone=True), nullable=True)
+
+    def to_dict(self):
+        return {
+            "id": self.id,
+            "display_name": self.display_name or "ผู้ใช้งาน",
+            "picture_url": self.picture_url or "",
+            "role": self.role,
+            "created_at": self.created_at.isoformat() if self.created_at else None,
+            "last_active_at": self.last_active_at.isoformat() if self.last_active_at else None
+        }
+
 
 
 

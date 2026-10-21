@@ -25,8 +25,8 @@ from linebot.v3.exceptions import InvalidSignatureError
 
 from app.config import settings
 from app.database import init_db, get_db, AsyncSessionLocal
-from app.models import Transaction
-from app.services import expense_service, line_service, scheduler_service, ai_service, notification_service, email_service, broadcaster, bot_health_service
+from app.models import Transaction, User
+from app.services import expense_service, line_service, scheduler_service, ai_service, notification_service, broadcaster, bot_health_service, user_service
 
 # Logging Setup
 logging.basicConfig(
@@ -162,6 +162,69 @@ app.mount("/static", StaticFiles(directory="app/static"), name="static")
 templates = Jinja2Templates(directory="app/templates")
 
 # ========================================================
+# Dashboard Multi-User Authentication Context
+# ========================================================
+
+async def get_current_user_context(
+    request: Request,
+    session: AsyncSession = Depends(get_db)
+) -> Optional[Dict[str, Any]]:
+    """
+    ตรวจจับสิทธิ์ผู้ใช้จาก:
+    1. Query param: `?token=...`
+    2. Header: `Authorization: Bearer <token>`
+    3. Header: `x-dashboard-token` หรือ Cookie: `dashboard_token`
+    4. Header: `x-dashboard-passcode` หรือ Cookie: `dashboard_passcode` (Admin Master Passcode)
+    """
+    token = request.query_params.get("token")
+    if not token:
+        auth_hdr = request.headers.get("authorization", "")
+        if auth_hdr.startswith("Bearer "):
+            token = auth_hdr.replace("Bearer ", "").strip()
+    if not token:
+        token = request.headers.get("x-dashboard-token") or request.cookies.get("dashboard_token")
+
+    passcode = request.headers.get("x-dashboard-passcode") or request.cookies.get("dashboard_passcode") or request.query_params.get("passcode")
+
+    # 1. ตรวจสอบ Master Passcode
+    if passcode and passcode.strip() == settings.DASHBOARD_PASSCODE.strip():
+        return {
+            "id": settings.LINE_ADMIN_USER_ID or "admin",
+            "display_name": "ผู้ดูแลระบบ (Admin)",
+            "picture_url": "",
+            "role": "admin",
+            "is_admin": True,
+            "user_id": None
+        }
+
+    # 2. ตรวจสอบ Admin session token
+    if token == "admin_session" and settings.DASHBOARD_PASSCODE:
+        return {
+            "id": settings.LINE_ADMIN_USER_ID or "admin",
+            "display_name": "ผู้ดูแลระบบ (Admin)",
+            "picture_url": "",
+            "role": "admin",
+            "is_admin": True,
+            "user_id": None
+        }
+
+    # 3. ตรวจสอบ Magic Token ของ User
+    if token:
+        user = await user_service.get_user_by_token(session, token)
+        if user:
+            is_admin = bool(user.role == "admin" or (settings.LINE_ADMIN_USER_ID and user.id == settings.LINE_ADMIN_USER_ID))
+            return {
+                "id": user.id,
+                "display_name": user.display_name or "ผู้ใช้งาน",
+                "picture_url": user.picture_url or "",
+                "role": "admin" if is_admin else "user",
+                "is_admin": is_admin,
+                "user_id": user.id
+            }
+
+    return None
+
+# ========================================================
 # Web Pages
 # ========================================================
 
@@ -175,8 +238,7 @@ async def dashboard_view(request: Request):
         request=request,
         name="dashboard.html",
         context={
-            "admin_user_id": settings.LINE_ADMIN_USER_ID,
-            "notification_api_key": settings.NOTIFICATION_API_KEY
+            "admin_user_id": settings.LINE_ADMIN_USER_ID
         }
     )
 
@@ -185,6 +247,7 @@ async def monthly_report_page(
     request: Request,
     month: Optional[str] = None,
     user_id: Optional[str] = None,
+    auth_ctx: Optional[Dict[str, Any]] = Depends(get_current_user_context),
     session: AsyncSession = Depends(get_db)
 ):
     """หน้าเอกสารรายงานสรุปสถานะการเงินประจำเดือน พร้อมจัดพิมพ์ / บันทึกเป็น PDF"""
@@ -199,7 +262,11 @@ async def monthly_report_page(
     else:
         year, m = now.year, now.month
 
-    target_user_id = user_id or settings.LINE_ADMIN_USER_ID or "default_user"
+    target_user_id = user_id
+    if auth_ctx and not auth_ctx.get("is_admin"):
+        target_user_id = auth_ctx["id"]
+    elif not target_user_id:
+        target_user_id = (auth_ctx and auth_ctx.get("id")) or settings.LINE_ADMIN_USER_ID or "default_user"
 
     start_dt = datetime(year, m, 1, 0, 0, 0, tzinfo=tz)
     if m == 12:
@@ -243,6 +310,7 @@ async def monthly_report_page(
 async def get_monthly_wrapup_api(
     month: Optional[str] = None,
     user_id: Optional[str] = None,
+    auth_ctx: Optional[Dict[str, Any]] = Depends(get_current_user_context),
     session: AsyncSession = Depends(get_db)
 ):
     """API ดึงข้อมูลสรุปปิดงบประจำเดือน"""
@@ -256,7 +324,12 @@ async def get_monthly_wrapup_api(
     else:
         year, m = now.year, now.month
 
-    target_user_id = user_id or settings.LINE_ADMIN_USER_ID or "default_user"
+    target_user_id = user_id
+    if auth_ctx and not auth_ctx.get("is_admin"):
+        target_user_id = auth_ctx["id"]
+    elif not target_user_id:
+        target_user_id = (auth_ctx and auth_ctx.get("id")) or settings.LINE_ADMIN_USER_ID or "default_user"
+
     wrapup = await expense_service.get_monthly_wrapup(session, target_user_id, year, m)
     return {"success": True, "data": wrapup}
 
@@ -413,10 +486,17 @@ async def get_summary_api(
     start_date: Optional[str] = Query(None),
     end_date: Optional[str] = Query(None),
     user_id: Optional[str] = Query(None),
+    auth_ctx: Optional[Dict[str, Any]] = Depends(get_current_user_context),
     session: AsyncSession = Depends(get_db)
 ):
     """ดึงยอดสรุป KPI และข้อมูลสำหรับกราฟ"""
-    cache_key = f"sum:{start_date}:{end_date}:{user_id}"
+    effective_user_id = user_id
+    if auth_ctx and not auth_ctx.get("is_admin"):
+        effective_user_id = auth_ctx["id"]
+    elif not effective_user_id and auth_ctx and auth_ctx.get("user_id"):
+        effective_user_id = auth_ctx["user_id"]
+
+    cache_key = f"sum:{start_date}:{end_date}:{effective_user_id}"
     cached_payload = get_cached_data(cache_key)
     if cached_payload is not None:
         return cached_payload
@@ -432,12 +512,12 @@ async def get_summary_api(
         d = datetime.strptime(end_date, "%Y-%m-%d").date()
         end_dt = datetime.combine(d, time.max, tzinfo=tz)
 
-    summary = await expense_service.get_summary(session, user_id=user_id, start_date=start_dt, end_date=end_dt)
+    summary = await expense_service.get_summary(session, user_id=effective_user_id, start_date=start_dt, end_date=end_dt)
 
     # คำนวณแนวโน้มรายวัน (Daily Trend) สำหรับกราฟเส้น/แท่ง
     conditions = []
-    if user_id:
-        conditions.append(Transaction.user_id == user_id)
+    if effective_user_id:
+        conditions.append(Transaction.user_id == effective_user_id)
     if start_dt:
         conditions.append(Transaction.transaction_datetime >= start_dt)
     if end_dt:
@@ -497,9 +577,17 @@ async def get_transactions_api(
     search: Optional[str] = Query(None),
     limit: int = Query(100),
     offset: int = Query(0),
+    user_id: Optional[str] = Query(None),
+    auth_ctx: Optional[Dict[str, Any]] = Depends(get_current_user_context),
     session: AsyncSession = Depends(get_db)
 ):
     """ดึงรายการธุรกรรม"""
+    effective_user_id = user_id
+    if auth_ctx and not auth_ctx.get("is_admin"):
+        effective_user_id = auth_ctx["id"]
+    elif not effective_user_id and auth_ctx and auth_ctx.get("user_id"):
+        effective_user_id = auth_ctx["user_id"]
+
     tz = ZoneInfo(settings.TIMEZONE)
     start_dt = None
     end_dt = None
@@ -513,6 +601,7 @@ async def get_transactions_api(
 
     txs = await expense_service.get_transactions(
         session,
+        user_id=effective_user_id,
         limit=limit,
         offset=offset,
         tx_type=type,
@@ -533,13 +622,20 @@ async def get_dashboard_data_api(
     limit: int = Query(100),
     offset: int = Query(0),
     user_id: Optional[str] = Query(None),
+    auth_ctx: Optional[Dict[str, Any]] = Depends(get_current_user_context),
     session: AsyncSession = Depends(get_db)
 ):
     """
     ดึงข้อมูล Dashboard ทั้งหมดแบบรวมศูนย์ใน Endpoint เดียว (Summary, Daily Trend, และ Transactions)
     พร้อม In-Memory Cache และการประมวลผล Parallel Queries
     """
-    cache_key = f"dash:{start_date}:{end_date}:{type}:{category}:{search}:{limit}:{offset}:{user_id}"
+    effective_user_id = user_id
+    if auth_ctx and not auth_ctx.get("is_admin"):
+        effective_user_id = auth_ctx["id"]
+    elif not effective_user_id and auth_ctx and auth_ctx.get("user_id"):
+        effective_user_id = auth_ctx["user_id"]
+
+    cache_key = f"dash:{start_date}:{end_date}:{type}:{category}:{search}:{limit}:{offset}:{effective_user_id}"
     cached_payload = get_cached_data(cache_key)
     if cached_payload is not None:
         return cached_payload
@@ -555,17 +651,17 @@ async def get_dashboard_data_api(
         d = datetime.strptime(end_date, "%Y-%m-%d").date()
         end_dt = datetime.combine(d, time.max, tzinfo=tz)
 
-    effective_user = user_id or settings.LINE_ADMIN_USER_ID or "default_user"
+    module_user = effective_user_id or settings.LINE_ADMIN_USER_ID or "default_user"
     month_year = start_date[:7] if start_date and len(start_date) >= 7 else datetime.now(tz).strftime("%Y-%m")
 
     # รัน Task 1 (Summary, Trend, Transactions) และ Task 2 (Modules) ขนานกันแบบ Non-blocking
     async def fetch_core():
         async with AsyncSessionLocal() as s1:
-            sum_data = await expense_service.get_summary(s1, user_id=user_id, start_date=start_dt, end_date=end_dt)
+            sum_data = await expense_service.get_summary(s1, user_id=effective_user_id, start_date=start_dt, end_date=end_dt)
 
             trend_conditions = []
-            if user_id:
-                trend_conditions.append(Transaction.user_id == user_id)
+            if effective_user_id:
+                trend_conditions.append(Transaction.user_id == effective_user_id)
             if start_dt:
                 trend_conditions.append(Transaction.transaction_datetime >= start_dt)
             if end_dt:
@@ -616,7 +712,7 @@ async def get_dashboard_data_api(
 
             txs_list = await expense_service.get_transactions(
                 s1,
-                user_id=user_id,
+                user_id=effective_user_id,
                 limit=limit,
                 offset=offset,
                 tx_type=type,
@@ -629,10 +725,10 @@ async def get_dashboard_data_api(
 
     async def fetch_modules():
         async with AsyncSessionLocal() as s2:
-            b_status = await expense_service.get_budget_status(s2, effective_user, month_year)
-            s_goals = await expense_service.get_savings_goals(s2, effective_user)
-            r_bills = await expense_service.get_recurring_bills(s2, effective_user)
-            ns_stats = await expense_service.get_no_spend_stats(s2, effective_user, month_year)
+            b_status = await expense_service.get_budget_status(s2, module_user, month_year)
+            s_goals = await expense_service.get_savings_goals(s2, module_user)
+            r_bills = await expense_service.get_recurring_bills(s2, module_user)
+            ns_stats = await expense_service.get_no_spend_stats(s2, module_user, month_year)
             return b_status, s_goals, r_bills, ns_stats
 
     (summary, txs), (budget_status, savings_goals, recurring_bills, no_spend_stats) = await asyncio.gather(
@@ -786,22 +882,28 @@ class RecurringBillCreateRequest(BaseModel):
 async def get_budget_api(
     month_year: Optional[str] = Query(None),
     user_id: Optional[str] = Query(None),
+    auth_ctx: Optional[Dict[str, Any]] = Depends(get_current_user_context),
     session: AsyncSession = Depends(get_db)
 ):
     tz = ZoneInfo(settings.TIMEZONE)
     my = month_year or datetime.now(tz).strftime("%Y-%m")
-    uid = user_id or settings.LINE_ADMIN_USER_ID or "default_user"
+    uid = user_id
+    if auth_ctx and not auth_ctx.get("is_admin"):
+        uid = auth_ctx["id"]
+    elif not uid:
+        uid = (auth_ctx and auth_ctx.get("id")) or settings.LINE_ADMIN_USER_ID or "default_user"
     status_data = await expense_service.get_budget_status(session, uid, my)
     return status_data
 
 @app.post("/api/budgets")
 async def set_budget_api(
     req: BudgetUpdateRequest,
+    auth_ctx: Optional[Dict[str, Any]] = Depends(get_current_user_context),
     session: AsyncSession = Depends(get_db)
 ):
     tz = ZoneInfo(settings.TIMEZONE)
     my = req.month_year or datetime.now(tz).strftime("%Y-%m")
-    uid = settings.LINE_ADMIN_USER_ID or "default_user"
+    uid = (auth_ctx and auth_ctx.get("id")) or settings.LINE_ADMIN_USER_ID or "default_user"
     await expense_service.set_monthly_budget(session, uid, my, req.monthly_limit, req.category)
     status_data = await expense_service.get_budget_status(session, uid, my)
     invalidate_dashboard_cache()
@@ -814,18 +916,24 @@ async def set_budget_api(
 @app.get("/api/savings-goals")
 async def get_savings_goals_api(
     user_id: Optional[str] = Query(None),
+    auth_ctx: Optional[Dict[str, Any]] = Depends(get_current_user_context),
     session: AsyncSession = Depends(get_db)
 ):
-    uid = user_id or settings.LINE_ADMIN_USER_ID or "default_user"
+    uid = user_id
+    if auth_ctx and not auth_ctx.get("is_admin"):
+        uid = auth_ctx["id"]
+    elif not uid:
+        uid = (auth_ctx and auth_ctx.get("id")) or settings.LINE_ADMIN_USER_ID or "default_user"
     goals = await expense_service.get_savings_goals(session, uid)
     return {"goals": goals}
 
 @app.post("/api/savings-goals")
 async def create_savings_goal_api(
     req: SavingsGoalCreateRequest,
+    auth_ctx: Optional[Dict[str, Any]] = Depends(get_current_user_context),
     session: AsyncSession = Depends(get_db)
 ):
-    uid = settings.LINE_ADMIN_USER_ID or "default_user"
+    uid = (auth_ctx and auth_ctx.get("id")) or settings.LINE_ADMIN_USER_ID or "default_user"
     goal = await expense_service.create_savings_goal(
         session, uid, req.name, req.target_amount, req.current_amount or 0.0, req.target_date, req.note
     )
@@ -835,9 +943,10 @@ async def create_savings_goal_api(
 @app.post("/api/savings-goals/deposit")
 async def deposit_savings_goal_api(
     req: SavingsDepositRequest,
+    auth_ctx: Optional[Dict[str, Any]] = Depends(get_current_user_context),
     session: AsyncSession = Depends(get_db)
 ):
-    uid = settings.LINE_ADMIN_USER_ID or "default_user"
+    uid = (auth_ctx and auth_ctx.get("id")) or settings.LINE_ADMIN_USER_ID or "default_user"
     goal = await expense_service.deposit_to_savings_goal(
         session, uid, req.goal_name, req.amount
     )
@@ -853,18 +962,24 @@ async def deposit_savings_goal_api(
 @app.get("/api/recurring-bills")
 async def get_recurring_bills_api(
     user_id: Optional[str] = Query(None),
+    auth_ctx: Optional[Dict[str, Any]] = Depends(get_current_user_context),
     session: AsyncSession = Depends(get_db)
 ):
-    uid = user_id or settings.LINE_ADMIN_USER_ID or "default_user"
+    uid = user_id
+    if auth_ctx and not auth_ctx.get("is_admin"):
+        uid = auth_ctx["id"]
+    elif not uid:
+        uid = (auth_ctx and auth_ctx.get("id")) or settings.LINE_ADMIN_USER_ID or "default_user"
     bills = await expense_service.get_recurring_bills(session, uid)
     return {"bills": bills}
 
 @app.post("/api/recurring-bills")
 async def create_recurring_bill_api(
     req: RecurringBillCreateRequest,
+    auth_ctx: Optional[Dict[str, Any]] = Depends(get_current_user_context),
     session: AsyncSession = Depends(get_db)
 ):
-    uid = settings.LINE_ADMIN_USER_ID or "default_user"
+    uid = (auth_ctx and auth_ctx.get("id")) or settings.LINE_ADMIN_USER_ID or "default_user"
     bill = await expense_service.create_recurring_bill(
         session, uid, req.name, req.amount, req.category or "บิล/สาธารณูปโภค", req.due_day or 1, req.note
     )
@@ -919,6 +1034,7 @@ class CreateTransactionRequest(BaseModel):
 @app.post("/api/transactions")
 async def create_transaction_api(
     req: CreateTransactionRequest,
+    auth_ctx: Optional[Dict[str, Any]] = Depends(get_current_user_context),
     session: AsyncSession = Depends(get_db)
 ):
     """สร้างรายการธุรกรรมใหม่จากหน้าเว็บ Dashboard"""
@@ -930,8 +1046,9 @@ async def create_transaction_api(
         except Exception:
             pass
 
+    target_user_id = (auth_ctx and auth_ctx.get("id")) or settings.LINE_ADMIN_USER_ID or "default_user"
     tx_data = {
-        "user_id": settings.LINE_ADMIN_USER_ID or "default_user",
+        "user_id": target_user_id,
         "type": req.type,
         "category": req.category,
         "amount": req.amount,
@@ -1010,184 +1127,75 @@ async def trigger_test_weekly_push(request: Request):
         )
 
 # ========================================================
-# Android Bank Notification Webhook (MacroDroid / Tasker)
+# Authentication & PC Login Endpoints
 # ========================================================
 
-class BankNotificationRequest(BaseModel):
-    text: str
-    title: Optional[str] = None
-    package_name: Optional[str] = None
-    timestamp: Optional[Any] = None
-    user_id: Optional[str] = None
-    api_key: Optional[str] = None
-    notify_line: bool = True
+class VerifyPinRequest(BaseModel):
+    pin: str
 
-@app.api_route("/api/v1/bank-notification", methods=["GET", "POST"])
-@limiter.limit("60/minute")
-async def receive_bank_notification(
-    request: Request,
-    background_tasks: BackgroundTasks,
-    req: Optional[BankNotificationRequest] = None,
+class VerifyPasscodeRequest(BaseModel):
+    passcode: str
+
+@app.post("/api/auth/verify-pin")
+async def verify_login_pin_api(
+    req: VerifyPinRequest,
     session: AsyncSession = Depends(get_db)
 ):
-    """
-    รับ Webhook จาก Android Notification Listener (MacroDroid / Tasker / Companion App)
-    รองรับทั้ง JSON Body, Form Data, และ Query Parameters
-    แปลงข้อความแจ้งเตือนจากแอปธนาคาร บันทึกเป็นรายรับ-รายจ่าย และส่ง LINE Push แจ้งเตือนยืนยันทันที
-    """
-    body_data = {}
-    if req is not None:
-        body_data = req.model_dump()
-    else:
-        content_type = request.headers.get("content-type", "").lower()
-        if "application/json" in content_type:
-            try:
-                body_data = await request.json()
-            except Exception:
-                pass
-        elif "application/x-www-form-urlencoded" in content_type or "multipart/form-data" in content_type:
-            try:
-                form = await request.form()
-                body_data = dict(form)
-            except Exception:
-                pass
-
-    text = (body_data.get("text") or request.query_params.get("text") or "").strip()
-    title = body_data.get("title") or request.query_params.get("title")
-    package_name = body_data.get("package_name") or request.query_params.get("package_name")
-    api_key = body_data.get("api_key") or request.query_params.get("api_key")
-    user_id = body_data.get("user_id") or request.query_params.get("user_id")
-    notify_line = body_data.get("notify_line", True)
-    if isinstance(notify_line, str):
-        notify_line = notify_line.lower() not in ("false", "0", "no")
-
-    # 1. ตรวจสอบ API Key (Security)
-    provided_key = request.headers.get("X-Api-Key") or api_key
-    expected_key = settings.NOTIFICATION_API_KEY
-    if not provided_key or provided_key.strip() != expected_key.strip():
+    """ตรวจสอบรหัส PIN 6 หลักที่ขอมาจาก LINE เพื่อเข้าสู่ระบบบน PC"""
+    user = await user_service.verify_pc_login_pin(session, req.pin)
+    if not user:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Invalid or missing X-Api-Key"
+            detail="รหัส PIN 6 หลักไม่ถูกต้อง หรือหมดอายุแล้ว กรุณาพิมพ์ 'รหัส pc' ใน LINE เพื่อขอรหัสใหม่"
         )
-
-    if not text:
-        return {
-            "success": False,
-            "is_transaction": False,
-            "message": "Missing notification text"
-        }
-
-    # 2. แปลงข้อความแจ้งเตือนเป็นข้อมูลธุรกรรม
-    parsed = await notification_service.parse_bank_notification(
-        text=text,
-        title=title,
-        package_name=package_name
-    )
-
-    if not parsed.get("is_transaction"):
-        return {
-            "success": False,
-            "is_transaction": False,
-            "message": parsed.get("reason", "Not a financial transaction")
-        }
-
-    target_user_id = user_id or settings.LINE_ADMIN_USER_ID or "default_user"
-    amount = float(parsed.get("amount", 0.0))
-    tx_type = parsed.get("type", "expense")
-
-    if amount <= 0:
-        return {
-            "success": False,
-            "is_transaction": False,
-            "message": "Invalid amount"
-        }
-
-    # 3. ป้องกันบันทึกซ้ำ (เช่น แจ้งเตือนเด้ง 2 รอบจากทั้งแอปและ LINE ภายใน 90 วินาที)
-    existing = await expense_service.check_recent_duplicate_transaction(
-        session=session,
-        user_id=target_user_id,
-        amount=amount,
-        tx_type=tx_type,
-        window_seconds=90
-    )
-    if existing:
-        logger.info(f"Duplicate bank notification ignored: #{existing.id} ({amount} THB)")
-        return {
-            "success": True,
-            "duplicate": True,
-            "message": "รายการนี้ถูกบันทึกไปแล้วเมื่อไม่กี่วินาทีก่อน (ป้องกันบันทึกซ้ำ)",
-            "transaction": existing.to_dict()
-        }
-
-    # 4. บันทึก Transaction ลงฐานข้อมูล
-    tz = ZoneInfo(settings.TIMEZONE)
-    tx_data = {
-        "user_id": target_user_id,
-        "type": tx_type,
-        "category": parsed.get("category", "อื่นๆ"),
-        "amount": amount,
-        "note": parsed.get("note", "แจ้งเตือนจากธนาคาร"),
-        "payment_method": parsed.get("payment_method", "โอนเงิน"),
-        "bank_name": parsed.get("bank_name"),
-        "transaction_datetime": datetime.now(tz),
-        "source": "bank_notification"
-    }
-    tx = await expense_service.create_transaction(session, tx_data)
-    invalidate_dashboard_cache()
-
-    # 5. ส่ง Push แจ้งเตือนยืนยันทาง LINE ทันที (ตรวจสอบ ENABLE_BANK_NOTIFICATION_PUSH)
-    if settings.ENABLE_BANK_NOTIFICATION_PUSH and notify_line and target_user_id and target_user_id != "default_user":
-        base_url = str(request.base_url).rstrip("/")
-        if "localhost" not in base_url and not base_url.startswith("https"):
-            forwarded_proto = request.headers.get("x-forwarded-proto", "https")
-            forwarded_host = request.headers.get("x-forwarded-host", request.headers.get("host"))
-            base_url = f"{forwarded_proto}://{forwarded_host}"
-        
-        dashboard_url = f"{base_url}/dashboard"
-
-        async def _push_line():
-            try:
-                async with AsyncSessionLocal() as s_bg:
-                    fin_status = await expense_service.get_quick_financial_status(s_bg, user_id=target_user_id)
-                flex_content = line_service.create_transaction_success_flex(tx, dashboard_url, financial_status=fin_status)
-                from linebot.v3.messaging import FlexMessage
-                await line_service.push_message(
-                    to_user_id=target_user_id,
-                    messages=[
-                        FlexMessage(
-                            alt_text=f"🔔 บันทึก{tx_type}: ฿{amount:,.2f}",
-                            contents=flex_content
-                        )
-                    ]
-                )
-            except Exception as e:
-                logger.error(f"Failed to push LINE notification for transaction #{tx.id}: {e}")
-
-        background_tasks.add_task(_push_line)
-
     return {
         "success": True,
-        "duplicate": False,
-        "transaction": tx.to_dict()
+        "token": user.auth_token,
+        "user": user.to_dict()
     }
 
-@app.post("/api/v1/test-email-sync")
-async def trigger_test_email_sync(
-    session: AsyncSession = Depends(get_db)
+@app.post("/api/auth/verify-passcode")
+async def verify_admin_passcode_api(
+    req: VerifyPasscodeRequest
 ):
-    """ทดสอบเชื่อมต่อและดึงอีเมลธนาคารจาก Gmail / IMAP ทันที"""
-    if not settings.ENABLE_EMAIL_SYNC:
-        return {
-            "success": False,
-            "message": "ระบบตรวจจับอีเมลธนาคารถูกปิดใช้งานชั่วคราว (ENABLE_EMAIL_SYNC=False)"
+    """ตรวจสอบ Admin Master Passcode สำหรับผู้ดูแลระบบ"""
+    if not req.passcode or req.passcode.strip() != settings.DASHBOARD_PASSCODE.strip():
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Admin Passcode ไม่ถูกต้อง"
+        )
+    return {
+        "success": True,
+        "token": "admin_session",
+        "user": {
+            "id": settings.LINE_ADMIN_USER_ID or "admin",
+            "display_name": "ผู้ดูแลระบบ (Admin)",
+            "role": "admin"
         }
-    if not settings.IMAP_USER or not settings.IMAP_PASSWORD:
-        return {
-            "success": False,
-            "message": "ยังไม่ได้ตั้งค่า IMAP_USER และ IMAP_PASSWORD ใน .env หรือ Railway Variables"
-        }
-    res = await email_service.check_and_process_bank_emails(session)
-    return res
+    }
+
+@app.get("/api/auth/me")
+async def get_current_user_me_api(
+    auth_ctx: Optional[Dict[str, Any]] = Depends(get_current_user_context)
+):
+    """ส่งคืนข้อมูลโปรไฟล์ของผู้ใช้ที่เข้าสู่ระบบอยู่ในปัจจุบัน"""
+    if not auth_ctx:
+        return {"authenticated": False, "user": None}
+    return {"authenticated": True, "user": auth_ctx}
+
+@app.post("/api/auth/logout")
+async def logout_api():
+    """ออกจากระบบ"""
+    response = JSONResponse(content={"success": True, "message": "Logged out successfully"})
+    response.delete_cookie("dashboard_token")
+    response.delete_cookie("dashboard_passcode")
+    return response
+
+@app.get("/health")
+async def root_health_check():
+    """Health check endpoint alias"""
+    return {"status": "ok"}
+
 
 @app.get("/api/health")
 async def health_check():

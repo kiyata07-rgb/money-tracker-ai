@@ -7,6 +7,132 @@
  * - Tabular figures & precision formatting
  */
 
+// ========================================================
+// Multi-User Authentication & Token Management
+// ========================================================
+
+// 1. Intercept URL Magic Token (e.g., from LINE Flex message /dashboard?token=...)
+(function initUrlToken() {
+    try {
+        const urlParams = new URLSearchParams(window.location.search);
+        const urlToken = urlParams.get('token');
+        if (urlToken && urlToken.trim()) {
+            localStorage.setItem('mt_token', urlToken.trim());
+            urlParams.delete('token');
+            const cleanQuery = urlParams.toString();
+            const cleanUrl = window.location.pathname + (cleanQuery ? '?' + cleanQuery : '') + window.location.hash;
+            window.history.replaceState({}, document.title, cleanUrl);
+        }
+    } catch (e) {
+        console.warn('URL token parse error:', e);
+    }
+})();
+
+// 2. Global fetch interceptor to attach Authorization and x-dashboard-token headers
+const _originalFetch = window.fetch;
+window.fetch = async function(resource, init = {}) {
+    init = init || {};
+    init.headers = init.headers || {};
+    const token = localStorage.getItem('mt_token');
+    if (token) {
+        if (init.headers instanceof Headers) {
+            if (!init.headers.has('Authorization')) init.headers.set('Authorization', `Bearer ${token}`);
+            if (!init.headers.has('x-dashboard-token')) init.headers.set('x-dashboard-token', token);
+        } else if (Array.isArray(init.headers)) {
+            init.headers.push(['Authorization', `Bearer ${token}`]);
+            init.headers.push(['x-dashboard-token', token]);
+        } else {
+            if (!init.headers['Authorization']) init.headers['Authorization'] = `Bearer ${token}`;
+            if (!init.headers['x-dashboard-token']) init.headers['x-dashboard-token'] = token;
+        }
+    }
+    return _originalFetch(resource, init);
+};
+
+let currentUser = null;
+
+// Check user profile & authentication state
+async function checkAuthStatus() {
+    try {
+        const res = await fetch('/api/auth/me');
+        if (res.ok) {
+            const data = await res.json();
+            if (data.authenticated && data.user) {
+                currentUser = data.user;
+                renderUserProfile(currentUser);
+                return true;
+            }
+        }
+    } catch (e) {
+        console.warn('Failed to verify auth:', e);
+    }
+    currentUser = null;
+    renderUserProfile(null);
+    return false;
+}
+
+function renderUserProfile(user) {
+    const userProfileWidget = document.getElementById('userProfileWidget');
+    const btnLoginHeader = document.getElementById('btnLoginHeader');
+    const userNameLabel = document.getElementById('userNameLabel');
+    const userRoleBadge = document.getElementById('userRoleBadge');
+    const userAvatarImg = document.getElementById('userAvatarImg');
+    const userAvatarPlaceholder = document.getElementById('userAvatarPlaceholder');
+
+    // Admin-only elements to restrict for normal users
+    const tabBtnBotHealth = document.getElementById('tabBtnBotHealth');
+    const btnSetupRichMenu = document.getElementById('btnSetupRichMenu');
+    const btnTestPush = document.getElementById('btnTestPush');
+    const btnHeaderBotHealth = document.getElementById('btnHeaderBotHealth');
+
+    if (user) {
+        if (userProfileWidget) userProfileWidget.style.display = 'inline-flex';
+        if (btnLoginHeader) btnLoginHeader.style.display = 'none';
+
+        if (userNameLabel) userNameLabel.textContent = user.display_name || 'ผู้ใช้งาน';
+        if (userRoleBadge) {
+            if (user.role === 'admin' || user.is_admin) {
+                userRoleBadge.textContent = 'ผู้ดูแลระบบ';
+                userRoleBadge.className = 'user-role-badge admin';
+            } else {
+                userRoleBadge.textContent = 'บัญชีส่วนตัว';
+                userRoleBadge.className = 'user-role-badge';
+            }
+        }
+
+        if (user.picture_url && userAvatarImg && userAvatarPlaceholder) {
+            userAvatarImg.src = user.picture_url;
+            userAvatarImg.style.display = 'block';
+            userAvatarPlaceholder.style.display = 'none';
+        } else if (userAvatarPlaceholder && userAvatarImg) {
+            userAvatarImg.style.display = 'none';
+            userAvatarPlaceholder.style.display = 'flex';
+        }
+
+        const isAdmin = Boolean(user.role === 'admin' || user.is_admin);
+        if (tabBtnBotHealth) tabBtnBotHealth.style.display = isAdmin ? 'inline-flex' : 'none';
+        if (btnSetupRichMenu) btnSetupRichMenu.style.display = isAdmin ? 'inline-flex' : 'none';
+        if (btnTestPush) btnTestPush.style.display = isAdmin ? 'inline-flex' : 'none';
+        if (btnHeaderBotHealth) btnHeaderBotHealth.style.display = isAdmin ? 'inline-flex' : 'none';
+
+        // Close login modal if open
+        const pcLoginModal = document.getElementById('pcLoginModal');
+        if (pcLoginModal) pcLoginModal.classList.remove('show');
+    } else {
+        if (userProfileWidget) userProfileWidget.style.display = 'none';
+        if (btnLoginHeader) btnLoginHeader.style.display = 'inline-flex';
+
+        if (tabBtnBotHealth) tabBtnBotHealth.style.display = 'none';
+        if (btnSetupRichMenu) btnSetupRichMenu.style.display = 'none';
+        if (btnTestPush) btnTestPush.style.display = 'none';
+        if (btnHeaderBotHealth) btnHeaderBotHealth.style.display = 'none';
+
+        // Prompt login modal on PC
+        const pcLoginModal = document.getElementById('pcLoginModal');
+        if (pcLoginModal) pcLoginModal.classList.add('show');
+    }
+}
+
 let categoryChartInstance = null;
 let trendChartInstance = null;
 
@@ -1338,33 +1464,183 @@ if (btnSyncRichMenuConfirm) {
 }
 
 // ========================================================
-// Android Bank Notification Auto-Sync Modal Logic
+// PC Login Modal & Event Listeners
 // ========================================================
-const autoSyncModal = document.getElementById('autoSyncModal');
-const btnAutoSyncGuide = document.getElementById('btnAutoSyncGuide');
-const btnCloseAutoSyncModal = document.getElementById('btnCloseAutoSyncModal');
-const btnDoneAutoSyncModal = document.getElementById('btnDoneAutoSyncModal');
-const autoSyncUrlInput = document.getElementById('autoSyncUrlInput');
-const btnCopyWebhookUrl = document.getElementById('btnCopyWebhookUrl');
-const btnCopyApiKey = document.getElementById('btnCopyApiKey');
-const btnCopyJsonBody = document.getElementById('btnCopyJsonBody');
-const autoSyncKeyInput = document.getElementById('autoSyncKeyInput');
-const autoSyncJsonTemplate = document.getElementById('autoSyncJsonTemplate');
+const pcLoginModal = document.getElementById('pcLoginModal');
+const btnLoginHeader = document.getElementById('btnLoginHeader');
+const btnCloseLoginModal = document.getElementById('btnCloseLoginModal');
+const btnSubmitLoginPin = document.getElementById('btnSubmitLoginPin');
+const loginPinInput = document.getElementById('loginPinInput');
+const loginErrorMsg = document.getElementById('loginErrorMsg');
 
-if (btnAutoSyncGuide) {
-    btnAutoSyncGuide.onclick = () => {
-        if (autoSyncUrlInput) {
-            autoSyncUrlInput.value = `${window.location.origin}/api/v1/bank-notification`;
-        }
-        if (autoSyncModal) autoSyncModal.classList.add('show');
+const btnToggleAdminLogin = document.getElementById('btnToggleAdminLogin');
+const btnBackToPinLogin = document.getElementById('btnBackToPinLogin');
+const pinLoginForm = document.getElementById('pinLoginForm');
+const adminLoginForm = document.getElementById('adminLoginForm');
+const adminPasscodeInput = document.getElementById('adminPasscodeInput');
+const adminLoginErrorMsg = document.getElementById('adminLoginErrorMsg');
+const btnSubmitAdminPasscode = document.getElementById('btnSubmitAdminPasscode');
+const btnLogout = document.getElementById('btnLogout');
+
+if (btnLoginHeader) {
+    btnLoginHeader.onclick = () => {
+        if (loginErrorMsg) loginErrorMsg.style.display = 'none';
+        if (adminLoginErrorMsg) adminLoginErrorMsg.style.display = 'none';
+        if (loginPinInput) loginPinInput.value = '';
+        if (pcLoginModal) pcLoginModal.classList.add('show');
+        if (loginPinInput) setTimeout(() => loginPinInput.focus(), 150);
     };
 }
 
-if (btnCloseAutoSyncModal) {
-    btnCloseAutoSyncModal.onclick = () => autoSyncModal.classList.remove('show');
+if (btnCloseLoginModal) {
+    btnCloseLoginModal.onclick = () => {
+        if (pcLoginModal) pcLoginModal.classList.remove('show');
+    };
 }
-if (btnDoneAutoSyncModal) {
-    btnDoneAutoSyncModal.onclick = () => autoSyncModal.classList.remove('show');
+
+if (btnToggleAdminLogin) {
+    btnToggleAdminLogin.onclick = () => {
+        if (pinLoginForm) pinLoginForm.style.display = 'none';
+        if (adminLoginForm) adminLoginForm.style.display = 'block';
+        if (adminPasscodeInput) setTimeout(() => adminPasscodeInput.focus(), 150);
+    };
+}
+
+if (btnBackToPinLogin) {
+    btnBackToPinLogin.onclick = () => {
+        if (adminLoginForm) adminLoginForm.style.display = 'none';
+        if (pinLoginForm) pinLoginForm.style.display = 'block';
+        if (loginPinInput) setTimeout(() => loginPinInput.focus(), 150);
+    };
+}
+
+if (btnSubmitLoginPin && loginPinInput) {
+    const handlePinLogin = async () => {
+        const pin = loginPinInput.value.trim();
+        if (!pin || pin.length !== 6 || !/^\d{6}$/.test(pin)) {
+            if (loginErrorMsg) {
+                loginErrorMsg.textContent = 'กรุณากรอกรหัส PIN เป็นตัวเลข 6 หลักให้ครบถ้วน';
+                loginErrorMsg.style.display = 'block';
+            }
+            loginPinInput.focus();
+            return;
+        }
+
+        try {
+            btnSubmitLoginPin.disabled = true;
+            btnSubmitLoginPin.innerHTML = '<span>กำลังตรวจสอบรหัส...</span>';
+            if (loginErrorMsg) loginErrorMsg.style.display = 'none';
+
+            const res = await fetch('/api/auth/verify-pin', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ pin: pin })
+            });
+
+            const data = await res.json();
+            if (res.ok && data.success) {
+                localStorage.setItem('mt_token', data.token);
+                if (pcLoginModal) pcLoginModal.classList.remove('show');
+                showToast(`🎉 ยินดีต้อนรับคุณ ${data.user?.display_name || ''}! เข้าสู่ระบบสำเร็จแล้ว`);
+                await checkAuthStatus();
+                clearAllDashboardCache();
+                loadDashboardData(true);
+            } else {
+                if (loginErrorMsg) {
+                    loginErrorMsg.textContent = data.detail || 'รหัส PIN 6 หลักไม่ถูกต้อง หรือหมดอายุแล้ว (กรุณาพิมพ์ "รหัส pc" ใน LINE)';
+                    loginErrorMsg.style.display = 'block';
+                }
+            }
+        } catch (e) {
+            if (loginErrorMsg) {
+                loginErrorMsg.textContent = 'เกิดข้อผิดพลาดในการเชื่อมต่อเซิร์ฟเวอร์ กรุณาลองใหม่อีกครั้ง';
+                loginErrorMsg.style.display = 'block';
+            }
+        } finally {
+            btnSubmitLoginPin.disabled = false;
+            btnSubmitLoginPin.innerHTML = '<span>ยืนยันเข้าสู่ระบบ</span>';
+        }
+    };
+
+    btnSubmitLoginPin.onclick = handlePinLogin;
+    loginPinInput.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') {
+            e.preventDefault();
+            handlePinLogin();
+        }
+    });
+}
+
+if (btnSubmitAdminPasscode && adminPasscodeInput) {
+    const handlePasscodeLogin = async () => {
+        const passcode = adminPasscodeInput.value.trim();
+        if (!passcode) {
+            if (adminLoginErrorMsg) {
+                adminLoginErrorMsg.textContent = 'กรุณากรอก Admin Master Passcode';
+                adminLoginErrorMsg.style.display = 'block';
+            }
+            adminPasscodeInput.focus();
+            return;
+        }
+
+        try {
+            btnSubmitAdminPasscode.disabled = true;
+            btnSubmitAdminPasscode.innerHTML = '<span>กำลังตรวจสอบ...</span>';
+            if (adminLoginErrorMsg) adminLoginErrorMsg.style.display = 'none';
+
+            const res = await fetch('/api/auth/verify-passcode', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ passcode: passcode })
+            });
+
+            const data = await res.json();
+            if (res.ok && data.success) {
+                localStorage.setItem('mt_token', 'admin_session');
+                if (pcLoginModal) pcLoginModal.classList.remove('show');
+                showToast('👑 เข้าสู่ระบบในฐานะ Admin เรียบร้อยแล้ว');
+                await checkAuthStatus();
+                clearAllDashboardCache();
+                loadDashboardData(true);
+            } else {
+                if (adminLoginErrorMsg) {
+                    adminLoginErrorMsg.textContent = data.detail || 'Admin Passcode ไม่ถูกต้อง';
+                    adminLoginErrorMsg.style.display = 'block';
+                }
+            }
+        } catch (e) {
+            if (adminLoginErrorMsg) {
+                adminLoginErrorMsg.textContent = 'เกิดข้อผิดพลาดในการเชื่อมต่อเซิร์ฟเวอร์';
+                adminLoginErrorMsg.style.display = 'block';
+            }
+        } finally {
+            btnSubmitAdminPasscode.disabled = false;
+            btnSubmitAdminPasscode.innerHTML = '<span>เข้าสู่ระบบ Admin</span>';
+        }
+    };
+
+    btnSubmitAdminPasscode.onclick = handlePasscodeLogin;
+    adminPasscodeInput.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') {
+            e.preventDefault();
+            handlePasscodeLogin();
+        }
+    });
+}
+
+if (btnLogout) {
+    btnLogout.onclick = async () => {
+        if (confirm('คุณต้องการออกจากระบบหรือไม่?')) {
+            localStorage.removeItem('mt_token');
+            try {
+                await fetch('/api/auth/logout', { method: 'POST' });
+            } catch (e) {}
+            clearAllDashboardCache();
+            showToast('👋 ออกจากระบบเรียบร้อยแล้ว');
+            await checkAuthStatus();
+            loadDashboardData(true);
+        }
+    };
 }
 
 function copyToClipboard(text, successMsg) {
@@ -1373,16 +1649,6 @@ function copyToClipboard(text, successMsg) {
     }).catch(() => {
         showToast('⚠️ ไม่สามารถคัดลอกได้อัตโนมัติ กรุณากดคัดลอกด้วยตนเอง');
     });
-}
-
-if (btnCopyWebhookUrl && autoSyncUrlInput) {
-    btnCopyWebhookUrl.onclick = () => copyToClipboard(autoSyncUrlInput.value, '📋 คัดลอก Webhook URL เรียบร้อยแล้ว!');
-}
-if (btnCopyApiKey && autoSyncKeyInput) {
-    btnCopyApiKey.onclick = () => copyToClipboard(autoSyncKeyInput.value, '📋 คัดลอก API Key เรียบร้อยแล้ว!');
-}
-if (btnCopyJsonBody && autoSyncJsonTemplate) {
-    btnCopyJsonBody.onclick = () => copyToClipboard(autoSyncJsonTemplate.textContent, '📋 คัดลอก JSON Body Template เรียบร้อยแล้ว!');
 }
 
 
@@ -1921,7 +2187,7 @@ function initBotHealthControls() {
 [ตารางงานอัตโนมัติ]
 - สรุปสัปดาห์: ทุกวันจันทร์ 08:00 น.
 - เช็คอินก่อนนอน: ทุกวัน 21:00 น.
-- MacroDroid Webhook: พร้อมรับแจ้งเตือนธนาคารอัตโนมัติ 100%
+- Multi-user OCR: ระบบรองรับผู้ใช้งานหลายคนพร้อมแยกบัญชีเด็ดขาด
 ==============================================`;
 
             navigator.clipboard.writeText(report).then(() => {
@@ -1945,11 +2211,14 @@ function initBotHealthControls() {
 }
 
 // Initial Load - Set default to "This Month" (เดือนนี้) & Init Real-Time SSE
-document.addEventListener('DOMContentLoaded', () => {
+document.addEventListener('DOMContentLoaded', async () => {
     initTableControls();
     initRealtimeUpdates();
     initTabNavigation();
     initBotHealthControls();
+    await checkAuthStatus();
     setDatePreset('month');
-    loadBotHealthData(false);
+    if (currentUser && (currentUser.role === 'admin' || currentUser.is_admin)) {
+        loadBotHealthData(false);
+    }
 });

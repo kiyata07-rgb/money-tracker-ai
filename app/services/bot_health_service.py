@@ -13,7 +13,7 @@ from sqlalchemy import select, func
 from linebot.v3.messaging import Configuration, ApiClient, MessagingApi
 
 from app.config import settings
-from app.models import Transaction, Budget, SavingsGoal, RecurringBill
+from app.models import Transaction, Budget, SavingsGoal, RecurringBill, User
 from app.services import scheduler_service, broadcaster
 
 logger = logging.getLogger("money_tracker.bot_health")
@@ -57,6 +57,7 @@ async def check_database_metrics(session: AsyncSession) -> Dict[str, Any]:
         b_count = (await session.execute(select(func.count(Budget.id)))).scalar() or 0
         s_count = (await session.execute(select(func.count(SavingsGoal.id)))).scalar() or 0
         r_count = (await session.execute(select(func.count(RecurringBill.id)))).scalar() or 0
+        u_count = (await session.execute(select(func.count(User.id)))).scalar() or 0
         latency_ms = round((time.time() - t0) * 1000, 2)
         
         is_postgres = "postgresql" in settings.DATABASE_URL
@@ -81,6 +82,7 @@ async def check_database_metrics(session: AsyncSession) -> Dict[str, Any]:
             "type": db_type,
             "latency_ms": latency_ms,
             "db_size_kb": db_file_size_kb,
+            "users_count": u_count,
             "transactions_count": t_count,
             "budgets_count": b_count,
             "savings_count": s_count,
@@ -370,10 +372,9 @@ async def get_bot_health_metrics(session: AsyncSession, force_refresh: bool = Fa
         "ai_engine": ai_metrics,
         "scheduler": sched_status,
         "inbound_integrations": {
-            "macrodroid_webhook_url": f"{settings.BASE_URL}/api/v1/bank-notification",
-            "macrodroid_status": "พร้อมรับข้อมูลอัตโนมัติ (Active)",
-            "email_sync_enabled": settings.ENABLE_EMAIL_SYNC,
-            "email_sync_status": "เปิดใช้งาน" if settings.ENABLE_EMAIL_SYNC else "ปิดใช้งาน (Disabled)",
+            "mode": "multi_user_line_ocr",
+            "ocr_vision": "Gemini 3.5 Flash",
+            "voice_nlp": "Active",
             "sse_active_subscribers": sse_clients
         },
         "system": {

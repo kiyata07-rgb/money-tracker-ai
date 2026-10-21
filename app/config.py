@@ -27,21 +27,6 @@ class Settings(BaseSettings):
     TIMEZONE: str = "Asia/Bangkok"
     DASHBOARD_PASSCODE: str = "1234"
     BASE_URL: str = "http://localhost:8000"
-    NOTIFICATION_API_KEY: str = "moneytracker-secret-key"
-
-    # Feature Flags (ควบคุมระบบตรวจจับและส่งข้อความอัตโนมัติ)
-    ENABLE_EMAIL_SYNC: bool = False             # ปิดระบบดึงอีเมลธนาคารอัตโนมัติ (Default: False)
-    ENABLE_EMAIL_LINE_PUSH: bool = False        # ปิดการส่ง LINE Push อัตโนมัติจากอีเมล (Default: False)
-    ENABLE_BANK_NOTIFICATION_PUSH: bool = False # ปิดการส่ง LINE Push อัตโนมัติจากตัวดักแจ้งเตือน (Default: False)
-
-    # IMAP Email Sync (Gmail / Outlook)
-    IMAP_HOST: str = "imap.gmail.com"
-    IMAP_PORT: int = 993
-    IMAP_USER: str = ""
-    IMAP_PASSWORD: str = ""
-    IMAP_POLL_INTERVAL_MINUTES: int = 2
-    IMAP_POLL_INTERVAL_SECONDS: int = 30
-
     # Storage
     STORAGE_DIR: str = str(BASE_DIR / "storage")
     SLIP_STORAGE_DIR: str = str(BASE_DIR / "storage" / "slips")

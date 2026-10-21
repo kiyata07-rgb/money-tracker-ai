@@ -6,24 +6,10 @@ from linebot.v3.messaging import FlexMessage
 
 from app.config import settings
 from app.database import AsyncSessionLocal
-from app.services import expense_service, line_service, email_service
+from app.services import expense_service, line_service
 
 logger = logging.getLogger("money_tracker.scheduler")
-
 scheduler = AsyncIOScheduler(timezone=ZoneInfo(settings.TIMEZONE))
-
-async def poll_bank_emails_job():
-    """ดึงและวิเคราะห์อีเมลเงินเข้า/ออกจากธนาคารผ่าน IMAP ทุก 30 วินาที"""
-    if not settings.ENABLE_EMAIL_SYNC or not settings.IMAP_USER or not settings.IMAP_PASSWORD:
-        return
-
-    try:
-        async with AsyncSessionLocal() as session:
-            res = await email_service.check_and_process_bank_emails(session)
-            if res.get("recorded_transactions", 0) > 0:
-                logger.info(f"Recorded {res['recorded_transactions']} transactions from bank emails.")
-    except Exception as e:
-        logger.error(f"Error in poll_bank_emails_job: {e}", exc_info=True)
 
 async def send_weekly_summary_to_admin():
     """ส่ง Push Message สรุปการใช้จ่ายประจำสัปดาห์ไปยัง LINE Admin ทุกวันจันทร์ 8:00 น."""
@@ -105,24 +91,8 @@ def start_scheduler():
             id="evening_nudge_daily",
             replace_existing=True
         )
-        # 3. ตั้งเวลาดึงและตรวจจับอีเมลแจ้งเตือนธนาคาร (เมื่อเปิด ENABLE_EMAIL_SYNC=True เท่านั้น)
-        if settings.ENABLE_EMAIL_SYNC and settings.IMAP_USER and settings.IMAP_PASSWORD:
-            poll_interval_sec = max(15, settings.IMAP_POLL_INTERVAL_SECONDS)
-            scheduler.add_job(
-                poll_bank_emails_job,
-                trigger="interval",
-                seconds=poll_interval_sec,
-                id="bank_emails_poll",
-                max_instances=1,
-                coalesce=True,
-                replace_existing=True
-            )
-            logger.info(f"IMAP Email Sync job scheduled: every {poll_interval_sec}s for {settings.IMAP_USER}")
-        else:
-            logger.info("IMAP Email Sync job is disabled (ENABLE_EMAIL_SYNC=False).")
-
         scheduler.start()
-        logger.info("Scheduler started: Weekly summary & Evening nudge active (Email sync disabled).")
+        logger.info("Scheduler started: Weekly summary & Evening nudge active.")
     except Exception as e:
         logger.error(f"Failed to start scheduler: {e}", exc_info=True)
 

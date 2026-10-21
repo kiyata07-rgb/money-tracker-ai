@@ -33,13 +33,14 @@ from linebot.v3.webhooks import (
     TextMessageContent,
     ImageMessageContent,
     AudioMessageContent,
-    PostbackEvent
+    PostbackEvent,
+    FollowEvent
 )
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import settings
 from app.models import Transaction, DEFAULT_EXPENSE_CATEGORIES, DEFAULT_INCOME_CATEGORIES
-from app.services import ai_service, expense_service, notification_service
+from app.services import ai_service, expense_service, notification_service, user_service
 
 logger = logging.getLogger("money_tracker.line")
 
@@ -1379,6 +1380,216 @@ def create_budget_status_flex(status: Dict[str, Any], dashboard_url: str) -> Fle
     }
     return FlexContainer.from_dict(bubble)
 
+def create_welcome_flex(display_name: str, dashboard_url: str) -> FlexContainer:
+    """สร้าง Welcome Flex Message ต้อนรับสมาชิกใหม่ แนะนำฟีเจอร์เด่น 3 ข้อ และปุ่มเข้า Dashboard"""
+    bubble = {
+        "type": "bubble",
+        "size": "mega",
+        "header": {
+            "type": "box",
+            "layout": "vertical",
+            "backgroundColor": "#0F172A",
+            "paddingAll": "20px",
+            "contents": [
+                {
+                    "type": "text",
+                    "text": "🎉 ยินดีต้อนรับสู่ Money Tracker AI",
+                    "weight": "bold",
+                    "color": "#38BDF8",
+                    "size": "md"
+                },
+                {
+                    "type": "text",
+                    "text": f"สวัสดีครับคุณ {display_name} บันทึกการเงินง่ายๆ ได้ทันที",
+                    "color": "#94A3B8",
+                    "size": "xs",
+                    "margin": "sm"
+                }
+            ]
+        },
+        "body": {
+            "type": "box",
+            "layout": "vertical",
+            "paddingAll": "20px",
+            "contents": [
+                {
+                    "type": "text",
+                    "text": "✨ 3 วิธีบันทึกง่ายๆ ผ่านแชตนี้:",
+                    "weight": "bold",
+                    "size": "sm",
+                    "color": "#0F172A"
+                },
+                {
+                    "type": "box",
+                    "layout": "vertical",
+                    "margin": "md",
+                    "spacing": "sm",
+                    "contents": [
+                        {
+                            "type": "box",
+                            "layout": "horizontal",
+                            "contents": [
+                                {"type": "text", "text": "💬", "size": "sm", "flex": 1},
+                                {"type": "text", "text": "พิมพ์ข้อความ เช่น 'กาแฟ 60', 'เงินเดือน 35000'", "size": "xs", "color": "#334155", "flex": 9, "wrap": True}
+                            ]
+                        },
+                        {
+                            "type": "box",
+                            "layout": "horizontal",
+                            "contents": [
+                                {"type": "text", "text": "🧾", "size": "sm", "flex": 1},
+                                {"type": "text", "text": "ส่งรูปสลิปโอนเงิน หรือใบเสร็จ 7-11 (AI OCR อ่านยอดทันที)", "size": "xs", "color": "#334155", "flex": 9, "wrap": True}
+                            ]
+                        },
+                        {
+                            "type": "box",
+                            "layout": "horizontal",
+                            "contents": [
+                                {"type": "text", "text": "🎙️", "size": "sm", "flex": 1},
+                                {"type": "text", "text": "กดอัดคลิปเสียงพูดบันทึกรายรับ-รายจ่าย", "size": "xs", "color": "#334155", "flex": 9, "wrap": True}
+                            ]
+                        }
+                    ]
+                },
+                {
+                    "type": "separator",
+                    "margin": "lg"
+                },
+                {
+                    "type": "text",
+                    "text": "💻 เข้าใช้งานบน PC: พิมพ์คำว่า 'รหัส pc' เพื่อรับรหัสเข้าเว็บ",
+                    "size": "xxs",
+                    "color": "#64748B",
+                    "margin": "md"
+                }
+            ]
+        },
+        "footer": {
+            "type": "box",
+            "layout": "vertical",
+            "paddingAll": "16px",
+            "contents": [
+                {
+                    "type": "button",
+                    "style": "primary",
+                    "height": "sm",
+                    "color": "#0284C7",
+                    "action": {
+                        "type": "uri",
+                        "label": "📊 เปิด Web Dashboard ส่วนตัว",
+                        "uri": dashboard_url
+                    }
+                }
+            ]
+        }
+    }
+    return FlexContainer.from_dict(bubble)
+
+def create_dashboard_link_flex(display_name: str, dashboard_url: str) -> FlexContainer:
+    """สร้าง Flex Message สำหรับส่ง Magic Link เข้า Dashboard ส่วนตัว"""
+    bubble = {
+        "type": "bubble",
+        "size": "mega",
+        "header": {
+            "type": "box",
+            "layout": "vertical",
+            "backgroundColor": "#0F172A",
+            "paddingAll": "18px",
+            "contents": [
+                {
+                    "type": "text",
+                    "text": "📊 Web Dashboard ส่วนตัวของคุณ",
+                    "weight": "bold",
+                    "color": "#38BDF8",
+                    "size": "md"
+                },
+                {
+                    "type": "text",
+                    "text": f"บัญชีของ: คุณ {display_name}",
+                    "color": "#94A3B8",
+                    "size": "xs",
+                    "margin": "xs"
+                }
+            ]
+        },
+        "body": {
+            "type": "box",
+            "layout": "vertical",
+            "paddingAll": "18px",
+            "contents": [
+                {
+                    "type": "text",
+                    "text": "กดปุ่มด้านล่างเพื่อเปิดดูภาพรวม สถิติ กราฟรายจ่าย และบันทึกยอดยกมาได้ทันที (เข้าสู่ระบบอัตโนมัติ 100% ส่วนตัว)",
+                    "size": "xs",
+                    "color": "#334155",
+                    "wrap": True
+                },
+                {
+                    "type": "box",
+                    "layout": "vertical",
+                    "backgroundColor": "#F1F5F9",
+                    "cornerRadius": "8px",
+                    "paddingAll": "12px",
+                    "margin": "md",
+                    "contents": [
+                        {
+                            "type": "text",
+                            "text": "💡 ใช้งานบนคอมพิวเตอร์ (PC):",
+                            "size": "xxs",
+                            "weight": "bold",
+                            "color": "#0F172A"
+                        },
+                        {
+                            "type": "text",
+                            "text": "พิมพ์ 'รหัส pc' ในแชตนี้ เพื่อรับรหัสผ่าน 6 หลักนำไปกรอกบนจอคอม",
+                            "size": "xxs",
+                            "color": "#475569",
+                            "wrap": True,
+                            "margin": "xs"
+                        }
+                    ]
+                }
+            ]
+        },
+        "footer": {
+            "type": "box",
+            "layout": "vertical",
+            "paddingAll": "14px",
+            "contents": [
+                {
+                    "type": "button",
+                    "style": "primary",
+                    "height": "sm",
+                    "color": "#0284C7",
+                    "action": {
+                        "type": "uri",
+                        "label": "🚀 เปิดแดชบอร์ดส่วนตัว",
+                        "uri": dashboard_url
+                    }
+                }
+            ]
+        }
+    }
+    return FlexContainer.from_dict(bubble)
+
+async def get_line_user_profile(user_id: str) -> Optional[dict]:
+    """ดึงโปรไฟล์ LINE User (Display Name, Picture URL) จาก LINE API"""
+    if not settings.LINE_CHANNEL_ACCESS_TOKEN or not user_id or user_id == "unknown_user":
+        return None
+    def _call():
+        try:
+            with ApiClient(configuration) as api_client:
+                line_bot_api = MessagingApi(api_client)
+                prof = line_bot_api.get_profile(user_id)
+                return {
+                    "display_name": prof.display_name,
+                    "picture_url": prof.picture_url
+                }
+        except Exception as e:
+            logger.debug(f"Could not fetch LINE profile for {user_id}: {e}")
+            return None
+    return await asyncio.to_thread(_call)
+
 async def reply_message(reply_token: str, messages: List[Any]):
     """ส่งข้อความตอบกลับผ่าน LINE Messaging API (Non-blocking via threadpool)"""
     def _call():
@@ -1418,7 +1629,36 @@ async def handle_line_event(event: Any, session: AsyncSession, base_url: str):
     tz = ZoneInfo(settings.TIMEZONE)
     current_time = datetime.now(tz)
     user_id = getattr(event.source, "user_id", "unknown_user")
-    dashboard_url = f"{base_url}/dashboard"
+
+    # 0. ตรวจสอบและลงทะเบียนผู้ใช้อัตโนมัติ (Zero-Friction Auto-Registration)
+    current_user = None
+    if user_id and user_id != "unknown_user":
+        try:
+            prof = await get_line_user_profile(user_id)
+            d_name = prof.get("display_name") if prof else None
+            p_url = prof.get("picture_url") if prof else None
+            current_user, is_new = await user_service.get_or_create_user(
+                session, user_id=user_id, display_name=d_name, picture_url=p_url
+            )
+        except Exception as e:
+            logger.warning(f"Auto-registration error for {user_id}: {e}")
+
+    # กำหนด Dashboard URL ส่วนตัวที่มี Magic Token ของผู้ใช้นั้นๆ
+    if current_user and current_user.auth_token:
+        dashboard_url = f"{base_url}/dashboard?token={current_user.auth_token}"
+    else:
+        dashboard_url = f"{base_url}/dashboard"
+
+    # ========================================================
+    # 0. ผู้ใช้กดเพิ่มเพื่อน / ปลดบล็อก (Follow Event)
+    # ========================================================
+    if isinstance(event, FollowEvent):
+        display_name = current_user.display_name if current_user else "คุณ"
+        welcome_flex = create_welcome_flex(display_name, dashboard_url)
+        await reply_message(event.reply_token, [
+            FlexMessage(alt_text=f"🎉 ยินดีต้อนรับคุณ {display_name} สู่ Money Tracker AI!", contents=welcome_flex)
+        ])
+        return
 
     # ========================================================
     # 1. ข้อความ Text
@@ -1426,6 +1666,21 @@ async def handle_line_event(event: Any, session: AsyncSession, base_url: str):
     if isinstance(event, MessageEvent) and isinstance(event.message, TextMessageContent):
         text = event.message.text.strip()
         lower_text = text.lower()
+
+        # คำสั่งขอรหัสผ่านสำหรับเข้าสู่ระบบบน PC
+        if lower_text in ["pc", "รหัส pc", "รหัสเว็บ", "ขอรหัส pc", "ขอรหัสเว็บ", "login pc", "login", "รหัส", "ขอรหัส"]:
+            pin = await user_service.generate_pc_login_pin(session, user_id)
+            msg = TextMessage(
+                text=(
+                    f"🔐 รหัสเข้าสู่ระบบบน PC ของคุณคือ:\n\n"
+                    f"👉  {pin}  👈\n\n"
+                    f"⏳ รหัสนี้มีอายุ 5 นาที\n"
+                    f"ให้นำรหัส 6 หลักนี้ไปกรอกบนหน้าเว็บ Dashboard บนคอมพิวเตอร์ของคุณได้ทันทีครับ:\n"
+                    f"🔗 {base_url}/dashboard"
+                )
+            )
+            await reply_message(event.reply_token, [msg])
+            return
 
         # คำสั่งลัดดูสรุป / Dashboard
         if text in ["สรุป", "สรุปวันนี้", "วันนี้"]:
@@ -1452,11 +1707,12 @@ async def handle_line_event(event: Any, session: AsyncSession, base_url: str):
             await reply_message(event.reply_token, [FlexMessage(alt_text="สรุปยอดเดือนนี้", contents=flex)])
             return
 
-        if lower_text in ["dashboard", "แดชบอร์ด", "เว็บ"]:
-            msg = TextMessage(
-                text=f"📊 คุณสามารถเปิดดู Web Dashboard สรุปภาพรวมและสถิติการเงินได้ที่ลิงก์นี้ครับ:\n\n🔗 {dashboard_url}"
-            )
-            await reply_message(event.reply_token, [msg])
+        if lower_text in ["dashboard", "แดชบอร์ด", "เว็บ", "ดูเว็บ"]:
+            display_name = current_user.display_name if current_user else "คุณ"
+            flex = create_dashboard_link_flex(display_name, dashboard_url)
+            await reply_message(event.reply_token, [
+                FlexMessage(alt_text="📊 ลิงก์เข้าสู่ระบบ Dashboard ส่วนตัวของคุณ", contents=flex)
+            ])
             return
 
         if text in ["ยอดยกมา", "บันทึกยอดยกมา", "เงินตั้งต้น", "ยอดยกมาเริ่มต้น"]:

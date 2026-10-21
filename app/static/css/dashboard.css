@@ -2141,3 +2141,93 @@ html, body {
     }
 }
 
+/* ==========================================================================
+   MULTI-USER PROFILE & AUTHENTICATION WIDGET
+   ========================================================================== */
+
+.user-profile-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    background: rgba(18, 25, 41, 0.85);
+    border: 1px solid rgba(56, 189, 248, 0.25);
+    border-radius: var(--radius-full);
+    padding: 4px 12px 4px 6px;
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.2);
+}
+
+.user-avatar-mini {
+    width: 28px;
+    height: 28px;
+    border-radius: 50%;
+    object-fit: cover;
+    border: 1.5px solid var(--primitive-cyan-500);
+}
+
+.user-avatar-placeholder {
+    width: 28px;
+    height: 28px;
+    border-radius: 50%;
+    background: rgba(56, 189, 248, 0.15);
+    border: 1.5px solid rgba(56, 189, 248, 0.4);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 0.85rem;
+    color: var(--primitive-cyan-400);
+}
+
+.user-info-text {
+    display: flex;
+    flex-direction: column;
+    line-height: 1.1;
+}
+
+.user-name-label {
+    font-size: 0.82rem;
+    font-weight: 600;
+    color: #F8FAFC;
+    max-width: 120px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.user-role-badge {
+    font-size: 0.68rem;
+    color: var(--primitive-cyan-400);
+    font-weight: 500;
+}
+
+.user-role-badge.admin {
+    color: var(--primitive-amber-400);
+}
+
+.btn-logout-mini {
+    background: transparent;
+    border: none;
+    color: #94A3B8;
+    cursor: pointer;
+    padding: 4px;
+    border-radius: 6px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    transition: all 0.15s ease;
+}
+
+.btn-logout-mini:hover {
+    color: var(--primitive-rose-400);
+    background: rgba(244, 63, 94, 0.12);
+}
+
+.btn-login-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 0.85rem;
+    font-weight: 600;
+    padding: 8px 16px;
+    border-radius: var(--radius-full);
+}
+
