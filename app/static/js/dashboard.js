@@ -1811,43 +1811,63 @@ function logDiagConsole(level, message) {
 }
 
 function switchMainTab(targetTab) {
-    if (targetTab !== 'finance' && targetTab !== 'health') targetTab = 'finance';
+    if (targetTab !== 'finance' && targetTab !== 'health' && targetTab !== 'manual') targetTab = 'finance';
     currentMainTab = targetTab;
 
     const tabBtnFinance = document.getElementById('tabBtnFinance');
     const tabBtnBotHealth = document.getElementById('tabBtnBotHealth');
+    const tabBtnManual = document.getElementById('tabBtnManual');
     const tabPanelFinance = document.getElementById('tabPanelFinance');
     const tabPanelBotHealth = document.getElementById('tabPanelBotHealth');
+    const tabPanelManual = document.getElementById('tabPanelManual');
+
+    // Reset active classes
+    if (tabBtnFinance) {
+        tabBtnFinance.classList.remove('active');
+        tabBtnFinance.setAttribute('aria-selected', 'false');
+    }
+    if (tabBtnBotHealth) {
+        tabBtnBotHealth.classList.remove('active');
+        tabBtnBotHealth.setAttribute('aria-selected', 'false');
+    }
+    if (tabBtnManual) {
+        tabBtnManual.classList.remove('active');
+        tabBtnManual.setAttribute('aria-selected', 'false');
+    }
+
+    if (tabPanelFinance) tabPanelFinance.style.display = 'none';
+    if (tabPanelBotHealth) tabPanelBotHealth.style.display = 'none';
+    if (tabPanelManual) tabPanelManual.style.display = 'none';
 
     if (targetTab === 'health') {
-        if (tabBtnFinance) {
-            tabBtnFinance.classList.remove('active');
-            tabBtnFinance.setAttribute('aria-selected', 'false');
-        }
         if (tabBtnBotHealth) {
             tabBtnBotHealth.classList.add('active');
             tabBtnBotHealth.setAttribute('aria-selected', 'true');
         }
-        if (tabPanelFinance) tabPanelFinance.style.display = 'none';
         if (tabPanelBotHealth) tabPanelBotHealth.style.display = 'block';
 
         if (window.location.hash !== '#health') {
             history.replaceState(null, '', '#health');
         }
         loadBotHealthData(false);
-    } else {
-        if (tabBtnBotHealth) {
-            tabBtnBotHealth.classList.remove('active');
-            tabBtnBotHealth.setAttribute('aria-selected', 'false');
+    } else if (targetTab === 'manual') {
+        if (tabBtnManual) {
+            tabBtnManual.classList.add('active');
+            tabBtnManual.setAttribute('aria-selected', 'true');
         }
+        if (tabPanelManual) tabPanelManual.style.display = 'block';
+
+        if (window.location.hash !== '#manual') {
+            history.replaceState(null, '', '#manual');
+        }
+    } else {
         if (tabBtnFinance) {
             tabBtnFinance.classList.add('active');
             tabBtnFinance.setAttribute('aria-selected', 'true');
         }
-        if (tabPanelBotHealth) tabPanelBotHealth.style.display = 'none';
         if (tabPanelFinance) tabPanelFinance.style.display = 'block';
 
-        if (window.location.hash === '#health') {
+        if (window.location.hash === '#health' || window.location.hash === '#manual') {
             history.replaceState(null, '', '#finance');
         }
     }
@@ -2032,7 +2052,9 @@ function renderBotHealthUI(data) {
 function initTabNavigation() {
     const tabBtnFinance = document.getElementById('tabBtnFinance');
     const tabBtnBotHealth = document.getElementById('tabBtnBotHealth');
+    const tabBtnManual = document.getElementById('tabBtnManual');
     const btnHeaderBotHealth = document.getElementById('btnHeaderBotHealth');
+    const btnHeaderManual = document.getElementById('btnHeaderManual');
 
     if (tabBtnFinance) {
         tabBtnFinance.addEventListener('click', () => switchMainTab('finance'));
@@ -2040,13 +2062,35 @@ function initTabNavigation() {
     if (tabBtnBotHealth) {
         tabBtnBotHealth.addEventListener('click', () => switchMainTab('health'));
     }
+    if (tabBtnManual) {
+        tabBtnManual.addEventListener('click', () => switchMainTab('manual'));
+    }
     if (btnHeaderBotHealth) {
         btnHeaderBotHealth.addEventListener('click', () => switchMainTab('health'));
     }
+    if (btnHeaderManual) {
+        btnHeaderManual.addEventListener('click', () => switchMainTab('manual'));
+    }
+
+    // Attach copy event listeners for interactive command chips & table buttons
+    document.querySelectorAll('.cmd-copy-chip, .btn-table-copy').forEach(btn => {
+        btn.addEventListener('click', (e) => {
+            const textToCopy = btn.getAttribute('data-copy');
+            if (textToCopy) {
+                navigator.clipboard.writeText(textToCopy).then(() => {
+                    showToast(`📋 คัดลอกคำสั่ง "${textToCopy}" เรียบร้อยแล้ว นำไปวางใน LINE ได้ทันที!`);
+                }).catch(() => {
+                    showToast(`คัดลอก: ${textToCopy}`);
+                });
+            }
+        });
+    });
 
     window.addEventListener('hashchange', () => {
         if (window.location.hash === '#health') {
             switchMainTab('health');
+        } else if (window.location.hash === '#manual') {
+            switchMainTab('manual');
         } else {
             switchMainTab('finance');
         }
@@ -2054,6 +2098,8 @@ function initTabNavigation() {
 
     if (window.location.hash === '#health') {
         switchMainTab('health');
+    } else if (window.location.hash === '#manual') {
+        switchMainTab('manual');
     }
 }
 

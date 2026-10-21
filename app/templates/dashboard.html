@@ -78,6 +78,11 @@
                     <span>📄 สรุปปิดเดือน (PDF)</span>
                 </a>
 
+                <button id="btnHeaderManual" class="btn btn-secondary" title="เปิดดูคู่มือการใช้งานระบบ User Manual">
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"></path><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"></path></svg>
+                    <span>📘 คู่มือการใช้งาน</span>
+                </button>
+
                 <button id="btnTestPush" class="btn btn-secondary" title="ทดสอบยิง Flex Message สรุปเข้า LINE ของคุณทันที">
                     <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"></path><path d="M13.73 21a2 2 0 0 1-3.46 0"></path></svg>
                     <span>ทดสอบ Push LINE</span>
@@ -107,6 +112,10 @@
                     <span class="chip-dot-pulse"></span>
                     <span id="tabChipQuotaVal">กำลังโหลด...</span>
                 </span>
+            </button>
+            <button class="nav-tab-btn" id="tabBtnManual" role="tab" aria-selected="false" aria-controls="tabPanelManual" data-target="manual">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"></path><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"></path></svg>
+                <span>📘 คู่มือการใช้งาน (User Manual)</span>
             </button>
         </nav>
 
@@ -796,6 +805,342 @@
             </section>
 
         </div> <!-- /tabPanelBotHealth -->
+
+        <!-- Tab 3: User Manual Panel -->
+        <div id="tabPanelManual" class="tab-panel" role="tabpanel" aria-labelledby="tabBtnManual" style="display: none;">
+            <div class="manual-container">
+                <!-- Hero Header -->
+                <div class="manual-hero card">
+                    <div class="manual-hero-content">
+                        <div class="manual-badge">📘 USER MANUAL & CHEATSHEET</div>
+                        <h2 class="manual-title">คู่มือการใช้งานระบบ Money Tracker AI</h2>
+                        <p class="manual-subtitle">
+                            ผู้ช่วยบันทึกรายรับ-รายจ่ายอัจฉริยะผ่าน LINE และเว็บแดชบอร์ดส่วนบุคคล บันทึกง่ายด้วยภาษาพูด สแกนสลิปโอนเงินอัตโนมัติ พร้อมวิเคราะห์สถานะการเงินของคุณแบบ Real-time
+                        </p>
+                        <div class="manual-quick-jumps">
+                            <a href="#manualSecStart" class="jump-chip">🚀 เริ่มต้นใช้งาน</a>
+                            <a href="#manualSecRecord" class="jump-chip">💬 วิธีบันทึก</a>
+                            <a href="#manualSecCommands" class="jump-chip">⌨️ คำสั่งลัด</a>
+                            <a href="#manualSecPC" class="jump-chip">💻 ล็อกอินบน PC</a>
+                            <a href="#manualSecFeatures" class="jump-chip">📊 ฟังก์ชันแดชบอร์ด</a>
+                            <a href="#manualSecFaq" class="jump-chip">❓ คำถามที่พบบ่อย</a>
+                            <button type="button" class="jump-chip print-btn" onclick="window.print()">
+                                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 6 2 18 2 18 9"></polyline><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"></path><rect x="6" y="14" width="12" height="8"></rect></svg>
+                                <span>🖨️ พิมพ์คู่มือนี้</span>
+                            </button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Interactive Quick Commands -->
+                <div class="manual-section card" id="manualSecCommands">
+                    <div class="section-header-compact">
+                        <h3 class="section-title">⌨️ กล่องคำสั่งลัดที่ใช้บ่อย (คลิกที่คำสั่งเพื่อคัดลอก)</h3>
+                        <span class="section-desc">แตะหรือคลิกที่คำสั่ง เพื่อคัดลอกข้อความนำไปส่งใน LINE ได้ทันที</span>
+                    </div>
+                    <div class="command-chips-grid">
+                        <button class="cmd-copy-chip" data-copy="เงินตั้งต้น 15000" title="คลิกเพื่อคัดลอก">
+                            <span class="cmd-badge">ตั้งยอด</span>
+                            <span class="cmd-text">เงินตั้งต้น 15000</span>
+                            <span class="copy-icon">📋</span>
+                        </button>
+                        <button class="cmd-copy-chip" data-copy="รหัส pc" title="คลิกเพื่อคัดลอก">
+                            <span class="cmd-badge">เข้าสู่ระบบ</span>
+                            <span class="cmd-text">รหัส pc</span>
+                            <span class="copy-icon">📋</span>
+                        </button>
+                        <button class="cmd-copy-chip" data-copy="สรุปวันนี้" title="คลิกเพื่อคัดลอก">
+                            <span class="cmd-badge">ดูสรุป</span>
+                            <span class="cmd-text">สรุปวันนี้</span>
+                            <span class="copy-icon">📋</span>
+                        </button>
+                        <button class="cmd-copy-chip" data-copy="สรุปเดือนนี้" title="คลิกเพื่อคัดลอก">
+                            <span class="cmd-badge">ดูสรุป</span>
+                            <span class="cmd-text">สรุปเดือนนี้</span>
+                            <span class="copy-icon">📋</span>
+                        </button>
+                        <button class="cmd-copy-chip" data-copy="ข้าวเที่ยง 65" title="คลิกเพื่อคัดลอก">
+                            <span class="cmd-badge">รายจ่าย</span>
+                            <span class="cmd-text">ข้าวเที่ยง 65</span>
+                            <span class="copy-icon">📋</span>
+                        </button>
+                        <button class="cmd-copy-chip" data-copy="เงินเดือนเข้า 45000" title="คลิกเพื่อคัดลอก">
+                            <span class="cmd-badge">รายรับ</span>
+                            <span class="cmd-text">เงินเดือนเข้า 45000</span>
+                            <span class="copy-icon">📋</span>
+                        </button>
+                        <button class="cmd-copy-chip" data-copy="ยกเลิก" title="คลิกเพื่อคัดลอก">
+                            <span class="cmd-badge danger">ลบล่าสุด</span>
+                            <span class="cmd-text">ยกเลิก</span>
+                            <span class="copy-icon">📋</span>
+                        </button>
+                        <button class="cmd-copy-chip" data-copy="ตั้งงบ 20000" title="คลิกเพื่อคัดลอก">
+                            <span class="cmd-badge warning">คุมงบ</span>
+                            <span class="cmd-text">ตั้งงบ 20000</span>
+                            <span class="copy-icon">📋</span>
+                        </button>
+                        <button class="cmd-copy-chip" data-copy="ออมเงิน" title="คลิกเพื่อคัดลอก">
+                            <span class="cmd-badge">กระปุก</span>
+                            <span class="cmd-text">ออมเงิน</span>
+                            <span class="copy-icon">📋</span>
+                        </button>
+                        <button class="cmd-copy-chip" data-copy="บิล" title="คลิกเพื่อคัดลอก">
+                            <span class="cmd-badge">แจ้งเตือน</span>
+                            <span class="cmd-text">บิล</span>
+                            <span class="copy-icon">📋</span>
+                        </button>
+                        <button class="cmd-copy-chip" data-copy="dashboard" title="คลิกเพื่อคัดลอก">
+                            <span class="cmd-badge">ลิงก์เว็บ</span>
+                            <span class="cmd-text">dashboard</span>
+                            <span class="copy-icon">📋</span>
+                        </button>
+                    </div>
+                </div>
+
+                <!-- 4 Steps Workflow Cards -->
+                <div class="manual-steps-grid">
+                    <!-- Step 1 -->
+                    <div class="step-card card" id="manualSecStart">
+                        <div class="step-num-badge">1</div>
+                        <h4 class="step-title">เริ่มต้นระบบ & ตั้งเงินตั้งต้น</h4>
+                        <p class="step-desc">
+                            เพียงแค่แอด LINE Bot ระบบจะทำการลงทะเบียนให้อัตโนมัติทันที ไม่ต้องกรอกใบสมัคร
+                        </p>
+                        <div class="step-box highlight">
+                            <div class="box-label">💡 ก้าวแรกที่แนะนำ:</div>
+                            <p>พิมพ์บอกยอดเงินคงเหลือปัจจุบันในบัญชีหรือกระเป๋าของคุณ เพื่อใช้เป็นฐานเงินคงเหลือสุทธิ เช่น:</p>
+                            <code>เงินตั้งต้น 15000</code> หรือ <code>ยอดยกมา 25000</code>
+                        </div>
+                    </div>
+
+                    <!-- Step 2 -->
+                    <div class="step-card card" id="manualSecRecord">
+                        <div class="step-num-badge">2</div>
+                        <h4 class="step-title">วิธีบันทึกรายวัน (ข้อความ & สลิป)</h4>
+                        <p class="step-desc">
+                            บันทึกได้สะดวกรวดเร็ว ทั้งพิมพ์ภาษาพูดธรรมชาติ หรือส่งภาพสลิปโอนเงิน
+                        </p>
+                        <div class="step-box">
+                            <div class="box-label">📱 พิมพ์ข้อความภาษาพูด:</div>
+                            <ul>
+                                <li><code>กาแฟสตาร์บัคส์ 160</code> (AI จำแนกเป็นรายจ่าย/อาหาร)</li>
+                                <li><code>เติมน้ำมัน 800</code> (AI จำแนกเป็นเดินทาง)</li>
+                                <li><code>เงินเดือนออก 45000</code> (AI จำแนกเป็นรายรับ)</li>
+                            </ul>
+                        </div>
+                        <div class="step-box">
+                            <div class="box-label">🧾 ส่งภาพสลิปโอนเงิน (OCR):</div>
+                            <p>โอนเงินเสร็จ ส่งรูปสลิปเข้า LINE ได้ทันที AI จะสกัดยอดเงิน หมวดหมู่ ธนาคาร และตรวจจับสลิปซ้ำให้อัตโนมัติ</p>
+                        </div>
+                    </div>
+
+                    <!-- Step 3 -->
+                    <div class="step-card card" id="manualSecPC">
+                        <div class="step-num-badge">3</div>
+                        <h4 class="step-title">การเข้าใช้งานบน PC & มือถือ</h4>
+                        <p class="step-desc">
+                            ดูภาพรวมการเงินผ่านเว็บแดชบอร์ดส่วนตัวได้ทุกที่ ทุกอุปกรณ์
+                        </p>
+                        <div class="step-box">
+                            <div class="box-label">📱 บนมือถือ:</div>
+                            <p>พิมพ์ <code>เว็บ</code> หรือ <code>dashboard</code> ใน LINE แล้วแตะปุ่ม "เปิดแดชบอร์ด" เข้าสู่ระบบให้อัตโนมัติ</p>
+                        </div>
+                        <div class="step-box highlight">
+                            <div class="box-label">💻 บนคอมพิวเตอร์ (PC):</div>
+                            <p>1. เปิดหน้าเว็บแดชบอร์ดบนคอมพิวเตอร์<br>
+                            2. พิมพ์ <code>รหัส pc</code> หรือ <code>login</code> ใน LINE<br>
+                            3. นำรหัส PIN 6 หลักมากรอกบนหน้าเว็บ (รหัสมีอายุ 5 นาที ปลอดภัย 100%)</p>
+                        </div>
+                    </div>
+
+                    <!-- Step 4 -->
+                    <div class="step-card card" id="manualSecFeatures">
+                        <div class="step-num-badge">4</div>
+                        <h4 class="step-title">ฟังก์ชันวิเคราะห์การเงินขั้นสูง</h4>
+                        <p class="step-desc">
+                            วางแผนและคุมวินัยทางการเงินอย่างมีประสิทธิภาพ
+                        </p>
+                        <div class="step-box">
+                            <div class="box-label">🎯 คุมงบประมาณรายวัน:</div>
+                            <p>ระบบคำนวณเงินคงเหลือตามงบ และแนะนำโควตาการใช้จ่ายเฉลี่ยต่อวันที่เหลือในเดือน</p>
+                        </div>
+                        <div class="step-box">
+                            <div class="box-label">🐷 หยอดกระปุก & เตือนบิล:</div>
+                            <p>ตั้งเป้าหมายเงินออมพร้อมแถบความคืบหน้า และบันทึกบิลประจำเดือนเพื่อให้บอทเตือนล่วงหน้า</p>
+                        </div>
+                        <div class="step-box">
+                            <div class="box-label">📄 สรุปปิดเดือน (PDF):</div>
+                            <p>ออกรายงาน Statement รายเดือนพร้อมเกรดทางการเงิน A/B/C พิมพ์หรือเซฟ PDF ได้ทันที</p>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Notifications & Automated Digest Section -->
+                <div class="manual-section card">
+                    <div class="section-header-compact">
+                        <h3 class="section-title">🔔 ระบบแจ้งเตือนและสรุปผลอัจฉริยะ</h3>
+                        <span class="section-desc">ผู้ช่วยคอยเตือนและสรุปวินัยการเงินของคุณอย่างสม่ำเสมอ</span>
+                    </div>
+                    <div class="notification-cards-grid">
+                        <div class="noti-info-card">
+                            <div class="noti-icon">🌙</div>
+                            <div class="noti-content">
+                                <div class="noti-title">สรุปรายจ่ายช่วงค่ำ (Evening Nudge)</div>
+                                <div class="noti-time">ทุกวัน เวลา 20:00 น.</div>
+                                <p class="noti-desc">แจ้งเตือนยอดรวมรายจ่ายของวัน พร้อมชวนเช็คว่ามีรายการตกหล่นที่ยังไม่ได้บันทึกหรือไม่</p>
+                            </div>
+                        </div>
+                        <div class="noti-info-card">
+                            <div class="noti-icon">📅</div>
+                            <div class="noti-content">
+                                <div class="noti-title">สรุปประจำสัปดาห์ (Weekly Monday Digest)</div>
+                                <div class="noti-time">ทุกวันจันทร์ เวลา 08:00 น.</div>
+                                <p class="noti-desc">เปรียบเทียบยอดใช้จ่ายสัปดาห์ที่แล้วกับสัปดาห์ก่อนหน้า เพื่อให้คุณวางแผนรับมือสัปดาห์ใหม่ได้อย่างมั่นใจ</p>
+                            </div>
+                        </div>
+                        <div class="noti-info-card">
+                            <div class="noti-icon">🏆</div>
+                            <div class="noti-content">
+                                <div class="noti-title">การ์ดสรุปปิดงบประจำเดือน (Monthly Wrap-up)</div>
+                                <div class="noti-time">ทุกสิ้นเดือน</div>
+                                <p class="noti-desc">ส่ง Flex Card ปิดงบประจำเดือน พร้อมคิดอัตราการออม (Savings Rate) และให้เกรดวินัยการเงิน A/B/C</p>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Comprehensive Commands Table -->
+                <div class="manual-section card">
+                    <div class="section-header-compact">
+                        <h3 class="section-title">📋 สรุปตารางคำสั่งแชททั้งหมด</h3>
+                        <span class="section-desc">คำสั่งที่สามารถพิมพ์ส่งในแชท LINE ได้ตลอด 24 ชั่วโมง</span>
+                    </div>
+                    <div class="table-responsive">
+                        <table class="manual-table">
+                            <thead>
+                                <tr>
+                                    <th>คำสั่งที่พิมพ์</th>
+                                    <th>ประเภท</th>
+                                    <th>การทำงานและผลลัพธ์</th>
+                                    <th>คัดลอก</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <tr>
+                                    <td><code>เงินตั้งต้น [ยอดเงิน]</code></td>
+                                    <td><span class="table-tag primary">ตั้งค่า</span></td>
+                                    <td>บันทึกยอดยกมา / เงินคงเหลือเริ่มต้นระบบ เช่น <code>เงินตั้งต้น 15000</code></td>
+                                    <td><button class="btn-table-copy" data-copy="เงินตั้งต้น 15000">คัดลอก</button></td>
+                                </tr>
+                                <tr>
+                                    <td><code>รหัส pc</code> หรือ <code>login</code></td>
+                                    <td><span class="table-tag primary">ความปลอดภัย</span></td>
+                                    <td>ขอรหัส PIN 6 หลักสำหรับล็อกอินเข้า Dashboard บนคอมพิวเตอร์ (อายุ 5 นาที)</td>
+                                    <td><button class="btn-table-copy" data-copy="รหัส pc">คัดลอก</button></td>
+                                </tr>
+                                <tr>
+                                    <td><code>สรุป</code> หรือ <code>วันนี้</code></td>
+                                    <td><span class="table-tag info">รายงาน</span></td>
+                                    <td>ดูสรุปรายรับ-รายจ่าย ยอดคงเหลือ และหมวดหมู่ที่ใช้เงินมากที่สุดของวันนี้</td>
+                                    <td><button class="btn-table-copy" data-copy="สรุปวันนี้">คัดลอก</button></td>
+                                </tr>
+                                <tr>
+                                    <td><code>เดือนนี้</code></td>
+                                    <td><span class="table-tag info">รายงาน</span></td>
+                                    <td>ดูสรุปภาพรวมรายรับ รายจ่าย และงบประมาณคงเหลือของเดือนปัจจุบัน</td>
+                                    <td><button class="btn-table-copy" data-copy="สรุปเดือนนี้">คัดลอก</button></td>
+                                </tr>
+                                <tr>
+                                    <td><code>ยกเลิก</code> หรือ <code>undo</code></td>
+                                    <td><span class="table-tag danger">จัดการ</span></td>
+                                    <td>ลบรายการล่าสุดที่เพิ่งบันทึกไปทันที (กรณีบันทึกผิดพลาด)</td>
+                                    <td><button class="btn-table-copy" data-copy="ยกเลิก">คัดลอก</button></td>
+                                </tr>
+                                <tr>
+                                    <td><code>ตั้งงบ [ยอดเงิน]</code></td>
+                                    <td><span class="table-tag warning">งบประมาณ</span></td>
+                                    <td>กำหนดงบรายจ่ายประจำเดือน เช่น <code>ตั้งงบ 20000</code></td>
+                                    <td><button class="btn-table-copy" data-copy="ตั้งงบ 20000">คัดลอก</button></td>
+                                </tr>
+                                <tr>
+                                    <td><code>ออมเงิน</code></td>
+                                    <td><span class="table-tag success">เงินออม</span></td>
+                                    <td>เปิดดูรายการเป้าหมายเงินออม และความคืบหน้าการหยอดกระปุก</td>
+                                    <td><button class="btn-table-copy" data-copy="ออมเงิน">คัดลอก</button></td>
+                                </tr>
+                                <tr>
+                                    <td><code>บิล</code></td>
+                                    <td><span class="table-tag warning">บิล</span></td>
+                                    <td>เปิดดูรายการบิลประจำเดือนและวันที่ครบกำหนดชำระ</td>
+                                    <td><button class="btn-table-copy" data-copy="บิล">คัดลอก</button></td>
+                                </tr>
+                                <tr>
+                                    <td><code>dashboard</code> หรือ <code>เว็บ</code></td>
+                                    <td><span class="table-tag info">ลิงก์ตรง</span></td>
+                                    <td>รับการ์ดลิงก์ Magic Token สำหรับเปิดเข้า Dashboard บนมือถือโดยไม่ต้องใส่รหัส</td>
+                                    <td><button class="btn-table-copy" data-copy="dashboard">คัดลอก</button></td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+
+                <!-- FAQ Accordion -->
+                <div class="manual-section card" id="manualSecFaq">
+                    <div class="section-header-compact">
+                        <h3 class="section-title">❓ คำถามที่พบบ่อย (FAQ)</h3>
+                        <span class="section-desc">คำตอบสำหรับข้อสงสัยที่พบบ่อยในการใช้งาน</span>
+                    </div>
+                    <div class="faq-list">
+                        <details class="faq-item" open>
+                            <summary class="faq-question">
+                                <span>ผู้ใช้คนอื่นจะเห็นข้อมูลการเงินของฉันหรือไม่?</span>
+                                <span class="faq-chevron">▾</span>
+                            </summary>
+                            <div class="faq-answer">
+                                <strong>ไม่เห็นเด็ดขาดครับ (Strict Data Isolation):</strong> ระบบออกแบบให้แยกฐานข้อมูลของผู้ใช้งานแต่ละท่านออกจากกัน 100% ตาม LINE User ID ทำให้ผู้ใช้แต่ละคนมองเห็นและจัดการได้เฉพาะข้อมูลส่วนตัวของตนเองเท่านั้น
+                            </div>
+                        </details>
+                        <details class="faq-item">
+                            <summary class="faq-question">
+                                <span>หากเผลอบันทึกรายการผิด จะแก้ไขอย่างไร?</span>
+                                <span class="faq-chevron">▾</span>
+                            </summary>
+                            <div class="faq-answer">
+                                หากเพิ่งบันทึก สามารถพิมพ์คำว่า <code>ยกเลิก</code> ใน LINE ได้ทันที หรือกดปุ่ม <code>[🔄 เปลี่ยนหมวด]</code> บนการ์ดใบเสร็จ หรือเข้าไปแก้ไข/ลบรายการในตารางประวัติบนหน้าเว็บแดชบอร์ดนี้ได้ตลอดเวลาครับ
+                            </div>
+                        </details>
+                        <details class="faq-item">
+                            <summary class="faq-question">
+                                <span>สามารถบันทึกรายการย้อนหลังได้หรือไม่?</span>
+                                <span class="faq-chevron">▾</span>
+                            </summary>
+                            <div class="faq-answer">
+                                ทำได้ครับ สามารถพิมพ์ระบุวันเวลาในข้อความแชท เช่น <code>เมื่อวานกินบุฟเฟต์ 599</code> หรือ <code>วันที่ 15 ซื้อของเข้าบ้าน 1200</code> หรือกดปุ่ม <strong>"เพิ่มรายการ"</strong> บนแดชบอร์ดเพื่อเลือกวันที่ย้อนหลังได้ตามต้องการ
+                            </div>
+                        </details>
+                        <details class="faq-item">
+                            <summary class="faq-question">
+                                <span>ถ้าส่งรูปภาพที่ไม่ใช่สลิปธนาคาร บอทจะบันทึกหรือไม่?</span>
+                                <span class="faq-chevron">▾</span>
+                            </summary>
+                            <div class="faq-answer">
+                                AI จะตรวจสอบรูปภาพอย่างละเอียด หากพบว่าไม่ใช่สลิปโอนเงินธนาคาร บอทจะแจ้งเตือนว่าไม่พบข้อมูลสลิปที่ถูกต้อง และจะไม่บันทึกรายการใดๆ เข้าสู่ระบบเพื่อป้องกันข้อมูลผิดเพี้ยน
+                            </div>
+                        </details>
+                        <details class="faq-item">
+                            <summary class="faq-question">
+                                <span>ล็อกอินด้วยรหัส PIN บนคอมพิวเตอร์ค้างไว้ได้นานแค่ไหน?</span>
+                                <span class="faq-chevron">▾</span>
+                            </summary>
+                            <div class="faq-answer">
+                                เมื่อยืนยัน PIN สำเร็จแล้ว เบราว์เซอร์บนคอมพิวเตอร์ของคุณจะจดจำสิทธิ์การใช้งานไว้ คุณสามารถเปิดเข้ามาดูได้ตลอดโดยไม่ต้องขอรหัสใหม่ทุกครั้ง เว้นแต่คุณจะกดปุ่ม "ออกจากระบบ" หรือล้างประวัติคุกกี้ของเบราว์เซอร์
+                            </div>
+                        </details>
+                    </div>
+                </div>
+            </div>
+        </div> <!-- /tabPanelManual -->
     </div> <!-- /app-container -->
 
     <!-- Slip Image Preview Modal -->
