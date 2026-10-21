@@ -41,42 +41,46 @@ async def get_or_create_user(
     is_admin = bool(settings.LINE_ADMIN_USER_ID and user_id == settings.LINE_ADMIN_USER_ID)
     is_created = False
 
-    if user is None:
-        user = User(
-            id=user_id,
-            display_name=display_name or "ผู้ใช้งาน",
-            picture_url=picture_url or "",
-            role="admin" if is_admin else "user",
-            auth_token=generate_secure_token(),
-            last_active_at=now
-        )
-        session.add(user)
-        await session.commit()
-        await session.refresh(user)
-        is_created = True
-        logger.info(f"Auto-registered new user: {user.display_name} ({user.id}) [role={user.role}]")
-    else:
-        # อัปเดตข้อมูลล่าสุดถ้ามีการเปลี่ยนแปลง
-        updated = False
-        if display_name and user.display_name != display_name:
-            user.display_name = display_name
-            updated = True
-        if picture_url and user.picture_url != picture_url:
-            user.picture_url = picture_url
-            updated = True
-        if not user.auth_token:
-            user.auth_token = generate_secure_token()
-            updated = True
-        if is_admin and user.role != "admin":
-            user.role = "admin"
-            updated = True
-
-        user.last_active_at = now
-        await session.commit()
-        if updated:
+    try:
+        if user is None:
+            user = User(
+                id=user_id,
+                display_name=display_name or "ผู้ใช้งาน",
+                picture_url=picture_url or "",
+                role="admin" if is_admin else "user",
+                auth_token=generate_secure_token(),
+                last_active_at=now
+            )
+            session.add(user)
+            await session.commit()
             await session.refresh(user)
+            is_created = True
+            logger.info(f"Auto-registered new user: {user.display_name} ({user.id}) [role={user.role}]")
+        else:
+            # อัปเดตข้อมูลล่าสุดถ้ามีการเปลี่ยนแปลง
+            updated = False
+            if display_name and user.display_name != display_name:
+                user.display_name = display_name
+                updated = True
+            if picture_url and user.picture_url != picture_url:
+                user.picture_url = picture_url
+                updated = True
+            if not user.auth_token:
+                user.auth_token = generate_secure_token()
+                updated = True
+            if is_admin and user.role != "admin":
+                user.role = "admin"
+                updated = True
 
-    return user, is_created
+            user.last_active_at = now
+            await session.commit()
+            if updated:
+                await session.refresh(user)
+
+        return user, is_created
+    except Exception as e:
+        await session.rollback()
+        raise e
 
 async def get_user_by_token(session: AsyncSession, token: str) -> Optional[User]:
     """ค้นหาผู้ใช้จาก Magic Token"""

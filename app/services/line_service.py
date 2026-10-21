@@ -1642,6 +1642,10 @@ async def handle_line_event(event: Any, session: AsyncSession, base_url: str):
             )
         except Exception as e:
             logger.warning(f"Auto-registration error for {user_id}: {e}")
+            try:
+                await session.rollback()
+            except Exception:
+                pass
 
     # กำหนด Dashboard URL ส่วนตัวที่มี Magic Token ของผู้ใช้นั้นๆ
     if current_user and current_user.auth_token:
@@ -1669,17 +1673,27 @@ async def handle_line_event(event: Any, session: AsyncSession, base_url: str):
 
         # คำสั่งขอรหัสผ่านสำหรับเข้าสู่ระบบบน PC
         if lower_text in ["pc", "รหัส pc", "รหัสเว็บ", "ขอรหัส pc", "ขอรหัสเว็บ", "login pc", "login", "รหัส", "ขอรหัส"]:
-            pin = await user_service.generate_pc_login_pin(session, user_id)
-            msg = TextMessage(
-                text=(
-                    f"🔐 รหัสเข้าสู่ระบบบน PC ของคุณคือ:\n\n"
-                    f"👉  {pin}  👈\n\n"
-                    f"⏳ รหัสนี้มีอายุ 5 นาที\n"
-                    f"ให้นำรหัส 6 หลักนี้ไปกรอกบนหน้าเว็บ Dashboard บนคอมพิวเตอร์ของคุณได้ทันทีครับ:\n"
-                    f"🔗 {base_url}/dashboard"
+            try:
+                pin = await user_service.generate_pc_login_pin(session, user_id)
+                msg = TextMessage(
+                    text=(
+                        f"🔐 รหัสเข้าสู่ระบบบน PC ของคุณคือ:\n\n"
+                        f"👉  {pin}  👈\n\n"
+                        f"⏳ รหัสนี้มีอายุ 5 นาที\n"
+                        f"ให้นำรหัส 6 หลักนี้ไปกรอกบนหน้าเว็บ Dashboard บนคอมพิวเตอร์ของคุณได้ทันทีครับ:\n"
+                        f"🔗 {base_url}/dashboard"
+                    )
                 )
-            )
-            await reply_message(event.reply_token, [msg])
+                await reply_message(event.reply_token, [msg])
+            except Exception as e:
+                logger.error(f"Error generating PC login PIN for {user_id}: {e}", exc_info=True)
+                try:
+                    await session.rollback()
+                except Exception:
+                    pass
+                await reply_message(event.reply_token, [
+                    TextMessage(text="❌ ขออภัยครับ ไม่สามารถสร้างรหัสเข้าสู่ระบบได้ในขณะนี้ กรุณาลองใหม่อีกครั้ง")
+                ])
             return
 
         # คำสั่งลัดดูสรุป / Dashboard

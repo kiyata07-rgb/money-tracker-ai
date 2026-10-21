@@ -156,7 +156,7 @@ class SlipImage(Base):
     created_at = Column(DateTime(timezone=True), server_default=func.now())
 
 class User(Base):
-    __tablename__ = "users"
+    __tablename__ = "money_tracker_users"
 
     id = Column(String(100), primary_key=True, index=True)  # LINE User ID (e.g. U50bdc...)
     display_name = Column(String(100), nullable=True)
