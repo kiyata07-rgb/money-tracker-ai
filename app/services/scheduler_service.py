@@ -40,6 +40,9 @@ async def send_weekly_summary_to_admin():
 
 async def send_evening_nudge_to_admin():
     """ส่ง Push Message เตือนบันทึกรายจ่ายตอน 21:00 น. ทุกวัน"""
+    if not settings.ENABLE_EVENING_NUDGE:
+        logger.info("Evening nudge push skipped: ENABLE_EVENING_NUDGE is False.")
+        return
     admin_id = settings.LINE_ADMIN_USER_ID
     if not admin_id:
         return
@@ -82,19 +85,24 @@ def start_scheduler():
             id="weekly_summary_monday",
             replace_existing=True
         )
-        # 2. ตั้งเวลาเตือนก่อนนอนทุกวัน เวลา 21:00 น. (Daily Evening Nudge)
-        scheduler.add_job(
-            send_evening_nudge_to_admin,
-            trigger="cron",
-            hour=21,
-            minute=0,
-            id="evening_nudge_daily",
-            replace_existing=True
-        )
+        # 2. ตั้งเวลาเตือนก่อนนอนทุกวัน เวลา 21:00 น. (Daily Evening Nudge) ถ้าเปิดใช้งาน
+        if settings.ENABLE_EVENING_NUDGE:
+            scheduler.add_job(
+                send_evening_nudge_to_admin,
+                trigger="cron",
+                hour=21,
+                minute=0,
+                id="evening_nudge_daily",
+                replace_existing=True
+            )
+            logger.info("Scheduler started: Weekly summary & Evening nudge active.")
+        else:
+            logger.info("Scheduler started: Weekly summary active (Evening nudge disabled).")
         scheduler.start()
-        logger.info("Scheduler started: Weekly summary & Evening nudge active.")
     except Exception as e:
         logger.error(f"Failed to start scheduler: {e}", exc_info=True)
+
+_start_scheduler_fn = start_scheduler
 
 def shutdown_scheduler():
     """ปิดการทำงานของ Scheduler"""

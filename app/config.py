@@ -27,6 +27,7 @@ class Settings(BaseSettings):
     TIMEZONE: str = "Asia/Bangkok"
     DASHBOARD_PASSCODE: str = "1234"
     BASE_URL: str = "http://localhost:8000"
+    ENABLE_EVENING_NUDGE: bool = False
     # Storage
     STORAGE_DIR: str = str(BASE_DIR / "storage")
     SLIP_STORAGE_DIR: str = str(BASE_DIR / "storage" / "slips")

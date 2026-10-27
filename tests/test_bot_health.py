@@ -49,3 +49,37 @@ def test_test_ai_ping_endpoint():
         data = response.json()
         assert "status" in data
         assert "model" in data
+
+@pytest.mark.asyncio
+async def test_send_evening_nudge_disabled():
+    """ทดสอบว่าเมื่อ ENABLE_EVENING_NUDGE เป็น False จะไม่มีการส่ง Push Message"""
+    from unittest.mock import patch, AsyncMock
+    from app.services import scheduler_service
+    from app.config import settings
+
+    with patch.object(settings, "ENABLE_EVENING_NUDGE", False), \
+         patch("app.services.line_service.push_message", new_callable=AsyncMock) as mock_push:
+        await scheduler_service.send_evening_nudge_to_admin()
+        mock_push.assert_not_called()
+
+def test_start_scheduler_evening_nudge_toggle():
+    """ทดสอบว่า start_scheduler จะไม่เพิ่ม job 21:00 น. หาก ENABLE_EVENING_NUDGE เป็น False"""
+    from unittest.mock import patch
+    from app.services import scheduler_service
+    from app.config import settings
+
+    with patch.object(scheduler_service.scheduler, "add_job") as mock_add_job, \
+         patch.object(scheduler_service.scheduler, "start"), \
+         patch.object(settings, "ENABLE_EVENING_NUDGE", False):
+        scheduler_service._start_scheduler_fn()
+        job_ids = [call.kwargs.get("id") for call in mock_add_job.call_args_list]
+        assert "weekly_summary_monday" in job_ids
+        assert "evening_nudge_daily" not in job_ids
+
+    with patch.object(scheduler_service.scheduler, "add_job") as mock_add_job, \
+         patch.object(scheduler_service.scheduler, "start"), \
+         patch.object(settings, "ENABLE_EVENING_NUDGE", True):
+        scheduler_service._start_scheduler_fn()
+        job_ids = [call.kwargs.get("id") for call in mock_add_job.call_args_list]
+        assert "weekly_summary_monday" in job_ids
+        assert "evening_nudge_daily" in job_ids

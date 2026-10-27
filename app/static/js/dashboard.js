@@ -2042,7 +2042,13 @@ function renderBotHealthUI(data) {
         jobWeeklyNext.textContent = weeklyJob && weeklyJob.next_run_formatted ? weeklyJob.next_run_formatted : 'จันทร์ 08:00 น.';
     }
     if (jobEveningNext) {
-        jobEveningNext.textContent = eveningJob && eveningJob.next_run_formatted ? eveningJob.next_run_formatted : 'ทุกวัน 21:00 น.';
+        if (eveningJob && eveningJob.next_run_formatted) {
+            jobEveningNext.textContent = eveningJob.next_run_formatted;
+            jobEveningNext.className = 'job-next-pill';
+        } else {
+            jobEveningNext.textContent = 'ปิดใช้งาน';
+            jobEveningNext.className = 'badge';
+        }
     }
     if (ssePill && inb.sse_active_subscribers !== undefined) {
         ssePill.textContent = `${inb.sse_active_subscribers} แดชบอร์ดออนไลน์`;
@@ -2244,7 +2250,7 @@ function initBotHealthControls() {
 
 [ตารางงานอัตโนมัติ]
 - สรุปสัปดาห์: ทุกวันจันทร์ 08:00 น.
-- เช็คอินก่อนนอน: ทุกวัน 21:00 น.
+- เช็คอินก่อนนอน: ${eveningJob && eveningJob.next_run_formatted ? eveningJob.next_run_formatted : 'ปิดใช้งาน'}
 - Multi-user OCR: ระบบรองรับผู้ใช้งานหลายคนพร้อมแยกบัญชีเด็ดขาด
 ==============================================`;
 
