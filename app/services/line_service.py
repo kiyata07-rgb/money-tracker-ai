@@ -1288,7 +1288,189 @@ def create_receipt_success_flex(store_name: str, total_amount: float, items: Lis
     }
     return FlexContainer.from_dict(bubble)
 
-def create_budget_status_flex(status: Dict[str, Any], dashboard_url: str) -> FlexContainer:
+def create_batch_slip_summary_flex(
+    saved_txs: List[Transaction],
+    duplicate_count: int,
+    invalid_count: int,
+    dashboard_url: str,
+    financial_status: Optional[Dict[str, Any]] = None
+) -> FlexContainer:
+    """สร้าง LINE Flex Message สรุปการบันทึกสลิป/ใบเสร็จหลายใบพร้อมกัน (Batch Slip Summary)"""
+    total_amount = sum(tx.amount for tx in saved_txs)
+    saved_count = len(saved_txs)
+    tz = ZoneInfo(settings.TIMEZONE)
+    current_time_str = datetime.now(tz).strftime("%d/%m/%Y %H:%M น.")
+
+    body_contents = []
+
+    # แสดงรายการที่บันทึกสำเร็จ (สูงสุด 6 รายการ)
+    if saved_txs:
+        body_contents.append({
+            "type": "text",
+            "text": f"รายการที่บันทึกสำเร็จ ({saved_count} รายการ):",
+            "size": "xs",
+            "weight": "bold",
+            "color": "#64748B",
+            "margin": "xs"
+        })
+
+        for i, tx in enumerate(saved_txs[:6]):
+            short_note = (tx.note or tx.category)
+            if len(short_note) > 18:
+                short_note = short_note[:17] + "…"
+            type_sign = "+" if tx.type == "income" else "-"
+            amt_color = "#059669" if tx.type == "income" else "#DC2626"
+
+            body_contents.append({
+                "type": "box",
+                "layout": "horizontal",
+                "margin": "sm",
+                "contents": [
+                    {"type": "text", "text": f"{i+1}. {tx.category}", "size": "xxs", "color": "#0F172A", "weight": "bold", "flex": 4},
+                    {"type": "text", "text": short_note, "size": "xxs", "color": "#64748B", "flex": 5, "wrap": False},
+                    {"type": "text", "text": f"{type_sign}฿{tx.amount:,.2f}", "size": "xxs", "color": amt_color, "weight": "bold", "flex": 4, "align": "end"}
+                ]
+            })
+
+        if saved_count > 6:
+            body_contents.append({
+                "type": "text",
+                "text": f"+ อีก {saved_count - 6} รายการ (ดูทั้งหมดบนเว็บ)",
+                "size": "xxs",
+                "color": "#94A3B8",
+                "margin": "sm",
+                "align": "center"
+            })
+
+    # กล่องแจ้งเตือนสลิปซ้ำ
+    if duplicate_count > 0:
+        body_contents.append({
+            "type": "box",
+            "layout": "horizontal",
+            "backgroundColor": "#FEF3C7",
+            "cornerRadius": "6px",
+            "paddingAll": "8px",
+            "margin": "md",
+            "contents": [
+                {"type": "text", "text": f"⚠️ พบสลิปซ้ำ {duplicate_count} ใบ (ข้ามการบันทึก)", "size": "xxs", "color": "#92400E", "weight": "bold"}
+            ]
+        })
+
+    # กล่องแจ้งเตือนรูปที่ไม่ใช่สลิป
+    if invalid_count > 0:
+        body_contents.append({
+            "type": "box",
+            "layout": "horizontal",
+            "backgroundColor": "#F1F5F9",
+            "cornerRadius": "6px",
+            "paddingAll": "8px",
+            "margin": "xs",
+            "contents": [
+                {"type": "text", "text": f"📷 ภาพไม่ชัดเจน/ไม่ใช่สลิป {invalid_count} รูป", "size": "xxs", "color": "#475569"}
+            ]
+        })
+
+    # ข้อมูลสถานะการเงินคงเหลือ
+    if financial_status:
+        monthly_bal = financial_status.get("monthly_balance", 0.0)
+        budget_rem = financial_status.get("budget_remaining", 0.0)
+        bal_color = "#059669" if monthly_bal >= 0 else "#DC2626"
+        budget_color = "#0284C7" if budget_rem > 0 else "#DC2626"
+
+        body_contents.extend([
+            {"type": "separator", "margin": "md", "color": "#E2E8F0"},
+            {
+                "type": "box",
+                "layout": "horizontal",
+                "margin": "sm",
+                "contents": [
+                    {"type": "text", "text": "💰 เงินคงเหลือเดือนนี้", "size": "xxs", "color": "#64748B", "flex": 5},
+                    {"type": "text", "text": f"฿{monthly_bal:,.2f}", "size": "xxs", "color": bal_color, "weight": "bold", "flex": 5, "align": "end"}
+                ]
+            },
+            {
+                "type": "box",
+                "layout": "horizontal",
+                "margin": "xs",
+                "contents": [
+                    {"type": "text", "text": "🎯 งบประมาณคงเหลือ", "size": "xxs", "color": "#64748B", "flex": 5},
+                    {"type": "text", "text": f"฿{budget_rem:,.2f}", "size": "xxs", "color": budget_color, "weight": "bold", "flex": 5, "align": "end"}
+                ]
+            }
+        ])
+
+    bubble = {
+        "type": "bubble",
+        "size": "mega",
+        "header": {
+            "type": "box",
+            "layout": "vertical",
+            "backgroundColor": "#0F172A",
+            "paddingAll": "16px",
+            "contents": [
+                {
+                    "type": "box",
+                    "layout": "horizontal",
+                    "contents": [
+                        {"type": "text", "text": "🧾 BATCH OCR SUMMARY", "size": "xxs", "color": "#38BDF8", "weight": "bold", "flex": 7},
+                        {"type": "text", "text": current_time_str, "size": "xxxs", "color": "#94A3B8", "flex": 5, "align": "end"}
+                    ]
+                },
+                {
+                    "type": "text",
+                    "text": f"สแกนสำเร็จ {saved_count} รายการ",
+                    "size": "md",
+                    "color": "#FFFFFF",
+                    "weight": "bold",
+                    "margin": "sm"
+                },
+                {
+                    "type": "text",
+                    "text": f"-฿{total_amount:,.2f}" if total_amount > 0 else f"฿{total_amount:,.2f}",
+                    "weight": "bold",
+                    "size": "2xl",
+                    "color": "#F87171" if total_amount > 0 else "#34D399",
+                    "margin": "xs"
+                }
+            ]
+        },
+        "body": {
+            "type": "box",
+            "layout": "vertical",
+            "paddingAll": "16px",
+            "contents": body_contents
+        },
+        "footer": {
+            "type": "box",
+            "layout": "vertical",
+            "spacing": "sm",
+            "paddingAll": "14px",
+            "contents": [
+                {
+                    "type": "button",
+                    "style": "primary",
+                    "height": "sm",
+                    "color": "#0284C7",
+                    "action": {
+                        "type": "uri",
+                        "label": "📊 ดูรายการบน Dashboard",
+                        "uri": dashboard_url
+                    }
+                },
+                {
+                    "type": "button",
+                    "style": "secondary",
+                    "height": "sm",
+                    "action": {
+                        "type": "postback",
+                        "label": "❌ ยกเลิกรายการล่าสุด",
+                        "data": "action=undo_last"
+                    }
+                }
+            ]
+        }
+    }
+    return FlexContainer.from_dict(bubble)
     """สร้าง Flex Message สรุปสถานะงบประมาณรายเดือน"""
     is_over = status.get("is_over_budget", False)
     header_color = "#DC2626" if is_over else "#2563EB"
@@ -1623,6 +1805,195 @@ async def download_line_image(message_id: str) -> bytes:
             blob_api = MessagingApiBlob(api_client)
             return blob_api.get_message_content(message_id)
     return await asyncio.to_thread(_call)
+
+async def process_financial_image_bytes(
+    image_bytes: bytes,
+    identifier: str,
+    base_url: str,
+    current_time: Optional[datetime] = None
+) -> Dict[str, Any]:
+    """บันทึกไฟล์และทำ OCR ผ่าน Gemini (ไม่ต้องใช้ DB Session เพื่อให้รันแบบ Parallel ได้รวดเร็ว)"""
+    if current_time is None:
+        tz = ZoneInfo(settings.TIMEZONE)
+        current_time = datetime.now(tz)
+
+    file_name = f"slip_{identifier}_{int(current_time.timestamp())}.jpg"
+    file_path = os.path.join(settings.SLIP_STORAGE_DIR, file_name)
+    os.makedirs(settings.SLIP_STORAGE_DIR, exist_ok=True)
+    with open(file_path, "wb") as f:
+        f.write(image_bytes)
+
+    alt_dir = os.path.join("app", "static", "slips")
+    os.makedirs(alt_dir, exist_ok=True)
+    with open(os.path.join(alt_dir, file_name), "wb") as f:
+        f.write(image_bytes)
+
+    slip_web_url = f"{base_url}/static/slips/{file_name}"
+    doc_info = await ai_service.parse_financial_document(image_bytes, current_time=current_time)
+
+    return {
+        "file_name": file_name,
+        "slip_web_url": slip_web_url,
+        "doc_info": doc_info
+    }
+
+async def save_parsed_document_transaction(
+    doc_result: Dict[str, Any],
+    user_id: str,
+    session: AsyncSession,
+    base_url: str
+) -> Dict[str, Any]:
+    """ตรวจสอบความถูกต้อง, ตรวจสลิปซ้ำ และบันทึก Transaction ลงฐานข้อมูล"""
+    doc_info = doc_result.get("doc_info", {})
+    slip_web_url = doc_result.get("slip_web_url", "")
+
+    if not doc_info.get("is_valid"):
+        return {"status": "invalid", "message": "รูปภาพอาจไม่ใช่สลิปโอนเงินหรือใบเสร็จรับเงินที่ชัดเจน"}
+
+    doc_type = doc_info.get("doc_type", "slip")
+    slip_ref = doc_info.get("slip_ref")
+
+    if slip_ref:
+        duplicate = await expense_service.check_duplicate_slip(session, slip_ref)
+        if duplicate:
+            return {"status": "duplicate", "duplicate_tx": duplicate, "slip_ref": slip_ref}
+
+    if doc_type == "receipt":
+        store_name = doc_info.get("store_name", "ร้านค้า")
+        total_amount = float(doc_info.get("total_amount") or doc_info.get("amount") or 0.0)
+        items = doc_info.get("items", [])
+        item_summary = ", ".join([it.get("name", "") for it in items[:3]]) if items else ""
+        note = f"ซื้อของ {store_name}" + (f" ({item_summary})" if item_summary else "")
+
+        tx_data = {
+            "user_id": user_id,
+            "type": "expense",
+            "category": doc_info.get("category", "ช้อปปิ้ง"),
+            "amount": total_amount,
+            "note": note,
+            "payment_method": doc_info.get("payment_method", "โอนเงิน"),
+            "transaction_datetime": doc_info.get("transaction_datetime"),
+            "slip_url": slip_web_url,
+            "slip_ref": slip_ref,
+            "bank_name": store_name,
+            "source": "receipt"
+        }
+        tx = await expense_service.create_transaction(session, tx_data)
+        return {
+            "status": "success",
+            "tx": tx,
+            "doc_type": "receipt",
+            "store_name": store_name,
+            "items": items
+        }
+    else:
+        # slip
+        tx_data = {
+            "user_id": user_id,
+            "type": doc_info.get("type", "expense"),
+            "category": doc_info.get("category", "อื่นๆ"),
+            "amount": float(doc_info.get("amount", 0.0)),
+            "note": doc_info.get("note") or f"โอนเงินให้ {doc_info.get('receiver_name', '')}".strip(),
+            "payment_method": "โอนเงิน",
+            "transaction_datetime": doc_info.get("transaction_datetime"),
+            "slip_url": slip_web_url,
+            "slip_ref": slip_ref,
+            "bank_name": doc_info.get("bank_name"),
+            "source": "slip"
+        }
+        tx = await expense_service.create_transaction(session, tx_data)
+        return {
+            "status": "success",
+            "tx": tx,
+            "doc_type": "slip"
+        }
+
+async def handle_batch_image_events(
+    events: List[Any],
+    session: AsyncSession,
+    base_url: str
+):
+    """
+    ประมวลผลชุดรูปภาพหลายรูปพร้อมกัน (Batch Image OCR):
+    - ดาวน์โหลดและทำ OCR พร้อมกันแบบขนาน (Parallel) ด้วย asyncio.gather + Semaphore(5)
+    - บันทึกรายการลง DB
+    - ตอบกลับด้วย Batch Slip Summary Flex Message
+    """
+    if not events:
+        return
+
+    tz = ZoneInfo(settings.TIMEZONE)
+    current_time = datetime.now(tz)
+    first_event = events[0]
+    user_id = getattr(first_event.source, "user_id", "unknown_user")
+    dashboard_url = f"{base_url}/dashboard"
+
+    # 1. Semaphore จำกัดการ OCR ขนานกันสูงสุด 5 รูป
+    sem = asyncio.Semaphore(5)
+
+    async def _download_and_ocr(ev):
+        async with sem:
+            try:
+                msg_id = ev.message.id
+                img_bytes = await download_line_image(msg_id)
+                res = await process_financial_image_bytes(img_bytes, msg_id, base_url, current_time)
+                return {"success": True, "res": res, "event": ev}
+            except Exception as e:
+                logger.error(f"Error OCR for message {getattr(ev.message, 'id', 'unknown')}: {e}", exc_info=True)
+                return {"success": False, "error": str(e), "event": ev}
+
+    ocr_results = await asyncio.gather(*[_download_and_ocr(ev) for ev in events])
+
+    # 2. บันทึกลงฐานข้อมูลทีละรายการ
+    saved_txs: List[Transaction] = []
+    duplicate_count = 0
+    invalid_count = 0
+    error_count = 0
+
+    for item in ocr_results:
+        if not item.get("success"):
+            error_count += 1
+            continue
+        save_res = await save_parsed_document_transaction(item["res"], user_id, session, base_url)
+        st = save_res.get("status")
+        if st == "success":
+            saved_txs.append(save_res["tx"])
+        elif st == "duplicate":
+            duplicate_count += 1
+        elif st == "invalid":
+            invalid_count += 1
+        else:
+            error_count += 1
+
+    # 3. ตอบกลับ LINE
+    try:
+        if saved_txs:
+            fin_status = await expense_service.get_quick_financial_status(session, user_id=user_id, current_time=current_time)
+            batch_flex = create_batch_slip_summary_flex(
+                saved_txs=saved_txs,
+                duplicate_count=duplicate_count,
+                invalid_count=invalid_count,
+                dashboard_url=dashboard_url,
+                financial_status=fin_status
+            )
+            total_amt = sum(tx.amount for tx in saved_txs)
+            await reply_message(first_event.reply_token, [
+                FlexMessage(alt_text=f"🧾 บันทึกสลิป {len(saved_txs)} รายการ (฿{total_amt:,.2f}) เรียบร้อย", contents=batch_flex)
+            ])
+        elif duplicate_count > 0:
+            await reply_message(first_event.reply_token, [
+                TextMessage(text=f"⚠️ สลิปทั้งหมด {duplicate_count} ใบนี้ถูกบันทึกไปแล้วครับ ระบบจึงไม่บันทึกซ้ำเพื่อความถูกต้องของยอดเงิน")
+            ])
+        elif invalid_count > 0:
+            await reply_message(first_event.reply_token, [
+                TextMessage(text="📷 ขออภัยครับ รูปภาพที่ส่งมาอาจไม่ใช่สลิปโอนเงินหรือใบเสร็จรับเงินที่ชัดเจน กรุณาลองใหม่อีกครั้งครับ")
+            ])
+        else:
+            await reply_message(first_event.reply_token, [
+                TextMessage(text="⚠️ ขออภัยครับ ระบบพบข้อผิดพลาดในการประมวลผลรูปภาพชุดนี้ กรุณาลองใหม่อีกครั้งครับ")
+            ])
+    except Exception as e:
+        logger.error(f"Error replying to batch image events: {e}", exc_info=True)
 
 async def handle_line_event(event: Any, session: AsyncSession, base_url: str):
     """ฟังก์ชันหลักสำหรับจัดส่งและจัดการ Event ต่างๆ ของ LINE Webhook"""
@@ -2045,91 +2416,38 @@ async def handle_line_event(event: Any, session: AsyncSession, base_url: str):
         try:
             msg_id = event.message.id
             image_bytes = await download_line_image(msg_id)
+            doc_result = await process_financial_image_bytes(image_bytes, msg_id, base_url, current_time)
+            save_res = await save_parsed_document_transaction(doc_result, user_id, session, base_url)
 
-            # บันทึกไฟล์ภาพสลิปลง disk
-            file_name = f"slip_{msg_id}_{int(current_time.timestamp())}.jpg"
-            file_path = os.path.join(settings.SLIP_STORAGE_DIR, file_name)
-            os.makedirs(settings.SLIP_STORAGE_DIR, exist_ok=True)
-            with open(file_path, "wb") as f:
-                f.write(image_bytes)
-            
-            # สำรองลง app/static/slips
-            alt_dir = os.path.join("app", "static", "slips")
-            os.makedirs(alt_dir, exist_ok=True)
-            with open(os.path.join(alt_dir, file_name), "wb") as f:
-                f.write(image_bytes)
-
-            slip_web_url = f"{base_url}/static/slips/{file_name}"
-
-            # สกัดข้อมูลจากสลิปหรือใบเสร็จด้วย AI
-            doc_info = await ai_service.parse_financial_document(image_bytes, current_time=current_time)
-
-            if not doc_info.get("is_valid"):
+            st = save_res.get("status")
+            if st == "invalid":
                 await reply_message(event.reply_token, [
                     TextMessage(text="📷 ขออภัยครับ รูปนี้อาจไม่ใช่สลิปโอนเงินหรือใบเสร็จรับเงินที่ชัดเจน กรุณาลองส่งรูปใหม่อีกครั้ง หรือพิมพ์บันทึกเป็นข้อความแทนได้ครับ")
                 ])
                 return
-
-            doc_type = doc_info.get("doc_type", "slip")
-            slip_ref = doc_info.get("slip_ref")
-
-            # ตรวจสอบเอกสารซ้ำ
-            if slip_ref:
-                duplicate = await expense_service.check_duplicate_slip(session, slip_ref)
-                if duplicate:
-                    dup_flex = create_duplicate_slip_flex(duplicate, dashboard_url)
-                    await reply_message(event.reply_token, [
-                        FlexMessage(alt_text="เอกสารนี้ถูกบันทึกไปแล้ว", contents=dup_flex)
-                    ])
-                    return
-
-            # กรณีใบเสร็จร้านค้า / ซูเปอร์มาร์เก็ต
-            if doc_type == "receipt":
-                store_name = doc_info.get("store_name", "ร้านค้า")
-                total_amount = float(doc_info.get("total_amount") or doc_info.get("amount") or 0.0)
-                items = doc_info.get("items", [])
-                item_summary = ", ".join([it.get("name", "") for it in items[:3]]) if items else ""
-                note = f"ซื้อของ {store_name}" + (f" ({item_summary})" if item_summary else "")
-
-                tx_data = {
-                    "user_id": user_id,
-                    "type": "expense",
-                    "category": doc_info.get("category", "ช้อปปิ้ง"),
-                    "amount": total_amount,
-                    "note": note,
-                    "payment_method": doc_info.get("payment_method", "โอนเงิน"),
-                    "transaction_datetime": doc_info.get("transaction_datetime"),
-                    "slip_url": slip_web_url,
-                    "slip_ref": slip_ref,
-                    "bank_name": store_name,
-                    "source": "receipt"
-                }
-                tx = await expense_service.create_transaction(session, tx_data)
-                flex = create_receipt_success_flex(store_name, total_amount, items, tx.category, dashboard_url)
+            elif st == "duplicate":
+                dup_flex = create_duplicate_slip_flex(save_res["duplicate_tx"], dashboard_url)
                 await reply_message(event.reply_token, [
-                    FlexMessage(alt_text=f"บันทึกใบเสร็จ {store_name} ฿{total_amount:,.2f}", contents=flex)
+                    FlexMessage(alt_text="เอกสารนี้ถูกบันทึกไปแล้ว", contents=dup_flex)
                 ])
                 return
+            elif st == "success":
+                tx = save_res["tx"]
+                if save_res.get("doc_type") == "receipt":
+                    flex = create_receipt_success_flex(save_res.get("store_name", "ร้านค้า"), tx.amount, save_res.get("items", []), tx.category, dashboard_url)
+                    await reply_message(event.reply_token, [
+                        FlexMessage(alt_text=f"บันทึกใบเสร็จ {save_res.get('store_name', '')} ฿{tx.amount:,.2f}", contents=flex)
+                    ])
+                else:
+                    fin_status = await expense_service.get_quick_financial_status(session, user_id=user_id, current_time=current_time)
+                    flex = create_transaction_success_flex(tx, dashboard_url, financial_status=fin_status)
+                    await reply_message(event.reply_token, [
+                        FlexMessage(alt_text=f"บันทึกสลิป {tx.category} ฿{tx.amount:,.2f} เรียบร้อย", contents=flex)
+                    ])
+                return
             else:
-                # สลิปโอนเงินธนาคารปกติ
-                tx_data = {
-                    "user_id": user_id,
-                    "type": doc_info.get("type", "expense"),
-                    "category": doc_info.get("category", "อื่นๆ"),
-                    "amount": float(doc_info.get("amount", 0.0)),
-                    "note": doc_info.get("note") or f"โอนเงินให้ {doc_info.get('receiver_name', '')}".strip(),
-                    "payment_method": "โอนเงิน",
-                    "transaction_datetime": doc_info.get("transaction_datetime"),
-                    "slip_url": slip_web_url,
-                    "slip_ref": slip_ref,
-                    "bank_name": doc_info.get("bank_name"),
-                    "source": "slip"
-                }
-                tx = await expense_service.create_transaction(session, tx_data)
-                fin_status = await expense_service.get_quick_financial_status(session, user_id=user_id, current_time=current_time)
-                flex = create_transaction_success_flex(tx, dashboard_url, financial_status=fin_status)
                 await reply_message(event.reply_token, [
-                    FlexMessage(alt_text=f"บันทึกสลิป {tx.category} ฿{tx.amount:,.2f} เรียบร้อย", contents=flex)
+                    TextMessage(text="⚠️ ขออภัยครับ ระบบพบข้อผิดพลาดในการประมวลผลรูปภาพนี้ กรุณาลองส่งใหม่อีกครั้ง หรือพิมพ์บันทึกเป็นข้อความแทนได้ครับ")
                 ])
                 return
         except Exception as e:

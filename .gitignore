@@ -13,3 +13,5 @@ seed_demo.py
 .codex/
 .rf-agentskills/
 .pytest_cache/
+.cortex/
+app/static/slips/

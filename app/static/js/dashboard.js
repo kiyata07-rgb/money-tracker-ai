@@ -1156,6 +1156,275 @@ if (btnSubmitCreateTx) {
 }
 
 // ========================================================
+// Batch Slip & Receipt OCR Modal Logic (Web Batch OCR)
+// ========================================================
+const batchUploadModal = document.getElementById('batchUploadModal');
+const btnBatchUploadSlips = document.getElementById('btnBatchUploadSlips');
+const btnCloseBatchUploadModal = document.getElementById('btnCloseBatchUploadModal');
+const btnCancelBatchUpload = document.getElementById('btnCancelBatchUpload');
+const batchDropzone = document.getElementById('batchDropzone');
+const batchFileInput = document.getElementById('batchFileInput');
+const batchFilesSection = document.getElementById('batchFilesSection');
+const batchSelectedCountText = document.getElementById('batchSelectedCountText');
+const btnClearBatchFiles = document.getElementById('btnClearBatchFiles');
+const batchFileQueueList = document.getElementById('batchFileQueueList');
+const batchProgressWrap = document.getElementById('batchProgressWrap');
+const batchProgressBar = document.getElementById('batchProgressBar');
+const batchProgressPercent = document.getElementById('batchProgressPercent');
+const batchProgressText = document.getElementById('batchProgressText');
+const batchResultCard = document.getElementById('batchResultCard');
+const btnStartBatchScan = document.getElementById('btnStartBatchScan');
+const btnStartBatchScanText = document.getElementById('btnStartBatchScanText');
+
+let selectedBatchFiles = [];
+
+function formatFileSize(bytes) {
+    if (bytes < 1024) return bytes + ' B';
+    if (bytes < 1048576) return (bytes / 1024).toFixed(1) + ' KB';
+    return (bytes / 1048576).toFixed(1) + ' MB';
+}
+
+function renderBatchFileList() {
+    if (!batchFileQueueList) return;
+    batchFileQueueList.innerHTML = '';
+
+    if (selectedBatchFiles.length === 0) {
+        if (batchFilesSection) batchFilesSection.style.display = 'none';
+        if (btnStartBatchScan) {
+            btnStartBatchScan.disabled = true;
+            if (btnStartBatchScanText) btnStartBatchScanText.textContent = 'เริ่มสแกนและบันทึก (0 รูป)';
+        }
+        return;
+    }
+
+    if (batchFilesSection) batchFilesSection.style.display = 'block';
+    if (batchSelectedCountText) {
+        batchSelectedCountText.textContent = `ไฟล์ที่เลือก (${selectedBatchFiles.length} รายการ)`;
+    }
+    if (btnStartBatchScan) {
+        btnStartBatchScan.disabled = false;
+        if (btnStartBatchScanText) {
+            btnStartBatchScanText.textContent = `เริ่มสแกนและบันทึก (${selectedBatchFiles.length} รูป)`;
+        }
+    }
+
+    selectedBatchFiles.forEach((f, idx) => {
+        const item = document.createElement('div');
+        item.className = 'batch-file-item';
+        item.id = `batchItem_${idx}`;
+
+        item.innerHTML = `
+            <div class="batch-file-info">
+                <span style="font-size: 1.1rem;">🧾</span>
+                <div>
+                    <div class="batch-file-name" title="${f.name}">${f.name}</div>
+                    <div class="batch-file-size">${formatFileSize(f.size)}</div>
+                </div>
+            </div>
+            <div style="display: flex; align-items: center; gap: 8px;">
+                <span class="batch-file-status pending" id="batchStatus_${idx}">⏳ รอสแกน</span>
+                <button type="button" class="btn-remove-item" data-idx="${idx}" style="background:none; border:none; color: #94A3B8; cursor: pointer; padding: 2px 6px; font-size: 1rem;" title="ลบไฟล์นี้">&times;</button>
+            </div>
+        `;
+        batchFileQueueList.appendChild(item);
+    });
+
+    // Hook remove buttons
+    batchFileQueueList.querySelectorAll('.btn-remove-item').forEach(btn => {
+        btn.onclick = (e) => {
+            const idx = parseInt(e.currentTarget.getAttribute('data-idx'));
+            selectedBatchFiles.splice(idx, 1);
+            renderBatchFileList();
+        };
+    });
+}
+
+function addBatchFiles(files) {
+    if (!files || files.length === 0) return;
+    const allowed = ['image/jpeg', 'image/png', 'image/webp', 'image/jpg'];
+
+    for (let i = 0; i < files.length; i++) {
+        const file = files[i];
+        if (selectedBatchFiles.length >= 20) {
+            showToast('⚠️ สามารถเลือกได้สูงสุดไม่เกิน 20 รูปต่อครั้งครับ');
+            break;
+        }
+        if (file.type && !allowed.includes(file.type.toLowerCase()) && !file.name.match(/\.(jpg|jpeg|png|webp)$/i)) {
+            showToast(`⚠️ ไฟล์ ${file.name} ไม่ใช่ไฟล์รูปภาพที่รองรับ`);
+            continue;
+        }
+        if (file.size > 10 * 1024 * 1024) {
+            showToast(`⚠️ ไฟล์ ${file.name} มีขนาดใหญ่เกิน 10MB`);
+            continue;
+        }
+        selectedBatchFiles.push(file);
+    }
+    renderBatchFileList();
+}
+
+if (btnBatchUploadSlips) {
+    btnBatchUploadSlips.onclick = () => {
+        selectedBatchFiles = [];
+        renderBatchFileList();
+        if (batchResultCard) batchResultCard.style.display = 'none';
+        if (batchProgressWrap) batchProgressWrap.style.display = 'none';
+        batchUploadModal.classList.add('show');
+    };
+}
+
+if (btnCloseBatchUploadModal) btnCloseBatchUploadModal.onclick = () => batchUploadModal.classList.remove('show');
+if (btnCancelBatchUpload) btnCancelBatchUpload.onclick = () => batchUploadModal.classList.remove('show');
+
+if (btnClearBatchFiles) {
+    btnClearBatchFiles.onclick = () => {
+        selectedBatchFiles = [];
+        renderBatchFileList();
+        if (batchFileInput) batchFileInput.value = '';
+        if (batchResultCard) batchResultCard.style.display = 'none';
+        if (batchProgressWrap) batchProgressWrap.style.display = 'none';
+    };
+}
+
+// Drag & Drop listeners
+if (batchDropzone) {
+    batchDropzone.onclick = () => {
+        if (batchFileInput) batchFileInput.click();
+    };
+
+    batchDropzone.ondragover = (e) => {
+        e.preventDefault();
+        batchDropzone.classList.add('dragover');
+    };
+
+    batchDropzone.ondragleave = (e) => {
+        e.preventDefault();
+        batchDropzone.classList.remove('dragover');
+    };
+
+    batchDropzone.ondrop = (e) => {
+        e.preventDefault();
+        batchDropzone.classList.remove('dragover');
+        if (e.dataTransfer && e.dataTransfer.files) {
+            addBatchFiles(e.dataTransfer.files);
+        }
+    };
+}
+
+if (batchFileInput) {
+    batchFileInput.onchange = (e) => {
+        if (e.target.files) {
+            addBatchFiles(e.target.files);
+        }
+        e.target.value = '';
+    };
+}
+
+// Start Batch Scan Action
+if (btnStartBatchScan) {
+    btnStartBatchScan.onclick = async () => {
+        if (selectedBatchFiles.length === 0) return;
+
+        btnStartBatchScan.disabled = true;
+        if (btnCancelBatchUpload) btnCancelBatchUpload.disabled = true;
+        if (btnCloseBatchUploadModal) btnCloseBatchUploadModal.disabled = true;
+        if (btnClearBatchFiles) btnClearBatchFiles.style.display = 'none';
+
+        // Update all items to scanning
+        selectedBatchFiles.forEach((_, idx) => {
+            const st = document.getElementById(`batchStatus_${idx}`);
+            if (st) {
+                st.className = 'batch-file-status scanning';
+                st.innerHTML = '🔄 กำลังสแกน...';
+            }
+        });
+
+        if (batchProgressWrap) {
+            batchProgressWrap.style.display = 'block';
+            if (batchProgressBar) batchProgressBar.style.width = '30%';
+            if (batchProgressPercent) batchProgressPercent.textContent = '30%';
+            if (batchProgressText) batchProgressText.textContent = `กำลังวิเคราะห์รูปภาพ ${selectedBatchFiles.length} รูปด้วย Gemini AI...`;
+        }
+
+        try {
+            const formData = new FormData();
+            selectedBatchFiles.forEach(f => {
+                formData.append('files', f);
+            });
+
+            const res = await fetch('/api/transactions/upload-slips', {
+                method: 'POST',
+                body: formData
+            });
+
+            if (batchProgressBar) batchProgressBar.style.width = '85%';
+            if (batchProgressPercent) batchProgressPercent.textContent = '85%';
+
+            const data = await res.json();
+
+            if (res.ok && data.success) {
+                if (batchProgressBar) batchProgressBar.style.width = '100%';
+                if (batchProgressPercent) batchProgressPercent.textContent = '100%';
+                if (batchProgressText) batchProgressText.textContent = 'ประมวลผลเสร็จสมบูรณ์!';
+
+                // Update status of each item
+                if (data.results && Array.isArray(data.results)) {
+                    data.results.forEach((r, idx) => {
+                        const st = document.getElementById(`batchStatus_${idx}`);
+                        if (!st) return;
+                        if (r.status === 'success') {
+                            st.className = 'batch-file-status success';
+                            st.innerHTML = `✅ ฿${(r.amount || 0).toLocaleString('en-US', {minimumFractionDigits: 2})}`;
+                        } else if (r.status === 'duplicate') {
+                            st.className = 'batch-file-status duplicate';
+                            st.innerHTML = '⚠️ สลิปซ้ำ';
+                        } else if (r.status === 'invalid') {
+                            st.className = 'batch-file-status invalid';
+                            st.innerHTML = '❌ ไม่ใช่สลิป';
+                        } else {
+                            st.className = 'batch-file-status error';
+                            st.innerHTML = '❌ ล้มเหลว';
+                        }
+                    });
+                }
+
+                // Render Summary Card
+                if (batchResultCard) {
+                    batchResultCard.style.display = 'block';
+                    batchResultCard.innerHTML = `
+                        <div style="font-weight: 700; color: #34D399; margin-bottom: 6px; font-size: 0.95rem;">
+                            🎉 ประมวลผลเสร็จสิ้น ${data.total_uploaded} รายการ
+                        </div>
+                        <div style="display: flex; gap: 16px; font-size: 0.82rem; color: #E2E8F0; flex-wrap: wrap;">
+                            <div>✅ บันทึกสำเร็จ: <strong>${data.saved_count}</strong> ใบ</div>
+                            <div>💰 ยอดรวม: <strong style="color: #F87171;">฿${(data.total_amount || 0).toLocaleString('en-US', {minimumFractionDigits: 2})}</strong></div>
+                            ${data.duplicate_count > 0 ? `<div style="color: #FBBF24;">⚠️ สลิปซ้ำ: <strong>${data.duplicate_count}</strong> ใบ</div>` : ''}
+                            ${data.invalid_count > 0 ? `<div style="color: #FB7185;">📷 ไม่ใช่สลิป: <strong>${data.invalid_count}</strong> ใบ</div>` : ''}
+                        </div>
+                    `;
+                }
+
+                showToast(`สแกนสลิปสำเร็จ ${data.saved_count} รายการ ยอดรวม ฿${(data.total_amount || 0).toLocaleString('en-US', {minimumFractionDigits: 2})}`);
+                clearAllDashboardCache();
+                loadDashboardData(true);
+            } else {
+                showToast(`⚠️ ${data.detail || 'เกิดข้อผิดพลาดในการสแกนสลิป'}`);
+            }
+        } catch (err) {
+            console.error('Error during batch OCR upload:', err);
+            showToast('⚠️ ไม่สามารถเชื่อมต่อกับเซิร์ฟเวอร์ได้');
+        } finally {
+            if (btnCancelBatchUpload) {
+                btnCancelBatchUpload.disabled = false;
+                btnCancelBatchUpload.textContent = 'เสร็จสิ้น (ปิด)';
+            }
+            if (btnCloseBatchUploadModal) btnCloseBatchUploadModal.disabled = false;
+            btnStartBatchScan.disabled = true;
+            if (btnStartBatchScanText) btnStartBatchScanText.textContent = 'สแกนเรียบร้อย';
+        }
+    };
+}
+
+// ========================================================
 // CSV Export Action
 // ========================================================
 const btnExportCSV = document.getElementById('btnExportCSV');

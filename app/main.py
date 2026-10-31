@@ -8,7 +8,7 @@ from zoneinfo import ZoneInfo
 from typing import Optional, List, Dict, Any, Tuple
 
 import re
-from fastapi import FastAPI, Request, Header, HTTPException, Depends, Query, status, BackgroundTasks
+from fastapi import FastAPI, Request, Header, HTTPException, Depends, Query, status, BackgroundTasks, UploadFile, File
 from fastapi.responses import HTMLResponse, RedirectResponse, JSONResponse, Response, FileResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
@@ -22,6 +22,7 @@ from slowapi.util import get_remote_address
 from slowapi.errors import RateLimitExceeded
 
 from linebot.v3.exceptions import InvalidSignatureError
+from linebot.v3.webhooks import MessageEvent, ImageMessageContent
 
 from app.config import settings
 from app.database import init_db, get_db, AsyncSessionLocal
@@ -467,7 +468,32 @@ async def line_webhook(
 
     async def _process_events(evs: list, b_url: str):
         async with AsyncSessionLocal() as session:
+            # จัดกลุ่ม Image Events แยกตาม user_id เพื่อประมวลผลแบบ Batch ขนานกัน
+            image_events_by_user: Dict[str, list] = {}
+            other_events = []
+
             for event in evs:
+                if isinstance(event, MessageEvent) and isinstance(event.message, ImageMessageContent):
+                    uid = getattr(event.source, "user_id", "unknown_user")
+                    image_events_by_user.setdefault(uid, []).append(event)
+                else:
+                    other_events.append(event)
+
+            # ประมวลผล Image Events
+            for uid, img_evs in image_events_by_user.items():
+                if len(img_evs) > 1:
+                    try:
+                        await line_service.handle_batch_image_events(img_evs, session, b_url)
+                    except Exception as e:
+                        logger.error(f"Error handling batch image events for {uid}: {e}", exc_info=True)
+                elif len(img_evs) == 1:
+                    try:
+                        await line_service.handle_line_event(img_evs[0], session, b_url)
+                    except Exception as e:
+                        logger.error(f"Error handling single image event for {uid}: {e}", exc_info=True)
+
+            # ประมวลผล Event อื่นๆ (ข้อความ, เสียง, postback, follow ฯลฯ)
+            for event in other_events:
                 try:
                     await line_service.handle_line_event(event, session, b_url)
                 except Exception as e:
@@ -1060,6 +1086,155 @@ async def create_transaction_api(
     tx = await expense_service.create_transaction(session, tx_data)
     invalidate_dashboard_cache()
     return {"success": True, "transaction": tx.to_dict()}
+
+@app.post("/api/transactions/upload-slips")
+@limiter.limit("30/minute")
+async def upload_slips_batch_api(
+    request: Request,
+    files: List[UploadFile] = File(...),
+    auth_ctx: Optional[Dict[str, Any]] = Depends(get_current_user_context),
+    session: AsyncSession = Depends(get_db)
+):
+    """
+    Endpoint สำหรับอัปโหลดรูปภาพสลิป/ใบเสร็จหลายไฟล์พร้อมกันจากหน้า Dashboard (Batch OCR)
+    รองรับได้สูงสุด 20 รูปต่อการอัปโหลดครั้งเดียว โดยประมวลผล OCR แบบขนาน (Parallel)
+    """
+    if not files or len(files) == 0:
+        raise HTTPException(status_code=400, detail="กรุณาเลือกไฟล์สลิปอย่างน้อย 1 ไฟล์")
+    if len(files) > 20:
+        raise HTTPException(status_code=400, detail="สามารถอัปโหลดได้สูงสุดไม่เกิน 20 ไฟล์ต่อครั้งครับ")
+
+    target_user_id = (auth_ctx and auth_ctx.get("id")) or settings.LINE_ADMIN_USER_ID or "default_user"
+    base_url = str(request.base_url).rstrip("/")
+    if "localhost" not in base_url and not base_url.startswith("https"):
+        forwarded_proto = request.headers.get("x-forwarded-proto", "https")
+        forwarded_host = request.headers.get("x-forwarded-host", request.headers.get("host"))
+        base_url = f"{forwarded_proto}://{forwarded_host}"
+
+    tz = ZoneInfo(settings.TIMEZONE)
+    current_time = datetime.now(tz)
+
+    # 1. อ่านไฟล์และทำ OCR แบบขนาน (Parallel) ด้วย Semaphore(5)
+    sem = asyncio.Semaphore(5)
+
+    async def _process_single_upload(up_file: UploadFile):
+        async with sem:
+            try:
+                content = await up_file.read()
+                if not content or len(content) == 0:
+                    return {"success": False, "filename": up_file.filename, "status": "error", "message": "ไฟล์ว่างเปล่า"}
+                if len(content) > 10 * 1024 * 1024:
+                    return {"success": False, "filename": up_file.filename, "status": "error", "message": "ขนาดไฟล์เกิน 10MB"}
+
+                # ตรวจสอบ Content Type
+                allowed_types = ["image/jpeg", "image/png", "image/webp", "image/jpg", "application/octet-stream"]
+                c_type = getattr(up_file, "content_type", "") or ""
+                if c_type and c_type.lower() not in allowed_types:
+                    return {"success": False, "filename": up_file.filename, "status": "error", "message": f"ประเภทไฟล์ไม่รองรับ ({c_type})"}
+
+                clean_name = re.sub(r'[^a-zA-Z0-9_\-\.]', '_', up_file.filename or "slip")
+                file_id = f"web_{int(time_pkg.time()*1000)}_{clean_name}"
+
+                ocr_res = await line_service.process_financial_image_bytes(
+                    image_bytes=content,
+                    identifier=file_id,
+                    base_url=base_url,
+                    current_time=current_time
+                )
+                return {"success": True, "filename": up_file.filename, "ocr_res": ocr_res}
+            except Exception as e:
+                logger.error(f"Error OCR for uploaded file {up_file.filename}: {e}", exc_info=True)
+                return {"success": False, "filename": up_file.filename, "status": "error", "message": str(e)}
+
+    ocr_results = await asyncio.gather(*[_process_single_upload(f) for f in files])
+
+    # 2. บันทึกลงฐานข้อมูลทีละรายการ
+    saved_results = []
+    total_amount = 0.0
+    saved_count = 0
+    duplicate_count = 0
+    invalid_count = 0
+    error_count = 0
+
+    for item in ocr_results:
+        fname = item.get("filename", "unknown")
+        if not item.get("success"):
+            error_count += 1
+            saved_results.append({
+                "filename": fname,
+                "status": "error",
+                "message": item.get("message", "เกิดข้อผิดพลาดในการประมวลผล")
+            })
+            continue
+
+        save_res = await line_service.save_parsed_document_transaction(
+            doc_result=item["ocr_res"],
+            user_id=target_user_id,
+            session=session,
+            base_url=base_url
+        )
+        st = save_res.get("status")
+        if st == "success":
+            tx = save_res["tx"]
+            saved_count += 1
+            total_amount += tx.amount
+            saved_results.append({
+                "filename": fname,
+                "status": "success",
+                "transaction_id": tx.id,
+                "amount": tx.amount,
+                "category": tx.category,
+                "note": tx.note,
+                "slip_ref": tx.slip_ref,
+                "slip_url": tx.slip_url,
+                "bank_name": tx.bank_name,
+                "transaction_datetime": tx.transaction_datetime.isoformat() if tx.transaction_datetime else None
+            })
+        elif st == "duplicate":
+            duplicate_count += 1
+            saved_results.append({
+                "filename": fname,
+                "status": "duplicate",
+                "slip_ref": save_res.get("slip_ref"),
+                "message": "สลิปนี้ถูกบันทึกไปแล้ว (ตรวจพบรหัสอ้างอิงซ้ำ)"
+            })
+        elif st == "invalid":
+            invalid_count += 1
+            saved_results.append({
+                "filename": fname,
+                "status": "invalid",
+                "message": "ไม่ใช่สลิปโอนเงินหรือใบเสร็จรับเงินที่ชัดเจน"
+            })
+        else:
+            error_count += 1
+            saved_results.append({
+                "filename": fname,
+                "status": "error",
+                "message": "เกิดข้อผิดพลาดในการบันทึกข้อมูล"
+            })
+
+    invalidate_dashboard_cache()
+
+    if saved_count > 0:
+        await broadcaster.broadcast_event(
+            event_type="batch_upload",
+            data={
+                "count": saved_count,
+                "total_amount": total_amount,
+                "user_id": target_user_id
+            }
+        )
+
+    return {
+        "success": True,
+        "total_uploaded": len(files),
+        "saved_count": saved_count,
+        "duplicate_count": duplicate_count,
+        "invalid_count": invalid_count,
+        "error_count": error_count,
+        "total_amount": round(total_amount, 2),
+        "results": saved_results
+    }
 
 class UpdateCategoryRequest(BaseModel):
     category: str

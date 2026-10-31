@@ -41,6 +41,11 @@
             </div>
 
             <div class="header-actions">
+                <button id="btnBatchUploadSlips" class="btn btn-secondary" title="สแกนสลิปหรือใบเสร็จหลายใบพร้อมกันด้วย AI OCR">
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect><circle cx="8.5" cy="8.5" r="1.5"></circle><polyline points="21 15 16 10 5 21"></polyline></svg>
+                    <span>📷 สแกนสลิปหลายใบ</span>
+                </button>
+
                 <button id="btnAddTransaction" class="btn btn-primary">
                     <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
                     <span>บันทึกยอดยกมา / รายรับ</span>
@@ -1185,6 +1190,78 @@
                 <div class="modal-actions mt-4">
                     <button class="btn btn-secondary" id="btnCancelEditCat">ยกเลิก</button>
                     <button class="btn btn-primary" id="btnSaveEditCat">บันทึกการเปลี่ยนแปลง</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Batch Upload Slips / Receipts Modal (Web Batch OCR) -->
+    <div id="batchUploadModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="batchUploadModalTitle">
+        <div class="modal-card modal-card-wide">
+            <div class="modal-header">
+                <div style="display: flex; align-items: center; gap: 10px;">
+                    <div style="width: 36px; height: 36px; border-radius: 10px; background: rgba(16, 185, 129, 0.15); border: 1px solid rgba(16, 185, 129, 0.3); display: flex; align-items: center; justify-content: center; font-size: 1.2rem;">
+                        📷
+                    </div>
+                    <div>
+                        <h3 class="modal-title" id="batchUploadModalTitle" style="margin:0;">สแกนสลิป & ใบเสร็จหลายใบ (Batch OCR)</h3>
+                        <p class="text-muted mb-0" style="font-size: 0.78rem; margin-top: 2px;">ลากไฟล์รูปมาวาง หรือเลือกได้พร้อมกันสูงสุด 20 รูป AI จะสกัดข้อมูลและบันทึกให้อัตโนมัติ</p>
+                    </div>
+                </div>
+                <button class="modal-close" id="btnCloseBatchUploadModal" aria-label="ปิด">&times;</button>
+            </div>
+            <div class="modal-body" style="padding-top: 14px;">
+                <!-- Drag and Drop Zone -->
+                <input type="file" id="batchFileInput" multiple accept="image/png, image/jpeg, image/jpg, image/webp" style="display: none;" />
+                <div id="batchDropzone" class="batch-dropzone" role="button" tabindex="0" aria-label="พื้นที่ลากวางไฟล์สลิป">
+                    <div class="batch-dropzone-icon">
+                        <svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+                            <polyline points="17 8 12 3 7 8"></polyline>
+                            <line x1="12" y1="3" x2="12" y2="15"></line>
+                        </svg>
+                    </div>
+                    <div class="batch-dropzone-title">คลิกเพื่อเลือกไฟล์ หรือ ลากรูปสลิปมาวางที่นี่</div>
+                    <div class="batch-dropzone-subtitle">รองรับไฟล์สลิปธนาคารและใบเสร็จร้านค้า (JPG, PNG, WEBP สูงสุด 20 รูป, ไม่เกิน 10MB/รูป)</div>
+                </div>
+
+                <!-- Selected Files List Container -->
+                <div id="batchFilesSection" style="display: none; margin-top: 16px;">
+                    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;">
+                        <span id="batchSelectedCountText" style="font-size: 0.85rem; font-weight: 600; color: var(--color-ink-base);">ไฟล์ที่เลือก (0 รายการ)</span>
+                        <button type="button" id="btnClearBatchFiles" class="btn-link" style="background:none; border:none; color: #F43F5E; font-size: 0.78rem; cursor: pointer; text-decoration: underline;">
+                            ล้างทั้งหมด
+                        </button>
+                    </div>
+                    <div id="batchFileQueueList" class="batch-file-queue">
+                        <!-- Dynamic file items -->
+                    </div>
+                </div>
+
+                <!-- Progress / Scanning status -->
+                <div id="batchProgressWrap" style="display: none; margin-top: 16px;">
+                    <div style="display: flex; justify-content: space-between; font-size: 0.82rem; margin-bottom: 6px; color: var(--color-ink-muted);">
+                        <span id="batchProgressText">กำลังสแกนและประมวลผล OCR ด้วย AI...</span>
+                        <span id="batchProgressPercent" style="font-family: var(--font-mono); font-weight: 600; color: #38BDF8;">0%</span>
+                    </div>
+                    <div class="batch-progress-bar-bg">
+                        <div id="batchProgressBar" class="batch-progress-bar-fill" style="width: 0%;"></div>
+                    </div>
+                </div>
+
+                <!-- Results Summary Card -->
+                <div id="batchResultCard" style="display: none; margin-top: 16px;" class="batch-result-summary">
+                    <!-- Dynamic summary results -->
+                </div>
+
+                <div class="modal-actions mt-4">
+                    <button class="btn btn-secondary" id="btnCancelBatchUpload">ปิด</button>
+                    <button class="btn btn-primary" id="btnStartBatchScan" style="display: inline-flex; align-items: center; gap: 8px;" disabled>
+                        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+                            <polyline points="20 6 9 17 4 12"></polyline>
+                        </svg>
+                        <span id="btnStartBatchScanText">เริ่มสแกนและบันทึก (0 รูป)</span>
+                    </button>
                 </div>
             </div>
         </div>

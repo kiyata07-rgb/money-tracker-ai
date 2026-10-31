@@ -2661,6 +2661,163 @@ html, body {
     font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
 }
 
+/* ==========================================================================
+   BATCH SLIP / RECEIPT OCR UPLOAD MODAL
+   ========================================================================== */
+.batch-dropzone {
+    border: 2px dashed rgba(56, 189, 248, 0.35);
+    background: rgba(15, 23, 42, 0.4);
+    border-radius: var(--radius-md);
+    padding: 28px 20px;
+    text-align: center;
+    cursor: pointer;
+    transition: all 0.2s ease;
+    user-select: none;
+}
+
+.batch-dropzone:hover, .batch-dropzone.dragover {
+    border-color: #38BDF8;
+    background: rgba(56, 189, 248, 0.08);
+    transform: translateY(-1px);
+}
+
+.batch-dropzone-icon {
+    color: #38BDF8;
+    margin-bottom: 10px;
+    display: inline-block;
+    transition: transform 0.2s ease;
+}
+
+.batch-dropzone:hover .batch-dropzone-icon, .batch-dropzone.dragover .batch-dropzone-icon {
+    transform: scale(1.1);
+}
+
+.batch-dropzone-title {
+    font-size: 0.95rem;
+    font-weight: 600;
+    color: #F8FAFC;
+    margin-bottom: 4px;
+}
+
+.batch-dropzone-subtitle {
+    font-size: 0.78rem;
+    color: var(--color-ink-muted);
+}
+
+.batch-file-queue {
+    max-height: 220px;
+    overflow-y: auto;
+    border: 1px solid var(--color-hairline-strong);
+    border-radius: var(--radius-sm);
+    background: rgba(11, 15, 23, 0.5);
+    padding: 6px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.batch-file-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 8px 12px;
+    border-radius: 6px;
+    background: rgba(30, 41, 59, 0.6);
+    border: 1px solid rgba(255, 255, 255, 0.05);
+    font-size: 0.82rem;
+    transition: background 0.15s ease;
+}
+
+.batch-file-item:hover {
+    background: rgba(30, 41, 59, 0.9);
+}
+
+.batch-file-info {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    overflow: hidden;
+    flex: 1;
+}
+
+.batch-file-name {
+    font-weight: 500;
+    color: #F8FAFC;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    max-width: 240px;
+}
+
+.batch-file-size {
+    font-size: 0.72rem;
+    color: var(--color-ink-muted);
+    font-family: var(--font-mono);
+}
+
+.batch-file-status {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 2px 8px;
+    border-radius: 12px;
+    font-size: 0.72rem;
+    font-weight: 600;
+    white-space: nowrap;
+}
+
+.batch-file-status.pending {
+    background: rgba(148, 163, 184, 0.15);
+    color: #94A3B8;
+}
+
+.batch-file-status.scanning {
+    background: rgba(56, 189, 248, 0.15);
+    color: #38BDF8;
+}
+
+.batch-file-status.success {
+    background: rgba(16, 185, 129, 0.18);
+    color: #34D399;
+}
+
+.batch-file-status.duplicate {
+    background: rgba(245, 158, 11, 0.18);
+    color: #FBBF24;
+}
+
+.batch-file-status.invalid {
+    background: rgba(244, 63, 94, 0.15);
+    color: #FB7185;
+}
+
+.batch-file-status.error {
+    background: rgba(239, 68, 68, 0.18);
+    color: #F87171;
+}
+
+.batch-progress-bar-bg {
+    width: 100%;
+    height: 6px;
+    background: rgba(255, 255, 255, 0.1);
+    border-radius: 4px;
+    overflow: hidden;
+}
+
+.batch-progress-bar-fill {
+    height: 100%;
+    background: linear-gradient(90deg, #38BDF8, #10B981);
+    transition: width 0.3s ease;
+}
+
+.batch-result-summary {
+    border-radius: var(--radius-sm);
+    padding: 12px 14px;
+    border: 1px solid rgba(16, 185, 129, 0.3);
+    background: rgba(16, 185, 129, 0.1);
+    font-size: 0.85rem;
+}
+
 /* Print Styles */
 @media print {
     body {
