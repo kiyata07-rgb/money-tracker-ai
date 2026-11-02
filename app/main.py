@@ -259,9 +259,11 @@ async def monthly_report_page(
         try:
             year, m = map(int, month.split("-"))
         except Exception:
-            year, m = now.year, now.month
+            cur_cycle, _, _ = expense_service.get_current_cycle(now, settings.BILLING_CYCLE_DAY, tz)
+            year, m = map(int, cur_cycle.split("-"))
     else:
-        year, m = now.year, now.month
+        cur_cycle, _, _ = expense_service.get_current_cycle(now, settings.BILLING_CYCLE_DAY, tz)
+        year, m = map(int, cur_cycle.split("-"))
 
     target_user_id = user_id
     if auth_ctx and not auth_ctx.get("is_admin"):
@@ -269,12 +271,7 @@ async def monthly_report_page(
     elif not target_user_id:
         target_user_id = (auth_ctx and auth_ctx.get("id")) or settings.LINE_ADMIN_USER_ID or "default_user"
 
-    start_dt = datetime(year, m, 1, 0, 0, 0, tzinfo=tz)
-    if m == 12:
-        next_dt = datetime(year + 1, 1, 1, 0, 0, 0, tzinfo=tz)
-    else:
-        next_dt = datetime(year, m + 1, 1, 0, 0, 0, tzinfo=tz)
-    end_dt = next_dt - timedelta(seconds=1)
+    start_dt, end_dt = expense_service.get_cycle_range(year, m, settings.BILLING_CYCLE_DAY, tz)
 
     wrapup = await expense_service.get_monthly_wrapup(session, target_user_id, year, m)
     summary = await expense_service.get_summary(session, user_id=target_user_id, start_date=start_dt, end_date=end_dt)
@@ -321,9 +318,11 @@ async def get_monthly_wrapup_api(
         try:
             year, m = map(int, month.split("-"))
         except Exception:
-            year, m = now.year, now.month
+            cur_cycle, _, _ = expense_service.get_current_cycle(now, settings.BILLING_CYCLE_DAY, tz)
+            year, m = map(int, cur_cycle.split("-"))
     else:
-        year, m = now.year, now.month
+        cur_cycle, _, _ = expense_service.get_current_cycle(now, settings.BILLING_CYCLE_DAY, tz)
+        year, m = map(int, cur_cycle.split("-"))
 
     target_user_id = user_id
     if auth_ctx and not auth_ctx.get("is_admin"):
@@ -667,18 +666,28 @@ async def get_dashboard_data_api(
         return cached_payload
 
     tz = ZoneInfo(settings.TIMEZONE)
+    now = datetime.now(tz)
+    cur_cycle, c_start, c_end = expense_service.get_current_cycle(now, settings.BILLING_CYCLE_DAY, tz)
+
     start_dt = None
     end_dt = None
 
     if start_date:
         d = datetime.strptime(start_date, "%Y-%m-%d").date()
         start_dt = datetime.combine(d, time.min, tzinfo=tz)
+        cycle_month, _, _ = expense_service.get_cycle_for_date(start_dt, settings.BILLING_CYCLE_DAY)
+        month_year = cycle_month
+    else:
+        month_year = cur_cycle
+        start_dt = c_start
+
     if end_date:
         d = datetime.strptime(end_date, "%Y-%m-%d").date()
         end_dt = datetime.combine(d, time.max, tzinfo=tz)
+    else:
+        end_dt = datetime.combine(now.date(), time.max, tzinfo=tz)
 
     module_user = effective_user_id or settings.LINE_ADMIN_USER_ID or "default_user"
-    month_year = start_date[:7] if start_date and len(start_date) >= 7 else datetime.now(tz).strftime("%Y-%m")
 
     # รัน Task 1 (Summary, Trend, Transactions) และ Task 2 (Modules) ขนานกันแบบ Non-blocking
     async def fetch_core():
@@ -788,7 +797,14 @@ async def get_dashboard_data_api(
         "savings_goals": savings_goals,
         "recurring_bills": recurring_bills,
         "no_spend_stats": no_spend_stats,
-        "ai_advice": advice_items
+        "ai_advice": advice_items,
+        "billing_cycle": {
+            "cycle_day": settings.BILLING_CYCLE_DAY,
+            "current_cycle": cur_cycle,
+            "start_date": c_start.strftime("%Y-%m-%d"),
+            "end_date": c_end.strftime("%Y-%m-%d"),
+            "period_text": expense_service.format_cycle_period(c_start, c_end)
+        }
     }
     set_cached_data(cache_key, response_payload)
     return response_payload

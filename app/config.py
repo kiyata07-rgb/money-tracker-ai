@@ -28,6 +28,7 @@ class Settings(BaseSettings):
     DASHBOARD_PASSCODE: str = "1234"
     BASE_URL: str = "http://localhost:8000"
     ENABLE_EVENING_NUDGE: bool = False
+    BILLING_CYCLE_DAY: str = "last_day"  # 'last_day' (วันสิ้นเดือน), '1' (เดือนปฏิทิน), หรือระบุวันที่ เช่น '25'
     # Storage
     STORAGE_DIR: str = str(BASE_DIR / "storage")
     SLIP_STORAGE_DIR: str = str(BASE_DIR / "storage" / "slips")

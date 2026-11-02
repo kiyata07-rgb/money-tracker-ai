@@ -279,6 +279,7 @@ def create_balance_and_budget_flex(status: Dict[str, Any], dashboard_url: str) -
     month_year = status.get("month_year", datetime.now().strftime("%Y-%m"))
     parts = month_year.split("-")
     month_display = f"{parts[1]}/{parts[0]}" if len(parts) == 2 else month_year
+    period_label = f"รอบ {status['cycle_period']}" if status.get("cycle_period") else f"เดือน {month_display}"
 
     monthly_income = status.get("monthly_income", 0.0)
     monthly_expense = status.get("monthly_expense", 0.0)
@@ -317,7 +318,7 @@ def create_balance_and_budget_flex(status: Dict[str, Any], dashboard_url: str) -
                         },
                         {
                             "type": "text",
-                            "text": f"เดือน {month_display}",
+                            "text": period_label,
                             "size": "xs",
                             "color": "#94A3B8",
                             "align": "end"
@@ -2086,10 +2087,11 @@ async def handle_line_event(event: Any, session: AsyncSession, base_url: str):
             return
 
         if text in ["สรุปเดือนนี้", "เดือนนี้", "เดือน"]:
-            start_dt = datetime(current_time.year, current_time.month, 1, tzinfo=tz)
+            month_year, start_dt, end_dt = expense_service.get_current_cycle(current_time, settings.BILLING_CYCLE_DAY, tz)
             summary = await expense_service.get_summary(session, user_id=user_id, start_date=start_dt, end_date=current_time)
-            flex = create_summary_flex(f"📊 สรุปยอด เดือนนี้ ({current_time.strftime('%m/%Y')})", summary, dashboard_url)
-            await reply_message(event.reply_token, [FlexMessage(alt_text="สรุปยอดเดือนนี้", contents=flex)])
+            period_str = expense_service.format_cycle_period(start_dt, end_dt)
+            flex = create_summary_flex(f"📊 สรุปยอด รอบเดือน ({period_str})", summary, dashboard_url)
+            await reply_message(event.reply_token, [FlexMessage(alt_text=f"สรุปยอดรอบเดือน ({period_str})", contents=flex)])
             return
 
         if lower_text in ["dashboard", "แดชบอร์ด", "เว็บ", "ดูเว็บ"]:

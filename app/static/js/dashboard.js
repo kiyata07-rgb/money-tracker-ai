@@ -217,7 +217,79 @@ function clearAllDashboardCache() {
     }
 }
 
-// Preset Date Calculations (Always Default to This Month)
+// Billing / Salary Cycle Calculation
+function calculateBillingCycleRange(dateObj = new Date(), cycleDay = (window.currentBillingCycle?.cycle_day || 'last_day')) {
+    const y = dateObj.getFullYear();
+    const m = dateObj.getMonth(); // 0-based
+    const d = dateObj.getDate();
+    const pad = (n) => String(n).padStart(2, '0');
+    const getLastDay = (year, monthIdx) => new Date(year, monthIdx + 1, 0).getDate();
+
+    const strCycle = String(cycleDay).trim().toLowerCase();
+    if (strCycle === 'last_day' || strCycle === 'last' || strCycle === 'end') {
+        const lastDayThisMonth = getLastDay(y, m);
+        let startY, startM, startD;
+        let endY, endM, endD;
+
+        if (d === lastDayThisMonth) {
+            // วันสุดท้ายของเดือนนี้ -> เริ่มต้นรอบของเดือนถัดไป (เงินเดือนงวดใหม่เข้า)
+            startY = y;
+            startM = m;
+            startD = lastDayThisMonth;
+
+            const nextM = (m + 1) % 12;
+            const nextY = m === 11 ? y + 1 : y;
+            endY = nextY;
+            endM = nextM;
+            endD = getLastDay(nextY, nextM) - 1;
+        } else {
+            // อยู่ในรอบปัจจุบัน: เริ่มตั้งแต่วันสุดท้ายของเดือนก่อนหน้า
+            const prevM = m === 0 ? 11 : m - 1;
+            const prevY = m === 0 ? y - 1 : y;
+            startY = prevY;
+            startM = prevM;
+            startD = getLastDay(prevY, prevM);
+
+            endY = y;
+            endM = m;
+            endD = lastDayThisMonth - 1;
+        }
+        return {
+            startDate: `${startY}-${pad(startM + 1)}-${pad(startD)}`,
+            endDate: `${endY}-${pad(endM + 1)}-${pad(endD)}`
+        };
+    }
+
+    const dayNum = parseInt(strCycle, 10) || 1;
+    if (dayNum <= 1) {
+        return {
+            startDate: `${y}-${pad(m + 1)}-01`,
+            endDate: `${y}-${pad(m + 1)}-${pad(getLastDay(y, m))}`
+        };
+    }
+
+    if (d >= dayNum) {
+        const nextM = (m + 1) % 12;
+        const nextY = m === 11 ? y + 1 : y;
+        const actualStart = Math.min(dayNum, getLastDay(y, m));
+        const actualEnd = Math.min(dayNum, getLastDay(nextY, nextM)) - 1;
+        return {
+            startDate: `${y}-${pad(m + 1)}-${pad(actualStart)}`,
+            endDate: `${nextY}-${pad(nextM + 1)}-${pad(actualEnd)}`
+        };
+    } else {
+        const prevM = m === 0 ? 11 : m - 1;
+        const prevY = m === 0 ? y - 1 : y;
+        const actualStart = Math.min(dayNum, getLastDay(prevY, prevM));
+        const actualEnd = Math.min(dayNum, getLastDay(y, m)) - 1;
+        return {
+            startDate: `${prevY}-${pad(prevM + 1)}-${pad(actualStart)}`,
+            endDate: `${y}-${pad(m + 1)}-${pad(actualEnd)}`
+        };
+    }
+}
+
+// Preset Date Calculations (Always Default to Current Billing Cycle)
 function setDatePreset(preset) {
     state.preset = preset;
     const now = new Date();
@@ -242,8 +314,9 @@ function setDatePreset(preset) {
         state.startDate = `${y7}-${m7}-${d7}`;
         state.endDate = todayStr;
     } else if (preset === 'month') {
-        // First day of current month to today
-        state.startDate = `${year}-${month}-01`;
+        // รอบบัญชีเงินเดือนปัจจุบัน
+        const cycle = calculateBillingCycleRange(now);
+        state.startDate = cycle.startDate;
         state.endDate = todayStr;
     } else if (preset === 'all') {
         state.startDate = '';
@@ -338,6 +411,9 @@ async function loadDashboardData(skipCache = false) {
         const res = await fetch(`/api/dashboard-data?${params.toString()}`);
         if (!res.ok) throw new Error(`HTTP error ${res.status}`);
         const data = await res.json();
+        if (data.billing_cycle) {
+            window.currentBillingCycle = data.billing_cycle;
+        }
 
         renderAllModules(data);
 
@@ -433,7 +509,8 @@ function renderBudget(budget) {
     const actual = budget.actual_expense || 0;
     const remaining = budget.remaining_amount || 0;
 
-    subtitle.textContent = `งบประมาณเดือนนี้: ${formatCurrency(currentBudgetAmount)}`;
+    const cycleText = budget.cycle_period ? ` (รอบ ${budget.cycle_period})` : '';
+    subtitle.textContent = `งบประมาณรอบนี้: ${formatCurrency(currentBudgetAmount)}${cycleText}`;
     if (spentText) spentText.textContent = formatCurrency(actual);
     if (pctText) pctText.textContent = `${pct}%`;
     if (remText) remText.textContent = formatCurrency(remaining);

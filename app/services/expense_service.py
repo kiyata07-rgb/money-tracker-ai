@@ -1,7 +1,8 @@
 import logging
-from datetime import datetime, timedelta, time
+import calendar
+from datetime import datetime, timedelta, time, date
 from zoneinfo import ZoneInfo
-from typing import Optional, List, Dict, Any
+from typing import Optional, List, Dict, Any, Tuple, Union
 from sqlalchemy import select, func, and_, desc, delete
 from sqlalchemy.ext.asyncio import AsyncSession
 from app.models import Transaction, Budget, SavingsGoal, RecurringBill
@@ -9,6 +10,165 @@ from app.config import settings
 from app.services import broadcaster
 
 logger = logging.getLogger("money_tracker.expense")
+
+# ========================================================
+# Billing / Salary Cycle Functions (ระบบรอบบัญชี / เงินเดือน)
+# ========================================================
+
+def get_cycle_range(
+    year: int,
+    month: int,
+    cycle_day: Optional[Union[int, str]] = None,
+    tz: Optional[ZoneInfo] = None
+) -> Tuple[datetime, datetime]:
+    """
+    คำนวณช่วงวันที่เริ่มต้นและสิ้นสุดของรอบบัญชีสำหรับเดือนและปีที่ระบุ
+    - cycle_day:
+      * 'last_day' (ค่าเริ่มต้น): เริ่มวันสุดท้ายของเดือนก่อนหน้า ถึง ก่อนวันสุดท้ายของเดือนนี้ 1 วัน
+        (เช่น รอบเดือน พ.ย. คือ 31 ต.ค. - 29 พ.ย. เนื่องจาก 30 พ.ย. เป็นวันเงินเดือนใหม่เข้าสำหรับเดือน ธ.ค.)
+      * 1: เริ่มวันที่ 1 ถึง สิ้นเดือนตามปฏิทิน
+      * 2-31: เริ่มวันที่ N ของเดือนก่อนหน้า ถึง วันที่ N-1 ของเดือนนี้
+    """
+    if tz is None:
+        tz = ZoneInfo(settings.TIMEZONE)
+    if cycle_day is None:
+        cycle_day = getattr(settings, "BILLING_CYCLE_DAY", "last_day")
+
+    str_cycle = str(cycle_day).strip().lower()
+
+    if str_cycle in ["last_day", "last", "end"]:
+        # รอบเดือน (year, month):
+        # เริ่มต้น: วันสุดท้ายของเดือนก่อนหน้า (เวลา 00:00:00)
+        if month == 1:
+            prev_y, prev_m = year - 1, 12
+        else:
+            prev_y, prev_m = year, month - 1
+        _, last_day_prev = calendar.monthrange(prev_y, prev_m)
+        start_dt = datetime(prev_y, prev_m, last_day_prev, 0, 0, 0, tzinfo=tz)
+
+        # สิ้นสุด: วันก่อนวันสุดท้ายของเดือนนี้ (เวลา 23:59:59)
+        _, last_day_curr = calendar.monthrange(year, month)
+        end_day = last_day_curr - 1
+        end_dt = datetime(year, month, end_day, 23, 59, 59, tzinfo=tz)
+        return start_dt, end_dt
+
+    try:
+        day_num = int(str_cycle)
+    except ValueError:
+        day_num = 1
+
+    if day_num <= 1:
+        # เดือนปฏิทินปกติ 1 ถึง สิ้นเดือน
+        _, last_day = calendar.monthrange(year, month)
+        return (
+            datetime(year, month, 1, 0, 0, 0, tzinfo=tz),
+            datetime(year, month, last_day, 23, 59, 59, tzinfo=tz)
+        )
+
+    # กำหนดวันตัดรอบแบบระบุวันที่ เช่น วันที่ 25
+    if month == 1:
+        prev_y, prev_m = year - 1, 12
+    else:
+        prev_y, prev_m = year, month - 1
+
+    _, max_prev = calendar.monthrange(prev_y, prev_m)
+    actual_start_day = min(day_num, max_prev)
+    start_dt = datetime(prev_y, prev_m, actual_start_day, 0, 0, 0, tzinfo=tz)
+
+    _, max_curr = calendar.monthrange(year, month)
+    actual_end_day = min(day_num, max_curr) - 1
+    if actual_end_day < 1:
+        end_dt = start_dt + timedelta(days=30)
+    else:
+        end_dt = datetime(year, month, actual_end_day, 23, 59, 59, tzinfo=tz)
+
+    return start_dt, end_dt
+
+def get_cycle_for_date(
+    target_dt: datetime,
+    cycle_day: Optional[Union[int, str]] = None
+) -> Tuple[str, int, int]:
+    """
+    ตรวจสอบว่าวันที่ target_dt จัดอยู่ในรอบบัญชีของเดือนไหน
+    ส่งกลับ: (month_year: 'YYYY-MM', year: int, month: int)
+    """
+    if cycle_day is None:
+        cycle_day = getattr(settings, "BILLING_CYCLE_DAY", "last_day")
+
+    str_cycle = str(cycle_day).strip().lower()
+    year = target_dt.year
+    month = target_dt.month
+    day = target_dt.day
+
+    if str_cycle in ["last_day", "last", "end"]:
+        _, last_day_curr = calendar.monthrange(year, month)
+        if day == last_day_curr:
+            # เป็นวันสุดท้ายของเดือนนี้ -> นับเป็นรอบของเดือนถัดไป (เงินเดือนใหม่เข้า)
+            if month == 12:
+                return f"{year + 1:04d}-01", year + 1, 1
+            else:
+                return f"{year:04d}-{month + 1:02d}", year, month + 1
+        else:
+            return f"{year:04d}-{month:02d}", year, month
+
+    try:
+        day_num = int(str_cycle)
+    except ValueError:
+        day_num = 1
+
+    if day_num <= 1:
+        return f"{year:04d}-{month:02d}", year, month
+
+    if day >= day_num:
+        if month == 12:
+            return f"{year + 1:04d}-01", year + 1, 1
+        else:
+            return f"{year:04d}-{month + 1:02d}", year, month + 1
+    else:
+        return f"{year:04d}-{month:02d}", year, month
+
+def get_current_cycle(
+    target_dt: Optional[datetime] = None,
+    cycle_day: Optional[Union[int, str]] = None,
+    tz: Optional[ZoneInfo] = None
+) -> Tuple[str, datetime, datetime]:
+    """
+    ส่งกลับข้อมูลรอบบัญชีปัจจุบัน: (month_year, start_dt, end_dt)
+    """
+    if tz is None:
+        tz = ZoneInfo(settings.TIMEZONE)
+    if target_dt is None:
+        target_dt = datetime.now(tz)
+    elif target_dt.tzinfo is None:
+        target_dt = target_dt.replace(tzinfo=tz)
+
+    month_year, y, m = get_cycle_for_date(target_dt, cycle_day)
+    start_dt, end_dt = get_cycle_range(y, m, cycle_day, tz)
+    return month_year, start_dt, end_dt
+
+def format_cycle_period(start_dt: datetime, end_dt: datetime, format_type: str = "short") -> str:
+    """
+    แปลงช่วงรอบบัญชีเป็นข้อความภาษาไทยที่อ่านง่าย
+    - short: '31 ต.ค. - 29 พ.ย.'
+    - full: '31 ต.ค. 2569 - 29 พ.ย. 2569'
+    """
+    thai_month_abbr = [
+        "", "ม.ค.", "ก.พ.", "มี.ค.", "เม.ย.", "พ.ค.", "มิ.ย.",
+        "ก.ค.", "ส.ค.", "ก.ย.", "ต.ค.", "พ.ย.", "ธ.ค."
+    ]
+    s_day = start_dt.day
+    s_m = thai_month_abbr[start_dt.month]
+    e_day = end_dt.day
+    e_m = thai_month_abbr[end_dt.month]
+
+    if format_type == "full":
+        s_y = start_dt.year + 543
+        e_y = end_dt.year + 543
+        if s_y == e_y:
+            return f"{s_day} {s_m} - {e_day} {e_m} {e_y}"
+        return f"{s_day} {s_m} {s_y} - {e_day} {e_m} {e_y}"
+    return f"{s_day} {s_m} - {e_day} {e_m}"
+
 
 async def check_duplicate_slip(session: AsyncSession, slip_ref: str) -> Optional[Transaction]:
     """ตรวจสอบว่ารหัสสลิปนี้เคยบันทึกไปแล้วหรือไม่"""
@@ -344,24 +504,18 @@ async def get_monthly_wrapup(
     month: int
 ) -> Dict[str, Any]:
     """
-    สร้างข้อมูลสรุปปิดงบประจำเดือน (Monthly Wrap-up / Financial Health Score)
-    พร้อมการตัดเกรด, เปรียบเทียบกับเดือนที่แล้ว, Top 3 หมวดหมู่, และรายการที่จ่ายหนักที่สุด
+    สร้างข้อมูลสรุปปิดงบประจำเดือน/รอบบัญชี (Monthly Wrap-up / Financial Health Score)
+    พร้อมการตัดเกรด, เปรียบเทียบกับรอบที่แล้ว, Top 3 หมวดหมู่, และรายการที่จ่ายหนักที่สุด
     """
     tz = ZoneInfo(settings.TIMEZONE)
-    start_dt = datetime(year, month, 1, 0, 0, 0, tzinfo=tz)
-    if month == 12:
-        next_dt = datetime(year + 1, 1, 1, 0, 0, 0, tzinfo=tz)
-    else:
-        next_dt = datetime(year, month + 1, 1, 0, 0, 0, tzinfo=tz)
-    end_dt = next_dt - timedelta(seconds=1)
+    start_dt, end_dt = get_cycle_range(year, month, settings.BILLING_CYCLE_DAY, tz)
 
-    # เดือนก่อนหน้า
+    # รอบก่อนหน้า
     if month == 1:
         prev_y, prev_m = year - 1, 12
     else:
         prev_y, prev_m = year, month - 1
-    prev_start_dt = datetime(prev_y, prev_m, 1, 0, 0, 0, tzinfo=tz)
-    prev_end_dt = start_dt - timedelta(seconds=1)
+    prev_start_dt, prev_end_dt = get_cycle_range(prev_y, prev_m, settings.BILLING_CYCLE_DAY, tz)
 
     summary = await get_summary(session, user_id, start_date=start_dt, end_date=end_dt)
     prev_summary = await get_summary(session, user_id, start_date=prev_start_dt, end_date=prev_end_dt)
@@ -418,11 +572,15 @@ async def get_monthly_wrapup(
         "", "มกราคม", "กุมภาพันธ์", "มีนาคม", "เมษายน", "พฤษภาคม", "มิถุนายน",
         "กรกฎาคม", "สิงหาคม", "กันยายน", "ตุลาคม", "พฤศจิกายน", "ธันวาคม"
     ]
-    month_title = f"{thai_months[month]} {year + 543}"
+    period_str = format_cycle_period(start_dt, end_dt)
+    month_title = f"{thai_months[month]} {year + 543} (รอบ {period_str})"
 
     return {
         "month_year": month_year,
         "month_title": month_title,
+        "cycle_period": period_str,
+        "cycle_start": start_dt.strftime("%Y-%m-%d"),
+        "cycle_end": end_dt.strftime("%Y-%m-%d"),
         "total_income": total_income,
         "total_expense": total_expense,
         "net_balance": net_balance,
@@ -475,7 +633,7 @@ async def set_monthly_budget(session: AsyncSession, user_id: str, month_year: st
     return budget
 
 async def get_budget_status(session: AsyncSession, user_id: str, month_year: str) -> Dict[str, Any]:
-    """ตรวจสอบสถานะงบประมาณของเดือนที่กำหนด เทียบกับรายจ่ายจริง"""
+    """ตรวจสอบสถานะงบประมาณของรอบเดือนที่กำหนด เทียบกับรายจ่ายจริง"""
     tz = ZoneInfo(settings.TIMEZONE)
     # ดึงงบประมาณรวม
     stmt = select(Budget).where(
@@ -489,15 +647,9 @@ async def get_budget_status(session: AsyncSession, user_id: str, month_year: str
     budget_row = res.scalar_one_or_none()
     budget_amount = budget_row.amount if budget_row else 30000.0  # ค่าเริ่มต้นแนะนำ 30,000 บาท
 
-    # คำนวณรายจ่ายจริงในเดือนนั้น
+    # คำนวณรายจ่ายจริงในรอบเดือนนั้น (ตาม Billing Cycle)
     y, m = map(int, month_year.split('-'))
-    start_dt = datetime(y, m, 1, 0, 0, 0, tzinfo=tz)
-    # หาวันสิ้นเดือน
-    if m == 12:
-        next_dt = datetime(y + 1, 1, 1, 0, 0, 0, tzinfo=tz)
-    else:
-        next_dt = datetime(y, m + 1, 1, 0, 0, 0, tzinfo=tz)
-    end_dt = next_dt - timedelta(seconds=1)
+    start_dt, end_dt = get_cycle_range(y, m, settings.BILLING_CYCLE_DAY, tz)
 
     exp_stmt = (
         select(func.coalesce(func.sum(Transaction.amount), 0.0))
@@ -513,9 +665,13 @@ async def get_budget_status(session: AsyncSession, user_id: str, month_year: str
     actual_expense = float((await session.execute(exp_stmt)).scalar() or 0.0)
     remaining = max(0.0, budget_amount - actual_expense)
     pct = round((actual_expense / budget_amount * 100), 1) if budget_amount > 0 else 0.0
+    period_str = format_cycle_period(start_dt, end_dt)
 
     return {
         "month_year": month_year,
+        "cycle_period": period_str,
+        "cycle_start": start_dt.strftime("%Y-%m-%d"),
+        "cycle_end": end_dt.strftime("%Y-%m-%d"),
         "budget_amount": budget_amount,
         "actual_expense": actual_expense,
         "remaining_amount": remaining,
@@ -527,23 +683,27 @@ async def get_budget_status(session: AsyncSession, user_id: str, month_year: str
 
 async def get_quick_financial_status(session: AsyncSession, user_id: str, current_time: Optional[datetime] = None) -> Dict[str, Any]:
     """
-    คำนวณและสรุปสถานะการเงินอย่างรวดเร็ว (ยอดคงเหลือประจำเดือน, ยอดคงเหลือสะสมสุทธิ, และงบประมาณคงเหลือ)
+    คำนวณและสรุปสถานะการเงินอย่างรวดเร็ว (ยอดคงเหลือประจำรอบ, ยอดคงเหลือสะสมสุทธิ, และงบประมาณคงเหลือ)
     สำหรับนำไปแสดงบน LINE Flex Card และหน้าสรุปยอด
     """
     tz = ZoneInfo(settings.TIMEZONE)
     now = current_time or datetime.now(tz)
-    month_year = now.strftime("%Y-%m")
-    start_dt = datetime(now.year, now.month, 1, 0, 0, 0, tzinfo=tz)
+    if now.tzinfo is None:
+        now = now.replace(tzinfo=tz)
 
-    # 1. สรุปรายรับ-รายจ่ายของเดือนปัจจุบัน
+    month_year, start_dt, end_dt = get_current_cycle(now, settings.BILLING_CYCLE_DAY, tz)
+
+    # 1. สรุปรายรับ-รายจ่ายของรอบปัจจุบัน (นับตั้งแต่เริ่มรอบจนถึงปัจจุบัน)
     monthly_summary = await get_summary(session, user_id=user_id, start_date=start_dt, end_date=now)
     # 2. สรุปภาพรวมสะสมทั้งหมด (All-time Net Balance)
     total_summary = await get_summary(session, user_id=user_id)
-    # 3. สถานะงบประมาณประจำเดือน
+    # 3. สถานะงบประมาณประจำรอบ
     budget_status = await get_budget_status(session, user_id=user_id, month_year=month_year)
+    period_str = format_cycle_period(start_dt, end_dt)
 
     return {
         "month_year": month_year,
+        "cycle_period": period_str,
         "monthly_income": monthly_summary.get("total_income", 0.0),
         "monthly_expense": monthly_summary.get("total_expense", 0.0),
         "monthly_balance": monthly_summary.get("balance", 0.0),
@@ -670,14 +830,14 @@ async def delete_recurring_bill(session: AsyncSession, bill_id: int) -> bool:
 # ========================================================
 
 async def get_no_spend_stats(session: AsyncSession, user_id: str, month_year: str) -> Dict[str, Any]:
-    """คำนวณวันที่ไม่ได้ใช้เงินเลย (No-Spend Days) และ Streak ปัจจุบันในเดือนนี้"""
+    """คำนวณวันที่ไม่ได้ใช้เงินเลย (No-Spend Days) และ Streak ปัจจุบันในรอบนี้"""
     tz = ZoneInfo(settings.TIMEZONE)
     y, m = map(int, month_year.split('-'))
-    start_dt = datetime(y, m, 1, 0, 0, 0, tzinfo=tz)
+    start_dt, end_dt = get_cycle_range(y, m, settings.BILLING_CYCLE_DAY, tz)
     now = datetime.now(tz)
     today = now.date()
 
-    # หาวันที่มีรายจ่ายในเดือนนี้
+    # หาวันที่มีรายจ่ายในรอบนี้
     stmt = (
         select(func.date(Transaction.transaction_datetime))
         .where(
@@ -692,15 +852,16 @@ async def get_no_spend_stats(session: AsyncSession, user_id: str, month_year: st
     )
     spend_dates = {str(r[0]) for r in (await session.execute(stmt)).all()}
 
-    # คำนวณตั้งแต่วันที่ 1 ถึงวันนี้
-    days_elapsed = (today - start_dt.date()).days + 1
+    # คำนวณตั้งแต่วันเริ่มรอบถึงวันนี้ (หรือสิ้นสุดรอบ)
+    effective_end_date = min(today, end_dt.date())
+    days_elapsed = max(1, (effective_end_date - start_dt.date()).days + 1)
     no_spend_count = 0
     current_streak = 0
     streak_active = True
 
     # ตรวจสอบย้อนหลังนับ Streak
     for i in range(days_elapsed):
-        day_date = today - timedelta(days=i)
+        day_date = effective_end_date - timedelta(days=i)
         day_str = day_date.strftime("%Y-%m-%d")
         if day_str not in spend_dates:
             no_spend_count += 1
@@ -712,6 +873,7 @@ async def get_no_spend_stats(session: AsyncSession, user_id: str, month_year: st
 
     return {
         "month_year": month_year,
+        "cycle_period": format_cycle_period(start_dt, end_dt),
         "no_spend_days": no_spend_count,
         "days_elapsed": days_elapsed,
         "current_streak": current_streak
