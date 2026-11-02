@@ -218,6 +218,16 @@ function clearAllDashboardCache() {
 }
 
 // Billing / Salary Cycle Calculation
+function getLastBusinessDay(year, monthIdx) {
+    // monthIdx: 0-based (0=Jan, 9=Oct, 10=Nov)
+    const lastDay = new Date(year, monthIdx + 1, 0).getDate();
+    const lastDate = new Date(year, monthIdx, lastDay);
+    const dayOfWeek = lastDate.getDay(); // 0=Sun, 6=Sat
+    if (dayOfWeek === 6) return lastDay - 1; // เสาร์ -> เลื่อนเป็นศุกร์
+    if (dayOfWeek === 0) return lastDay - 2; // อาทิตย์ -> เลื่อนเป็นศุกร์
+    return lastDay;
+}
+
 function calculateBillingCycleRange(dateObj = new Date(), cycleDay = (window.currentBillingCycle?.cycle_day || 'last_day')) {
     const y = dateObj.getFullYear();
     const m = dateObj.getMonth(); // 0-based
@@ -226,33 +236,34 @@ function calculateBillingCycleRange(dateObj = new Date(), cycleDay = (window.cur
     const getLastDay = (year, monthIdx) => new Date(year, monthIdx + 1, 0).getDate();
 
     const strCycle = String(cycleDay).trim().toLowerCase();
-    if (strCycle === 'last_day' || strCycle === 'last' || strCycle === 'end') {
-        const lastDayThisMonth = getLastDay(y, m);
+    if (strCycle === 'last_day' || strCycle === 'last' || strCycle === 'end' || strCycle === 'last_working_day' || strCycle === 'last_business_day') {
+        const paydayThisMonth = getLastBusinessDay(y, m);
         let startY, startM, startD;
         let endY, endM, endD;
 
-        if (d === lastDayThisMonth) {
-            // วันสุดท้ายของเดือนนี้ -> เริ่มต้นรอบของเดือนถัดไป (เงินเดือนงวดใหม่เข้า)
+        if (d >= paydayThisMonth) {
+            // ถึงหรือเลยวันทำการสุดท้ายของเดือนนี้แล้ว -> เริ่มต้นรอบของเดือนถัดไป (เงินเดือนงวดใหม่เข้า)
             startY = y;
             startM = m;
-            startD = lastDayThisMonth;
+            startD = paydayThisMonth;
 
             const nextM = (m + 1) % 12;
             const nextY = m === 11 ? y + 1 : y;
+            const paydayNextMonth = getLastBusinessDay(nextY, nextM);
             endY = nextY;
             endM = nextM;
-            endD = getLastDay(nextY, nextM) - 1;
+            endD = paydayNextMonth - 1;
         } else {
-            // อยู่ในรอบปัจจุบัน: เริ่มตั้งแต่วันสุดท้ายของเดือนก่อนหน้า
+            // อยู่ในรอบปัจจุบัน: เริ่มตั้งแต่วันทำการสุดท้ายของเดือนก่อนหน้า
             const prevM = m === 0 ? 11 : m - 1;
             const prevY = m === 0 ? y - 1 : y;
             startY = prevY;
             startM = prevM;
-            startD = getLastDay(prevY, prevM);
+            startD = getLastBusinessDay(prevY, prevM);
 
             endY = y;
             endM = m;
-            endD = lastDayThisMonth - 1;
+            endD = paydayThisMonth - 1;
         }
         return {
             startDate: `${startY}-${pad(startM + 1)}-${pad(startD)}`,

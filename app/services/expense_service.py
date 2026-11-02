@@ -15,6 +15,21 @@ logger = logging.getLogger("money_tracker.expense")
 # Billing / Salary Cycle Functions (ระบบรอบบัญชี / เงินเดือน)
 # ========================================================
 
+def get_last_business_day(year: int, month: int) -> int:
+    """
+    หาวันทำการสุดท้ายของเดือน (จันทร์-ศุกร์)
+    หากวันสิ้นเดือนตรงกับวันเสาร์หรือวันอาทิตย์ จะเลื่อนขึ้นมาเป็นวันศุกร์ (วันจ่ายเงินเดือนจริงของธนาคาร/บริษัท)
+    เช่น ต.ค. 2569 สิ้นเดือนเป็นวันเสาร์ที่ 31 -> วันเงินเดือนออกจริงคือวันศุกร์ที่ 30 ต.ค.
+    """
+    _, last_day = calendar.monthrange(year, month)
+    last_date = date(year, month, last_day)
+    # weekday(): 0=Mon, 1=Tue, 2=Wed, 3=Thu, 4=Fri, 5=Sat, 6=Sun
+    if last_date.weekday() == 5:  # เสาร์ -> เลื่อนเป็นศุกร์ (ลด 1 วัน)
+        return last_day - 1
+    elif last_date.weekday() == 6:  # อาทิตย์ -> เลื่อนเป็นศุกร์ (ลด 2 วัน)
+        return last_day - 2
+    return last_day
+
 def get_cycle_range(
     year: int,
     month: int,
@@ -24,8 +39,8 @@ def get_cycle_range(
     """
     คำนวณช่วงวันที่เริ่มต้นและสิ้นสุดของรอบบัญชีสำหรับเดือนและปีที่ระบุ
     - cycle_day:
-      * 'last_day' (ค่าเริ่มต้น): เริ่มวันสุดท้ายของเดือนก่อนหน้า ถึง ก่อนวันสุดท้ายของเดือนนี้ 1 วัน
-        (เช่น รอบเดือน พ.ย. คือ 31 ต.ค. - 29 พ.ย. เนื่องจาก 30 พ.ย. เป็นวันเงินเดือนใหม่เข้าสำหรับเดือน ธ.ค.)
+      * 'last_day' (ค่าเริ่มต้น): เริ่มวันทำการสุดท้ายของเดือนก่อนหน้า ถึง ก่อนวันทำการสุดท้ายของเดือนนี้ 1 วัน
+        (เช่น รอบเดือน พ.ย. 2569 เริ่มตั้งแต่ศุกร์ 30 ต.ค. - อาทิตย์ 29 พ.ย. เนื่องจาก 30 พ.ย. เป็นวันเงินเดือนใหม่เข้าสำหรับเดือน ธ.ค.)
       * 1: เริ่มวันที่ 1 ถึง สิ้นเดือนตามปฏิทิน
       * 2-31: เริ่มวันที่ N ของเดือนก่อนหน้า ถึง วันที่ N-1 ของเดือนนี้
     """
@@ -36,19 +51,20 @@ def get_cycle_range(
 
     str_cycle = str(cycle_day).strip().lower()
 
-    if str_cycle in ["last_day", "last", "end"]:
+    if str_cycle in ["last_day", "last", "end", "last_working_day", "last_business_day"]:
         # รอบเดือน (year, month):
-        # เริ่มต้น: วันสุดท้ายของเดือนก่อนหน้า (เวลา 00:00:00)
+        # เริ่มต้น: วันทำการสุดท้ายของเดือนก่อนหน้า (เวลา 00:00:00) ซึ่งเป็นวันเงินเดือนเข้าจริง
         if month == 1:
             prev_y, prev_m = year - 1, 12
         else:
             prev_y, prev_m = year, month - 1
-        _, last_day_prev = calendar.monthrange(prev_y, prev_m)
-        start_dt = datetime(prev_y, prev_m, last_day_prev, 0, 0, 0, tzinfo=tz)
+        payday_prev = get_last_business_day(prev_y, prev_m)
+        start_dt = datetime(prev_y, prev_m, payday_prev, 0, 0, 0, tzinfo=tz)
 
-        # สิ้นสุด: วันก่อนวันสุดท้ายของเดือนนี้ (เวลา 23:59:59)
-        _, last_day_curr = calendar.monthrange(year, month)
-        end_day = last_day_curr - 1
+        # สิ้นสุด: วันก่อนวันทำการสุดท้ายของเดือนนี้ (เวลา 23:59:59)
+        # เพราะวันทำการสุดท้ายของเดือนนี้จะเป็นวันเริ่มรอบของเดือนถัดไป (เงินเดือนงวดใหม่เข้า)
+        payday_curr = get_last_business_day(year, month)
+        end_day = payday_curr - 1
         end_dt = datetime(year, month, end_day, 23, 59, 59, tzinfo=tz)
         return start_dt, end_dt
 
@@ -100,10 +116,10 @@ def get_cycle_for_date(
     month = target_dt.month
     day = target_dt.day
 
-    if str_cycle in ["last_day", "last", "end"]:
-        _, last_day_curr = calendar.monthrange(year, month)
-        if day == last_day_curr:
-            # เป็นวันสุดท้ายของเดือนนี้ -> นับเป็นรอบของเดือนถัดไป (เงินเดือนใหม่เข้า)
+    if str_cycle in ["last_day", "last", "end", "last_working_day", "last_business_day"]:
+        payday_curr = get_last_business_day(year, month)
+        if day >= payday_curr:
+            # เป็นวันทำการสุดท้ายของเดือนนี้หรือหลังจากนั้น -> นับเป็นรอบของเดือนถัดไป (เงินเดือนใหม่เข้าแล้ว)
             if month == 12:
                 return f"{year + 1:04d}-01", year + 1, 1
             else:
@@ -645,7 +661,25 @@ async def get_budget_status(session: AsyncSession, user_id: str, month_year: str
     ).limit(1)
     res = await session.execute(stmt)
     budget_row = res.scalar_one_or_none()
-    budget_amount = budget_row.amount if budget_row else 30000.0  # ค่าเริ่มต้นแนะนำ 30,000 บาท
+    if budget_row:
+        budget_amount = budget_row.amount
+    else:
+        # หากยังไม่ได้ตั้งงบสำหรับรอบเดือนนี้ ให้ดึงงบประมาณล่าสุดที่ผู้ใช้เคยตั้งไว้มาใช้ต่อเนื่อง (Budget Carry-over)
+        prev_stmt = (
+            select(Budget)
+            .where(
+                and_(
+                    Budget.user_id == user_id,
+                    Budget.month_year < month_year,
+                    Budget.category == None
+                )
+            )
+            .order_by(desc(Budget.month_year))
+            .limit(1)
+        )
+        prev_res = await session.execute(prev_stmt)
+        prev_row = prev_res.scalar_one_or_none()
+        budget_amount = prev_row.amount if prev_row else 30000.0
 
     # คำนวณรายจ่ายจริงในรอบเดือนนั้น (ตาม Billing Cycle)
     y, m = map(int, month_year.split('-'))
