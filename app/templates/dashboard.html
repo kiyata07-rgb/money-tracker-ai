@@ -1162,31 +1162,59 @@
         </div>
     </div>
 
-    <!-- Edit Category Modal -->
+    <!-- Edit Transaction Modal (Category & Note) -->
     <div id="editCatModal" class="modal-backdrop">
         <div class="modal-card">
             <div class="modal-header">
-                <h3 class="modal-title">เปลี่ยนหมวดหมู่รายการ</h3>
+                <h3 class="modal-title">แก้ไขรายการธุรกรรม</h3>
                 <button class="modal-close" id="btnCloseEditCatModal" aria-label="ปิด">&times;</button>
             </div>
             <div class="modal-body">
-                <p class="mb-3 text-muted" id="editModalItemName">-</p>
+                <p class="mb-3 text-muted" id="editModalItemName" style="font-size:0.88rem;">-</p>
                 <input type="hidden" id="editTxId">
-                <label for="editCategorySelect" class="form-label">เลือกหมวดหมู่ใหม่:</label>
-                <select id="editCategorySelect" class="select-input w-full">
-                    <option value="อาหารและเครื่องดื่ม">อาหารและเครื่องดื่ม</option>
-                    <option value="เดินทาง">เดินทาง</option>
-                    <option value="ช้อปปิ้ง">ช้อปปิ้ง</option>
-                    <option value="บิล/สาธารณูปโภค">บิล/สาธารณูปโภค</option>
-                    <option value="ที่อยู่อาศัย">ที่อยู่อาศัย</option>
-                    <option value="สุขภาพ/รักษาพยาบาล">สุขภาพ/รักษาพยาบาล</option>
-                    <option value="ความบันเทิง/ท่องเที่ยว">ความบันเทิง/ท่องเที่ยว</option>
-                    <option value="การศึกษา">การศึกษา</option>
-                    <option value="ครอบครัว/ให้คนอื่น">ครอบครัว/ให้คนอื่น</option>
-                    <option value="เงินเดือน">เงินเดือน</option>
-                    <option value="ธุรกิจ/ขายของ">ธุรกิจ/ขายของ</option>
-                    <option value="อื่นๆ">อื่นๆ</option>
-                </select>
+                
+                <div class="form-group mb-3">
+                    <label for="editCategorySelect" class="form-label" style="display:block; margin-bottom: 6px; font-size: 0.85rem; color: #94A3B8;">เลือกหมวดหมู่:</label>
+                    <select id="editCategorySelect" class="select-input w-full">
+                        <optgroup label="🔴 หมวดหมู่รายจ่าย (Expenses)">
+                            <option value="อาหารและเครื่องดื่ม">อาหารและเครื่องดื่ม</option>
+                            <option value="เดินทาง">เดินทาง / น้ำมัน</option>
+                            <option value="ช้อปปิ้ง">ช้อปปิ้ง</option>
+                            <option value="บิล/สาธารณูปโภค">บิล/สาธารณูปโภค</option>
+                            <option value="ที่อยู่อาศัย">ที่อยู่อาศัย / ค่าเช่า</option>
+                            <option value="สุขภาพ/รักษาพยาบาล">สุขภาพ/รักษาพยาบาล</option>
+                            <option value="ความบันเทิง/ท่องเที่ยว">ความบันเทิง/ท่องเที่ยว</option>
+                            <option value="การศึกษา">การศึกษา</option>
+                            <option value="ครอบครัว/ให้คนอื่น">ครอบครัว/ให้คนอื่น</option>
+                            <option value="ค่าใช้จ่ายสัตว์เลี้ยง">ค่าใช้จ่ายสัตว์เลี้ยง</option>
+                            <option value="ค่าบริการ">ค่าบริการ</option>
+                            <option value="สินค้าและบริการ">สินค้าและบริการ</option>
+                            <option value="เติมเงิน">เติมเงิน</option>
+                            <option value="โอนเงิน">โอนเงิน</option>
+                            <option value="หนี้สิน/ผ่อนชำระ">หนี้สิน / ผ่อนชำระ</option>
+                            <option value="อื่นๆ">อื่นๆ</option>
+                        </optgroup>
+                        <optgroup label="🟢 หมวดหมู่รายรับ (Income)">
+                            <option value="เงินเดือน">เงินเดือน</option>
+                            <option value="ยอดยกมา/เงินตั้งต้น">ยอดยกมา/เงินตั้งต้น</option>
+                            <option value="โบนัส/คอมมิชชั่น">โบนัส/คอมมิชชั่น</option>
+                            <option value="ธุรกิจ/ขายของ">ธุรกิจ/ขายของ</option>
+                            <option value="เงินปันผล/ลงทุน">เงินปันผล/ลงทุน</option>
+                            <option value="ได้รับโอน/เงินคืน">ได้รับโอน/เงินคืน</option>
+                            <option value="รายรับอื่นๆ">รายรับอื่นๆ</option>
+                        </optgroup>
+                        <optgroup label="✏️ ระบุเอง">
+                            <option value="__custom__">✏️ พิมพ์หมวดหมู่เอง (กำหนดเอง)...</option>
+                        </optgroup>
+                    </select>
+                    <input type="text" id="editCustomCatInput" class="date-input w-full mt-2" placeholder="พิมพ์ชื่อหมวดหมู่ที่ต้องการ..." style="display: none; margin-top: 6px;">
+                </div>
+
+                <div class="form-group mb-3">
+                    <label for="editNoteInput" class="form-label" style="display:block; margin-bottom: 6px; font-size: 0.85rem; color: #94A3B8;">หมายเหตุ / รายละเอียดรายการ:</label>
+                    <input type="text" id="editNoteInput" class="date-input w-full" placeholder="เช่น ค่าข้าวเที่ยง, โอนเงินให้แฟน, ชำระหนี้">
+                </div>
+
                 <div class="modal-actions mt-4">
                     <button class="btn btn-secondary" id="btnCancelEditCat">ยกเลิก</button>
                     <button class="btn btn-primary" id="btnSaveEditCat">บันทึกการเปลี่ยนแปลง</button>

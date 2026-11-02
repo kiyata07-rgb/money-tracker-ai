@@ -170,6 +170,8 @@ const btnCloseSlipModal = document.getElementById('btnCloseSlipModal');
 const editCatModal = document.getElementById('editCatModal');
 const editTxId = document.getElementById('editTxId');
 const editCategorySelect = document.getElementById('editCategorySelect');
+const editCustomCatInput = document.getElementById('editCustomCatInput');
+const editNoteInput = document.getElementById('editNoteInput');
 const editModalItemName = document.getElementById('editModalItemName');
 const btnCloseEditCatModal = document.getElementById('btnCloseEditCatModal');
 const btnCancelEditCat = document.getElementById('btnCancelEditCat');
@@ -953,7 +955,7 @@ function applyTableFiltersAndRender(resetPage = false) {
                     <td class="text-muted">${escapeHtml(tx.bank_name ? `${tx.payment_method} (${tx.bank_name})` : (tx.payment_method || 'โอนเงิน'))}</td>
                     <td>${slipButton}</td>
                     <td class="text-right">
-                        <button class="action-btn btn-edit" title="เปลี่ยนหมวดหมู่" onclick="openEditCatModal(${tx.id}, '${escapeHtml(tx.category)}', '${escapeHtml(tx.note || '')}')" aria-label="เปลี่ยนหมวดหมู่">
+                        <button class="action-btn btn-edit" title="แก้ไขรายการ" onclick="openEditCatModal(${tx.id}, '${encodeURIComponent(tx.category || '')}', '${encodeURIComponent(tx.note || '')}')" aria-label="แก้ไขรายการ">
                             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"></path><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"></path></svg>
                         </button>
                         <button class="action-btn btn-delete" title="ลบรายการ" onclick="confirmDeleteTx(${tx.id})" aria-label="ลบรายการ">
@@ -1026,7 +1028,7 @@ function applyTableFiltersAndRender(resetPage = false) {
 }
 
 function escapeHtml(str) {
-    return String(str || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+    return String(str || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#039;');
 }
 
 // Modal Handlers
@@ -1044,36 +1046,108 @@ window.openSlipModal = function(url, encodedNote, amount, ref) {
 if (btnCloseSlipModal) btnCloseSlipModal.onclick = () => slipModal.classList.remove('show');
 if (slipModal) slipModal.onclick = (e) => { if (e.target === slipModal) slipModal.classList.remove('show'); };
 
-// Edit Category Modal
-window.openEditCatModal = function(id, currentCat, note) {
+// Edit Category & Note Modal
+window.openEditCatModal = function(id, rawCat, rawNote) {
+    let currentCat = rawCat || '';
+    let note = rawNote || '';
+    try {
+        if (typeof currentCat === 'string' && currentCat.includes('%')) {
+            currentCat = decodeURIComponent(currentCat);
+        }
+    } catch (_) {}
+    try {
+        if (typeof note === 'string' && note.includes('%')) {
+            note = decodeURIComponent(note);
+        }
+    } catch (_) {}
+
     editTxId.value = id;
-    editModalItemName.textContent = `รายการ: "${note || '-'}"`;
-    editCategorySelect.value = currentCat;
+    editModalItemName.textContent = `รหัสรายการ: #${id} ${note ? `("${note}")` : ''}`;
+    if (editNoteInput) {
+        editNoteInput.value = note || '';
+    }
+
+    if (editCategorySelect) {
+        // Remove previous dynamic option if any
+        const oldDynamic = editCategorySelect.querySelector('option[data-dynamic="true"]');
+        if (oldDynamic) oldDynamic.remove();
+
+        let matched = false;
+        for (let i = 0; i < editCategorySelect.options.length; i++) {
+            if (editCategorySelect.options[i].value === currentCat) {
+                editCategorySelect.selectedIndex = i;
+                matched = true;
+                break;
+            }
+        }
+
+        if (!matched && currentCat) {
+            const opt = document.createElement('option');
+            opt.value = currentCat;
+            opt.textContent = `📌 ${currentCat}`;
+            opt.setAttribute('data-dynamic', 'true');
+            editCategorySelect.insertBefore(opt, editCategorySelect.firstChild);
+            editCategorySelect.value = currentCat;
+        }
+
+        if (editCustomCatInput) {
+            editCustomCatInput.style.display = 'none';
+            editCustomCatInput.value = '';
+        }
+    }
+
     editCatModal.classList.add('show');
 };
 
+if (editCategorySelect && editCustomCatInput) {
+    editCategorySelect.addEventListener('change', () => {
+        if (editCategorySelect.value === '__custom__') {
+            editCustomCatInput.style.display = 'block';
+            editCustomCatInput.focus();
+        } else {
+            editCustomCatInput.style.display = 'none';
+            editCustomCatInput.value = '';
+        }
+    });
+}
+
 if (btnCloseEditCatModal) btnCloseEditCatModal.onclick = () => editCatModal.classList.remove('show');
 if (btnCancelEditCat) btnCancelEditCat.onclick = () => editCatModal.classList.remove('show');
+if (editCatModal) editCatModal.onclick = (e) => { if (e.target === editCatModal) editCatModal.classList.remove('show'); };
 
 if (btnSaveEditCat) {
     btnSaveEditCat.onclick = async () => {
         const id = editTxId.value;
-        const newCat = editCategorySelect.value;
+        let newCat = editCategorySelect ? editCategorySelect.value : '';
+        if (newCat === '__custom__') {
+            newCat = editCustomCatInput ? editCustomCatInput.value.trim() : '';
+            if (!newCat) {
+                showToast('⚠️ กรุณาระบุชื่อหมวดหมู่');
+                if (editCustomCatInput) editCustomCatInput.focus();
+                return;
+            }
+        }
+        const newNote = editNoteInput ? editNoteInput.value.trim() : '';
+
         try {
             btnSaveEditCat.disabled = true;
             btnSaveEditCat.textContent = 'กำลังบันทึก...';
             const res = await fetch(`/api/transactions/${id}/category`, {
                 method: 'PATCH',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ category: newCat })
+                body: JSON.stringify({ 
+                    category: newCat,
+                    note: newNote 
+                })
             });
             if (res.ok) {
                 editCatModal.classList.remove('show');
-                showToast('✅ เปลี่ยนหมวดหมู่เรียบร้อยแล้ว');
+                showToast('✅ แก้ไขรายการเรียบร้อยแล้ว');
                 clearAllDashboardCache();
                 loadDashboardData(true);
             } else {
-                showToast('⚠️ ไม่สามารถแก้ไขได้');
+                const errData = await res.json().catch(() => ({}));
+                showToast(`⚠️ ${errData.detail || 'ไม่สามารถแก้ไขได้'}`);
             }
         } catch (err) {
             showToast('⚠️ เกิดข้อผิดพลาด');

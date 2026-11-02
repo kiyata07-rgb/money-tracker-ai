@@ -1253,16 +1253,20 @@ async def upload_slips_batch_api(
     }
 
 class UpdateCategoryRequest(BaseModel):
-    category: str
+    category: Optional[str] = None
+    note: Optional[str] = None
 
 @app.patch("/api/transactions/{tx_id}/category")
+@app.patch("/api/transactions/{tx_id}")
 async def update_category_api(
     tx_id: int,
     req: UpdateCategoryRequest,
     session: AsyncSession = Depends(get_db)
 ):
-    """แก้ไขหมวดหมู่ของธุรกรรม"""
-    updated = await expense_service.update_transaction_category(session, tx_id, req.category)
+    """แก้ไขหมวดหมู่และ/หรือหมายเหตุของธุรกรรม"""
+    updated = await expense_service.update_transaction_details(
+        session, tx_id, new_category=req.category, new_note=req.note
+    )
     if not updated:
         raise HTTPException(status_code=404, detail="Transaction not found")
     invalidate_dashboard_cache()

@@ -443,13 +443,21 @@ async def delete_transaction(session: AsyncSession, transaction_id: int) -> bool
             logger.warning(f"Failed to broadcast transaction_deleted: {e}")
     return success
 
-async def update_transaction_category(session: AsyncSession, transaction_id: int, new_category: str) -> Optional[Transaction]:
-    """แก้ไขหมวดหมู่ของธุรกรรม"""
+async def update_transaction_details(
+    session: AsyncSession,
+    transaction_id: int,
+    new_category: Optional[str] = None,
+    new_note: Optional[str] = None
+) -> Optional[Transaction]:
+    """แก้ไขหมวดหมู่และ/หรือหมายเหตุของธุรกรรม"""
     stmt = select(Transaction).where(Transaction.id == transaction_id).limit(1)
     res = await session.execute(stmt)
     tx = res.scalar_one_or_none()
     if tx:
-        tx.category = new_category.strip()
+        if new_category is not None and new_category.strip():
+            tx.category = new_category.strip()
+        if new_note is not None:
+            tx.note = new_note.strip()
         await session.commit()
         await session.refresh(tx)
         try:
@@ -457,6 +465,10 @@ async def update_transaction_category(session: AsyncSession, transaction_id: int
         except Exception as e:
             logger.warning(f"Failed to broadcast transaction_updated: {e}")
     return tx
+
+async def update_transaction_category(session: AsyncSession, transaction_id: int, new_category: str) -> Optional[Transaction]:
+    """แก้ไขหมวดหมู่ของธุรกรรม (Legacy wrapper)"""
+    return await update_transaction_details(session, transaction_id, new_category=new_category)
 
 async def get_latest_transaction(session: AsyncSession, user_id: str) -> Optional[Transaction]:
     """ดึงรายการธุรกรรมล่าสุดของผู้ใช้"""
