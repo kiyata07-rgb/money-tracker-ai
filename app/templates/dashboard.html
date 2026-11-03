@@ -247,14 +247,20 @@
             </ul>
         </section>
 
-        <!-- Monthly Budget Tracker Card -->
-        <section class="budget-section card" aria-label="งบประมาณประจำเดือน">
-            <div class="card-header space-between" style="padding-bottom: 0;">
-                <div>
-                    <h2 class="card-title">งบประมาณประจำเดือน (Monthly Budget)</h2>
-                    <p class="card-subtitle" id="budgetSubtitle">งบประมาณเดือนนี้: ฿30,000.00</p>
+        <!-- Monthly & Weekly Budget Tracker Card -->
+        <section class="budget-section card" aria-label="งบประมาณ">
+            <div class="card-header space-between" style="padding-bottom: 0; align-items: center; flex-wrap: wrap; gap: 10px;">
+                <div style="display:flex; align-items:center; gap: 12px;">
+                    <div>
+                        <h2 class="card-title" id="budgetCardTitle">งบประมาณประจำเดือน (Monthly Budget)</h2>
+                        <p class="card-subtitle" id="budgetSubtitle">งบประมาณเดือนนี้: ฿30,000.00</p>
+                    </div>
                 </div>
-                <div>
+                <div style="display: flex; align-items: center; gap: 10px;">
+                    <div class="filter-pills" style="margin: 0; padding: 2px 4px; background: rgba(15, 23, 42, 0.6); border: 1px solid rgba(255, 255, 255, 0.08); border-radius: 9999px;">
+                        <button type="button" class="pill-btn active" id="tabMonthlyBudget" style="padding: 4px 12px; font-size: 0.8rem;">📅 รายเดือน</button>
+                        <button type="button" class="pill-btn" id="tabWeeklyBudget" style="padding: 4px 12px; font-size: 0.8rem;">⚡ รายสัปดาห์</button>
+                    </div>
                     <button id="btnEditBudget" class="btn btn-secondary-sm">
                         <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"></path><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"></path></svg>
                         <span>ปรับงบประมาณ</span>
@@ -266,9 +272,10 @@
                 <div class="budget-progress-fill progress-safe" id="budgetProgressBar" style="width: 0%;"></div>
             </div>
 
-            <div class="budget-stats-row">
+            <div class="budget-stats-row" style="flex-wrap: wrap; gap: 12px;">
                 <span>ใช้ไปแล้ว: <strong id="budgetSpentText" class="tabular-nums text-rose">฿0.00</strong> (<span id="budgetPctText" class="tabular-nums">0%</span>)</span>
                 <span>คงเหลือใช้ได้: <strong id="budgetRemainingText" class="tabular-nums text-emerald">฿0.00</strong></span>
+                <span id="budgetSubStatsText" class="text-muted" style="display:none; font-size:0.85rem;"></span>
                 <span id="budgetAlertTag" class="badge">สถานะปกติ</span>
             </div>
         </section>
@@ -290,10 +297,15 @@
 
             <!-- Daily Spending Trend Chart -->
             <div class="chart-card card">
-                <div class="card-header">
+                <div class="card-header space-between" style="align-items: center; flex-wrap: wrap; gap: 8px;">
                     <div>
-                        <h2 class="card-title">แนวโน้มการใช้จ่ายรายวัน</h2>
-                        <p class="card-subtitle">เปรียบเทียบพฤติกรรมการใช้จ่ายในแต่ละวัน</p>
+                        <h2 class="card-title">วิเคราะห์การใช้จ่ายรายวัน</h2>
+                        <p class="card-subtitle" id="trendChartSubtitle">เปรียบเทียบรายรับ-รายจ่ายจริงในแต่ละวัน (เริ่มต้นที่ 0)</p>
+                    </div>
+                    <div class="filter-pills" style="margin: 0; padding: 2px 4px; background: rgba(15, 23, 42, 0.6); border: 1px solid rgba(255, 255, 255, 0.08); border-radius: 9999px;">
+                        <button type="button" class="pill-btn active" id="btnTrendBarView" style="padding: 4px 10px; font-size: 0.78rem;">📊 รายวัน (แท่ง)</button>
+                        <button type="button" class="pill-btn" id="btnTrendLineView" style="padding: 4px 10px; font-size: 0.78rem;">📈 เส้นแนวโน้ม</button>
+                        <button type="button" class="pill-btn" id="btnTrendBalanceView" style="padding: 4px 10px; font-size: 0.78rem;">💰 สะสมสุทธิ</button>
                     </div>
                 </div>
                 <div class="chart-wrapper">
@@ -345,6 +357,10 @@
                     <p class="card-subtitle">บันทึกผ่าน LINE Text และ สลิปโอนเงิน</p>
                 </div>
                 <div class="header-tools" style="display:flex; align-items:center; gap:8px;">
+                    <a href="/api/tax/download-plan" download="thai_tax_planning_money_tracker.xlsx" class="btn btn-secondary-sm" title="ดาวน์โหลดแผนคำนวณภาษีและแบบจำลองภาษีเงินได้บุคคลธรรมดา (Excel)" style="text-decoration:none; border-color: rgba(16, 185, 129, 0.4); color: #34D399;">
+                        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="12" y1="18" x2="12" y2="12"></line><line x1="9" y1="15" x2="15" y2="15"></line></svg>
+                        <span>แผนคำนวณภาษี (Excel)</span>
+                    </a>
                     <button id="btnExportCSV" class="btn btn-secondary-sm" title="ดาวน์โหลดข้อมูลเป็นไฟล์ Excel / CSV พร้อมรองรับภาษาไทย">
                         <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
                         <span>ส่งออก CSV</span>
@@ -1453,14 +1469,24 @@
     <div id="budgetModal" class="modal-backdrop">
         <div class="modal-card">
             <div class="modal-header">
-                <h3 class="modal-title">ตั้งค่างบประมาณประจำเดือน</h3>
+                <h3 class="modal-title">ตั้งค่างบประมาณ (Budget Settings)</h3>
                 <button class="modal-close" id="btnCloseBudgetModal" aria-label="ปิด">&times;</button>
             </div>
             <div class="modal-body">
                 <p class="mb-3 text-muted" style="font-size:0.85rem;">ระบบจะช่วยเตือนเมื่อใช้จ่ายใกล้ครบ 80% และแจ้งเตือนทันทีเมื่อใช้เกิน 100%</p>
                 <div class="form-group mb-3">
-                    <label for="budgetLimitInput" class="form-label" style="display:block; margin-bottom: 6px; font-size: 0.85rem; color: #94A3B8;">งบประมาณรวมประจำเดือน (บาท):</label>
+                    <label for="budgetLimitInput" class="form-label" style="display:block; margin-bottom: 6px; font-size: 0.85rem; color: #94A3B8;">📅 งบประมาณประจำเดือน (บาท):</label>
                     <input type="number" id="budgetLimitInput" class="date-input w-full" placeholder="เช่น 30000" step="100" required style="font-size: 1.1rem; font-weight: 600;">
+                </div>
+                <div class="form-group mb-3">
+                    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px;">
+                        <label for="weeklyBudgetLimitInput" class="form-label" style="margin-bottom: 0; font-size: 0.85rem; color: #94A3B8;">⚡ งบประมาณรายสัปดาห์ (บาท):</label>
+                        <button type="button" id="btnAutoCalcWeeklyBudget" class="btn btn-secondary-sm" style="font-size: 0.72rem; padding: 2px 8px; border-radius: 6px; cursor: pointer;">
+                            คำนวณจากงบเดือน ÷ 4
+                        </button>
+                    </div>
+                    <input type="number" id="weeklyBudgetLimitInput" class="date-input w-full" placeholder="เช่น 7500" step="100" style="font-size: 1.1rem; font-weight: 600;">
+                    <p class="text-muted mt-1" style="font-size:0.75rem;">คุมวินัยรายสัปดาห์เพื่อไม่ให้ใช้เงินหมดก่อนสิ้นเดือน</p>
                 </div>
                 <div class="modal-actions mt-4">
                     <button class="btn btn-secondary" id="btnCancelBudgetModal">ยกเลิก</button>
@@ -1696,6 +1722,6 @@
     <div id="toast" class="toast"></div>
 
     <!-- Vanilla Javascript -->
-    <script src="/static/js/dashboard.js?v=3.0"></script>
+    <script src="/static/js/dashboard.js?v=3.1"></script>
 </body>
 </html>

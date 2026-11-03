@@ -78,7 +78,8 @@ class Budget(Base):
 
     id = Column(Integer, primary_key=True, index=True, autoincrement=True)
     user_id = Column(String(100), index=True, nullable=False)
-    month_year = Column(String(7), nullable=False, index=True)  # Format 'YYYY-MM'
+    month_year = Column(String(20), nullable=False, index=True)  # Format 'YYYY-MM' (monthly) or 'YYYY-Wxx' (weekly)
+    period_type = Column(String(20), nullable=True, default="monthly")  # "monthly" or "weekly"
     amount = Column(Float, nullable=False, default=0.0)
     category = Column(String(50), nullable=True)  # None for overall, or specific category
     created_at = Column(DateTime(timezone=True), server_default=func.now())
@@ -89,6 +90,7 @@ class Budget(Base):
             "id": self.id,
             "user_id": self.user_id,
             "month_year": self.month_year,
+            "period_type": self.period_type or "monthly",
             "amount": self.amount,
             "category": self.category
         }

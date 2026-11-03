@@ -472,7 +472,7 @@ function renderAllModules(data) {
     renderCharts(summaryData);
     renderTable(transactions);
     renderAICoach(data.ai_advice || []);
-    renderBudget(data.budget || {});
+    renderBudget(data.budget || {}, data.weekly_budget || {});
     renderSavingsGoals(data.savings_goals || []);
     renderRecurringBills(data.recurring_bills || []);
 }
@@ -528,44 +528,97 @@ function renderAICoach(adviceList) {
     }).join('');
 }
 
-// Render Monthly Budget Tracker
+// Budget State & Switching (Monthly & Weekly)
+let currentMonthlyBudget = null;
+let currentWeeklyBudget = null;
+let currentBudgetView = 'monthly'; // 'monthly' | 'weekly'
 let currentBudgetAmount = 30000;
-function renderBudget(budget) {
+let currentWeeklyBudgetAmount = 7500;
+
+function renderBudget(monthlyBudget, weeklyBudget) {
+    currentMonthlyBudget = monthlyBudget || {};
+    currentWeeklyBudget = weeklyBudget || {};
+    currentBudgetAmount = currentMonthlyBudget.budget_amount || 30000;
+    currentWeeklyBudgetAmount = currentWeeklyBudget.weekly_budget_amount || Math.round(currentBudgetAmount / 4);
+    updateBudgetDisplay();
+}
+
+function updateBudgetDisplay() {
+    const title = document.getElementById('budgetCardTitle');
     const subtitle = document.getElementById('budgetSubtitle');
     const bar = document.getElementById('budgetProgressBar');
     const spentText = document.getElementById('budgetSpentText');
     const pctText = document.getElementById('budgetPctText');
     const remText = document.getElementById('budgetRemainingText');
+    const subStats = document.getElementById('budgetSubStatsText');
     const alertTag = document.getElementById('budgetAlertTag');
+    const tabMonthly = document.getElementById('tabMonthlyBudget');
+    const tabWeekly = document.getElementById('tabWeeklyBudget');
 
-    if (!subtitle || !bar) return;
-    currentBudgetAmount = budget.budget_amount || 30000;
-    const pct = budget.percentage_used || 0;
-    const actual = budget.actual_expense || 0;
-    const remaining = budget.remaining_amount || 0;
+    if (!bar) return;
 
-    const cycleText = budget.cycle_period ? ` (รอบ ${budget.cycle_period})` : '';
-    subtitle.textContent = `งบประมาณรอบนี้: ${formatCurrency(currentBudgetAmount)}${cycleText}`;
-    if (spentText) spentText.textContent = formatCurrency(actual);
-    if (pctText) pctText.textContent = `${pct}%`;
-    if (remText) remText.textContent = formatCurrency(remaining);
+    if (tabMonthly) tabMonthly.classList.toggle('active', currentBudgetView === 'monthly');
+    if (tabWeekly) tabWeekly.classList.toggle('active', currentBudgetView === 'weekly');
 
-    bar.style.width = `${Math.min(100, pct)}%`;
+    if (currentBudgetView === 'monthly') {
+        if (title) title.textContent = 'งบประมาณประจำเดือน (Monthly Budget)';
+        const b = currentMonthlyBudget || {};
+        const amt = b.budget_amount || currentBudgetAmount || 30000;
+        const pct = b.percentage_used || 0;
+        const actual = b.actual_expense || 0;
+        const rem = b.remaining_amount || 0;
+        const cycleText = b.cycle_period ? ` (รอบ ${b.cycle_period})` : '';
 
-    if (alertTag) {
-        if (pct >= 100) {
-            bar.className = 'budget-progress-fill progress-danger';
-            alertTag.className = 'badge border-card-rose text-rose';
-            alertTag.textContent = '⚠️ เกินงบประมาณแล้ว!';
-        } else if (pct >= 80) {
-            bar.className = 'budget-progress-fill progress-warning';
-            alertTag.className = 'badge text-amber';
-            alertTag.textContent = '⚡ ใกล้ครบงบ (80%+)';
-        } else {
-            bar.className = 'budget-progress-fill progress-safe';
-            alertTag.className = 'badge text-emerald';
-            alertTag.textContent = '✅ ปลอดภัย (ต่ำกว่า 80%)';
+        if (subtitle) subtitle.textContent = `งบประมาณเดือนนี้: ${formatCurrency(amt)}${cycleText}`;
+        if (spentText) spentText.textContent = formatCurrency(actual);
+        if (pctText) pctText.textContent = `${pct}%`;
+        if (remText) remText.textContent = formatCurrency(rem);
+        if (subStats) subStats.style.display = 'none';
+
+        bar.style.width = `${Math.min(100, pct)}%`;
+        updateBudgetAlertBadge(alertTag, bar, pct);
+    } else {
+        if (title) title.textContent = 'งบประมาณรายสัปดาห์ (Weekly Budget)';
+        const wb = currentWeeklyBudget || {};
+        const amt = wb.weekly_budget_amount || currentWeeklyBudgetAmount || Math.round((currentBudgetAmount || 30000) / 4);
+        const pct = wb.percentage_used || 0;
+        const actual = wb.actual_expense || 0;
+        const rem = wb.remaining_amount || 0;
+        const periodText = wb.week_period_text || wb.week_key || 'สัปดาห์นี้';
+
+        if (subtitle) subtitle.textContent = `งบประมาณสัปดาห์นี้ (${periodText}): ${formatCurrency(amt)}`;
+        if (spentText) spentText.textContent = formatCurrency(actual);
+        if (pctText) pctText.textContent = `${pct}%`;
+        if (remText) remText.textContent = formatCurrency(rem);
+
+        if (subStats) {
+            if (wb.daily_allowance_remaining !== undefined) {
+                subStats.style.display = 'inline';
+                subStats.textContent = `• ใช้ได้เฉลี่ยวันละ ${formatCurrency(wb.daily_allowance_remaining)} (อีก ${wb.days_remaining_in_week || 1} วัน)`;
+            } else {
+                subStats.style.display = 'none';
+            }
         }
+
+        bar.style.width = `${Math.min(100, pct)}%`;
+        updateBudgetAlertBadge(alertTag, bar, pct);
+    }
+}
+
+function updateBudgetAlertBadge(alertTag, bar, pct) {
+    if (!alertTag || !bar) return;
+    if (pct >= 100) {
+        bar.className = 'budget-progress-fill progress-danger';
+        alertTag.className = 'badge border-card-rose text-rose';
+        alertTag.textContent = '⚠️ เกินงบประมาณแล้ว!';
+    } else if (pct >= 80) {
+        bar.className = 'budget-progress-fill progress-warning';
+        alertTag.className = 'badge text-amber';
+        alertTag.textContent = '⚡ ใกล้ครบงบ (80%+)';
+    } else {
+        bar.className = 'budget-progress-fill progress-safe';
+        alertTag.className = 'badge text-emerald';
+        alertTag.textContent = '✅ ปลอดภัย (ต่ำกว่า 80%)';
     }
 }
 
@@ -717,89 +770,137 @@ function renderCharts(summaryData) {
         });
     }
 
-    // 2. Trend Chart - Daily Spending (Smooth Modern Line Chart)
+    // 2. Render Trend Chart
+    renderTrendChart(summaryData);
+}
+
+// Trend Chart State & Multi-View Rendering
+let currentTrendView = 'bar'; // 'bar' | 'line' | 'balance'
+let currentSummaryData = null;
+
+function renderTrendChart(summaryData) {
+    if (summaryData) currentSummaryData = summaryData;
+    const data = currentSummaryData;
+    if (!data) return;
+
     const trendCanvas = document.getElementById('trendChart');
     if (!trendCanvas) return;
     const trendCtx = trendCanvas.getContext('2d');
-    const trendData = summaryData.daily_trend || [];
+    const trendData = data.daily_trend || [];
 
     const trendLabels = trendData.map(d => {
         const parts = d.date.split('-');
-        if (parts.length === 3) return `${parts[2]}/${parts[1]}`;
+        if (parts.length === 3) return `${parseInt(parts[2], 10)}/${parseInt(parts[1], 10)}`;
         return d.date;
     });
-    const expenseTrend = trendData.map(d => d.expense);
-    const incomeTrend = trendData.map(d => d.income);
-    const balanceTrend = trendData.map(d => d.balance !== undefined ? d.balance : (d.income - d.expense));
+    const expenseTrend = trendData.map(d => d.expense || 0);
+    const incomeTrend = trendData.map(d => d.income || 0);
+    const balanceTrend = trendData.map(d => d.balance !== undefined ? d.balance : ((d.income || 0) - (d.expense || 0)));
 
     if (trendChartInstance) {
         trendChartInstance.destroy();
     }
 
-    // Soft gradient fills for elegant Hallmark aesthetic
     const gradBalance = trendCtx.createLinearGradient(0, 0, 0, 260);
-    gradBalance.addColorStop(0, 'rgba(14, 165, 233, 0.22)');
+    gradBalance.addColorStop(0, 'rgba(14, 165, 233, 0.28)');
     gradBalance.addColorStop(1, 'rgba(14, 165, 233, 0.00)');
 
     const gradExpense = trendCtx.createLinearGradient(0, 0, 0, 260);
-    gradExpense.addColorStop(0, 'rgba(244, 63, 94, 0.18)');
+    gradExpense.addColorStop(0, 'rgba(244, 63, 94, 0.22)');
     gradExpense.addColorStop(1, 'rgba(244, 63, 94, 0.00)');
 
     const gradIncome = trendCtx.createLinearGradient(0, 0, 0, 260);
-    gradIncome.addColorStop(0, 'rgba(16, 185, 129, 0.18)');
+    gradIncome.addColorStop(0, 'rgba(16, 185, 129, 0.22)');
     gradIncome.addColorStop(1, 'rgba(16, 185, 129, 0.00)');
 
+    let chartType = 'bar';
+    let datasets = [];
+    const subtitleEl = document.getElementById('trendChartSubtitle');
+
+    if (currentTrendView === 'bar') {
+        chartType = 'bar';
+        if (subtitleEl) subtitleEl.textContent = 'เปรียบเทียบรายรับ-รายจ่ายจริงในแต่ละวัน (เริ่มต้นที่ 0)';
+        datasets = [
+            {
+                label: 'รายจ่าย (Expense)',
+                data: expenseTrend,
+                backgroundColor: 'rgba(244, 63, 94, 0.85)',
+                borderColor: '#F43F5E',
+                borderWidth: 1,
+                borderRadius: 4,
+                order: 2
+            },
+            {
+                label: 'รายรับ (Income)',
+                data: incomeTrend,
+                backgroundColor: 'rgba(16, 185, 129, 0.85)',
+                borderColor: '#10B981',
+                borderWidth: 1,
+                borderRadius: 4,
+                order: 1
+            }
+        ];
+    } else if (currentTrendView === 'line') {
+        chartType = 'line';
+        if (subtitleEl) subtitleEl.textContent = 'เส้นแนวโน้มเปรียบเทียบรายรับและรายจ่ายในแต่ละวัน';
+        datasets = [
+            {
+                label: 'รายจ่าย',
+                data: expenseTrend,
+                borderColor: '#F43F5E',
+                backgroundColor: gradExpense,
+                fill: false,
+                tension: 0.35,
+                borderWidth: 2.5,
+                pointRadius: 3,
+                pointHoverRadius: 6,
+                pointBackgroundColor: '#F43F5E',
+                pointBorderColor: '#FFFFFF',
+                pointBorderWidth: 1.5,
+                order: 2
+            },
+            {
+                label: 'รายรับ',
+                data: incomeTrend,
+                borderColor: '#10B981',
+                backgroundColor: gradIncome,
+                fill: false,
+                tension: 0.35,
+                borderWidth: 2.5,
+                pointRadius: 3,
+                pointHoverRadius: 6,
+                pointBackgroundColor: '#10B981',
+                pointBorderColor: '#FFFFFF',
+                pointBorderWidth: 1.5,
+                order: 1
+            }
+        ];
+    } else if (currentTrendView === 'balance') {
+        chartType = 'line';
+        if (subtitleEl) subtitleEl.textContent = 'ยอดสะสมสุทธิ (Cumulative Balance) ตามลำดับเวลา';
+        datasets = [
+            {
+                label: 'ยอดสะสมสุทธิ',
+                data: balanceTrend,
+                borderColor: '#0EA5E9',
+                backgroundColor: gradBalance,
+                fill: true,
+                tension: 0.35,
+                borderWidth: 2.5,
+                pointRadius: 3.5,
+                pointHoverRadius: 6.5,
+                pointBackgroundColor: '#0EA5E9',
+                pointBorderColor: '#FFFFFF',
+                pointBorderWidth: 1.5
+            }
+        ];
+    }
+
     trendChartInstance = new Chart(trendCtx, {
-        type: 'line',
+        type: chartType,
         data: {
             labels: trendLabels,
-            datasets: [
-                {
-                    label: 'ยอดคงเหลือ',
-                    data: balanceTrend,
-                    borderColor: '#0EA5E9',
-                    backgroundColor: gradBalance,
-                    fill: true,
-                    tension: 0.35,
-                    borderWidth: 2.5,
-                    pointRadius: 3.5,
-                    pointHoverRadius: 6.5,
-                    pointBackgroundColor: '#0EA5E9',
-                    pointBorderColor: '#FFFFFF',
-                    pointBorderWidth: 1.5,
-                    order: 1
-                },
-                {
-                    label: 'รายจ่าย',
-                    data: expenseTrend,
-                    borderColor: '#F43F5E',
-                    backgroundColor: gradExpense,
-                    fill: false,
-                    tension: 0.35,
-                    borderWidth: 2,
-                    pointRadius: 3,
-                    pointHoverRadius: 6,
-                    pointBackgroundColor: '#F43F5E',
-                    pointBorderColor: '#FFFFFF',
-                    pointBorderWidth: 1.5,
-                    order: 2
-                },
-                {
-                    label: 'รายรับ',
-                    data: incomeTrend,
-                    borderColor: '#10B981',
-                    backgroundColor: gradIncome,
-                    fill: false,
-                    tension: 0.35,
-                    borderWidth: 2,
-                    pointRadius: 3,
-                    pointHoverRadius: 6,
-                    pointBackgroundColor: '#10B981',
-                    pointBorderColor: '#FFFFFF',
-                    pointBorderWidth: 1.5,
-                    order: 3
-                }
-            ]
+            datasets: datasets
         },
         options: {
             responsive: true,
@@ -811,9 +912,10 @@ function renderCharts(summaryData) {
             scales: {
                 x: {
                     grid: { color: 'rgba(255, 255, 255, 0.04)' },
-                    ticks: { color: '#64748B', font: { family: 'Space Grotesk', size: 11 } }
+                    ticks: { color: '#64748B', font: { family: 'Space Grotesk', size: 11 }, maxRotation: 0 }
                 },
                 y: {
+                    beginAtZero: currentTrendView !== 'balance',
                     grid: { color: 'rgba(255, 255, 255, 0.04)' },
                     ticks: {
                         color: '#64748B',
@@ -830,12 +932,12 @@ function renderCharts(summaryData) {
                 tooltip: {
                     callbacks: {
                         label: function(context) {
-                            const val = context.raw;
+                            const val = context.raw || 0;
                             const idx = context.dataIndex;
                             const item = trendData[idx];
-                            if (context.dataset.label === 'ยอดคงเหลือ' && item && item.net !== undefined) {
+                            if (context.dataset.label === 'ยอดสะสมสุทธิ' && item && item.net !== undefined) {
                                 const netSign = item.net >= 0 ? '+' : '';
-                                return ` ยอดคงเหลือ: ${formatCurrency(val)} (สุทธิวันนั้น: ${netSign}${formatCurrency(item.net)})`;
+                                return ` ยอดสะสม: ${formatCurrency(val)} (สุทธิวันนั้น: ${netSign}${formatCurrency(item.net)})`;
                             }
                             return ` ${context.dataset.label}: ${formatCurrency(val)}`;
                         }
@@ -844,6 +946,7 @@ function renderCharts(summaryData) {
             }
         }
     });
+}
 }
 
 // Table State (Filters & Client-side Pagination)
@@ -1890,18 +1993,68 @@ if (btnExportCSV) {
 
 
 // ========================================================
-// Budget Modal Logic
+// Trend Chart Multi-View Controls
 // ========================================================
+const btnTrendBarView = document.getElementById('btnTrendBarView');
+const btnTrendLineView = document.getElementById('btnTrendLineView');
+const btnTrendBalanceView = document.getElementById('btnTrendBalanceView');
+
+function setTrendView(view) {
+    currentTrendView = view;
+    if (btnTrendBarView) btnTrendBarView.classList.toggle('active', view === 'bar');
+    if (btnTrendLineView) btnTrendLineView.classList.toggle('active', view === 'line');
+    if (btnTrendBalanceView) btnTrendBalanceView.classList.toggle('active', view === 'balance');
+    renderTrendChart();
+}
+
+if (btnTrendBarView) btnTrendBarView.onclick = () => setTrendView('bar');
+if (btnTrendLineView) btnTrendLineView.onclick = () => setTrendView('line');
+if (btnTrendBalanceView) btnTrendBalanceView.onclick = () => setTrendView('balance');
+
+// ========================================================
+// Budget Tabs & Modal Logic (Monthly & Weekly)
+// ========================================================
+const tabMonthlyBudget = document.getElementById('tabMonthlyBudget');
+const tabWeeklyBudget = document.getElementById('tabWeeklyBudget');
 const budgetModal = document.getElementById('budgetModal');
 const btnEditBudget = document.getElementById('btnEditBudget');
 const btnCloseBudgetModal = document.getElementById('btnCloseBudgetModal');
 const btnCancelBudgetModal = document.getElementById('btnCancelBudgetModal');
 const btnSaveBudgetModal = document.getElementById('btnSaveBudgetModal');
 const budgetLimitInput = document.getElementById('budgetLimitInput');
+const weeklyBudgetLimitInput = document.getElementById('weeklyBudgetLimitInput');
+const btnAutoCalcWeeklyBudget = document.getElementById('btnAutoCalcWeeklyBudget');
+
+if (tabMonthlyBudget) {
+    tabMonthlyBudget.onclick = () => {
+        currentBudgetView = 'monthly';
+        updateBudgetDisplay();
+    };
+}
+if (tabWeeklyBudget) {
+    tabWeeklyBudget.onclick = () => {
+        currentBudgetView = 'weekly';
+        updateBudgetDisplay();
+    };
+}
+
+if (btnAutoCalcWeeklyBudget) {
+    btnAutoCalcWeeklyBudget.onclick = () => {
+        const m = parseFloat(budgetLimitInput.value) || currentBudgetAmount || 30000;
+        if (weeklyBudgetLimitInput) {
+            weeklyBudgetLimitInput.value = Math.round(m / 4);
+        }
+    };
+}
 
 if (btnEditBudget) {
     btnEditBudget.onclick = () => {
-        budgetLimitInput.value = currentBudgetAmount || 30000;
+        if (budgetLimitInput) {
+            budgetLimitInput.value = (currentMonthlyBudget && currentMonthlyBudget.budget_amount) || currentBudgetAmount || 30000;
+        }
+        if (weeklyBudgetLimitInput) {
+            weeklyBudgetLimitInput.value = (currentWeeklyBudget && currentWeeklyBudget.weekly_budget_amount) || currentWeeklyBudgetAmount || Math.round((currentBudgetAmount || 30000) / 4);
+        }
         budgetModal.classList.add('show');
     };
 }
@@ -1910,22 +2063,27 @@ if (btnCancelBudgetModal) btnCancelBudgetModal.onclick = () => budgetModal.class
 
 if (btnSaveBudgetModal) {
     btnSaveBudgetModal.onclick = async () => {
-        const val = parseFloat(budgetLimitInput.value);
-        if (!val || val <= 0) {
-            alert('กรุณากรอกงบประมาณให้ถูกต้อง');
+        const monthlyVal = parseFloat(budgetLimitInput.value);
+        const weeklyVal = weeklyBudgetLimitInput ? parseFloat(weeklyBudgetLimitInput.value) : null;
+        if (!monthlyVal || monthlyVal <= 0) {
+            alert('กรุณากรอกงบประมาณประจำเดือนให้ถูกต้อง');
             return;
         }
         try {
             btnSaveBudgetModal.disabled = true;
             btnSaveBudgetModal.textContent = 'กำลังบันทึก...';
+            const payload = { monthly_limit: monthlyVal };
+            if (weeklyVal && weeklyVal > 0) {
+                payload.weekly_limit = weeklyVal;
+            }
             const res = await fetch('/api/budgets', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ monthly_limit: val })
+                body: JSON.stringify(payload)
             });
             if (res.ok) {
                 budgetModal.classList.remove('show');
-                showToast('✅ บันทึกงบประมาณประจำเดือนเรียบร้อยแล้ว');
+                showToast('✅ บันทึกงบประมาณประจำเดือนและรายสัปดาห์เรียบร้อยแล้ว');
                 clearAllDashboardCache();
                 loadDashboardData(true);
             } else {

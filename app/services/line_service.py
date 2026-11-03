@@ -621,6 +621,143 @@ def create_balance_and_budget_flex(status: Dict[str, Any], dashboard_url: str) -
     }
     return FlexContainer.from_dict(bubble)
 
+def create_budget_status_flex(b_status: Dict[str, Any], dashboard_url: str, period_type: str = "monthly") -> FlexContainer:
+    """สร้าง LINE Flex Message แสดงผลการตั้งและติดตามงบประมาณ (ทั้งรายเดือนและรายสัปดาห์)"""
+    is_weekly = (period_type == "weekly")
+    if is_weekly:
+        title_text = "⚡ งบประมาณรายสัปดาห์"
+        period_text = b_status.get("week_period_text") or b_status.get("week_key") or "สัปดาห์นี้"
+        budget_amt = float(b_status.get("weekly_budget_amount") or 0.0)
+    else:
+        title_text = "🎯 งบประมาณประจำเดือน"
+        period_text = f"เดือน {b_status.get('month_year', datetime.now().strftime('%Y-%m'))}"
+        budget_amt = float(b_status.get("budget_amount") or 0.0)
+
+    actual_exp = float(b_status.get("actual_expense") or 0.0)
+    budget_rem = float(b_status.get("remaining_amount") or 0.0)
+    pct_used = float(b_status.get("percentage_used") or 0.0)
+    is_over = b_status.get("is_over_budget", False)
+    status_text = b_status.get("status_text", "สถานะปกติ")
+
+    bar_color = "#EF4444" if is_over else ("#F59E0B" if pct_used >= 80 else "#10B981")
+
+    sub_info_rows = []
+    if is_weekly and "daily_allowance_remaining" in b_status:
+        allowance = float(b_status.get("daily_allowance_remaining") or 0.0)
+        days_left = b_status.get("days_remaining_in_week", 1)
+        sub_info_rows.append({
+            "type": "box",
+            "layout": "horizontal",
+            "contents": [
+                {"type": "text", "text": f"💡 ใช้ได้เฉลี่ยวันละ (เหลืออีก {days_left} วัน):", "size": "xxs", "color": "#64748B", "flex": 7},
+                {"type": "text", "text": f"฿{allowance:,.2f}", "size": "xxs", "color": "#0284C7", "weight": "bold", "flex": 4, "align": "end"}
+            ]
+        })
+
+    bubble = {
+        "type": "bubble",
+        "size": "mega",
+        "header": {
+            "type": "box",
+            "layout": "vertical",
+            "backgroundColor": "#0F172A",
+            "paddingAll": "18px",
+            "contents": [
+                {
+                    "type": "box",
+                    "layout": "horizontal",
+                    "contents": [
+                        {
+                            "type": "text",
+                            "text": title_text,
+                            "weight": "bold",
+                            "color": "#38BDF8",
+                            "size": "md"
+                        },
+                        {
+                            "type": "text",
+                            "text": period_text,
+                            "size": "xs",
+                            "color": "#94A3B8",
+                            "align": "end"
+                        }
+                    ]
+                },
+                {
+                    "type": "text",
+                    "text": f"฿{budget_amt:,.2f}",
+                    "weight": "bold",
+                    "size": "3xl",
+                    "color": "#FFFFFF",
+                    "margin": "md"
+                },
+                {
+                    "type": "text",
+                    "text": f"สถานะ: {status_text}",
+                    "size": "xs",
+                    "color": bar_color,
+                    "weight": "bold"
+                }
+            ]
+        },
+        "body": {
+            "type": "box",
+            "layout": "vertical",
+            "spacing": "md",
+            "paddingAll": "16px",
+            "contents": [
+                {
+                    "type": "box",
+                    "layout": "horizontal",
+                    "contents": [
+                        {"type": "text", "text": f"ใช้ไปแล้ว: ฿{actual_exp:,.2f} ({pct_used}%)", "size": "xs", "color": "#64748B"},
+                        {"type": "text", "text": f"คงเหลือ: ฿{budget_rem:,.2f}", "size": "xs", "color": bar_color, "weight": "bold", "align": "end"}
+                    ]
+                },
+                {
+                    "type": "box",
+                    "layout": "vertical",
+                    "height": "8px",
+                    "backgroundColor": "#E2E8F0",
+                    "cornerRadius": "4px",
+                    "contents": [
+                        {
+                            "type": "box",
+                            "layout": "vertical",
+                            "width": f"{min(100.0, pct_used)}%",
+                            "height": "8px",
+                            "backgroundColor": bar_color,
+                            "cornerRadius": "4px",
+                            "contents": []
+                        }
+                    ]
+                },
+                *sub_info_rows
+            ]
+        },
+        "footer": {
+            "type": "box",
+            "layout": "vertical",
+            "spacing": "sm",
+            "paddingAll": "14px",
+            "backgroundColor": "#F8FAFC",
+            "contents": [
+                {
+                    "type": "button",
+                    "style": "primary",
+                    "height": "sm",
+                    "color": "#0284C7",
+                    "action": {
+                        "type": "uri",
+                        "label": "📊 ดูแดชบอร์ดงบประมาณ",
+                        "uri": dashboard_url
+                    }
+                }
+            ]
+        }
+    }
+    return FlexContainer.from_dict(bubble)
+
 def create_duplicate_slip_flex(tx: Transaction, dashboard_url: str) -> FlexContainer:
     """สร้าง Flex Message แจ้งเตือนสลิปซ้ำ"""
     bubble = {
@@ -2664,12 +2801,25 @@ async def handle_line_event(event: Any, session: AsyncSession, base_url: str):
         elif intent == "set_budget":
             amount = float(ai_res.get("amount") or 0.0)
             cat = ai_res.get("category")
-            month_year = current_time.strftime("%Y-%m")
-            await expense_service.set_monthly_budget(session, user_id, month_year, amount, cat)
-            b_status = await expense_service.get_budget_status(session, user_id, month_year)
-            flex = create_budget_status_flex(b_status, dashboard_url)
+            period_type = (ai_res.get("period_type") or "").lower()
+            is_weekly = (period_type == "weekly") or any(kw in text for kw in ["สัปดาห์", "อาทิตย์", "week", "รายสัปดาห์"])
+
+            if is_weekly:
+                week_key, _, _ = expense_service.get_current_week_range(current_time, tz)
+                await expense_service.set_weekly_budget(session, user_id, week_key, amount, cat)
+                b_status = await expense_service.get_weekly_budget_status(session, user_id, week_key, current_time=current_time)
+                flex = create_budget_status_flex(b_status, dashboard_url, period_type="weekly")
+                period_label = b_status.get("week_period_text") or week_key
+                alt_txt = f"ตั้งงบประมาณรายสัปดาห์ ({period_label}) เรียบร้อย ฿{amount:,.2f}"
+            else:
+                month_year = current_time.strftime("%Y-%m")
+                await expense_service.set_monthly_budget(session, user_id, month_year, amount, cat)
+                b_status = await expense_service.get_budget_status(session, user_id, month_year)
+                flex = create_budget_status_flex(b_status, dashboard_url, period_type="monthly")
+                alt_txt = f"ตั้งงบประมาณเดือน {month_year} เรียบร้อย ฿{amount:,.2f}"
+
             await reply_message(event.reply_token, [
-                FlexMessage(alt_text=f"ตั้งงบประมาณเดือน {month_year} เรียบร้อย ฿{amount:,.2f}", contents=flex)
+                FlexMessage(alt_text=alt_txt, contents=flex)
             ])
             return
 

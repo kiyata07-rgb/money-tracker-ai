@@ -72,6 +72,14 @@ async def init_db():
             if is_postgres and settings.DB_SCHEMA != "public":
                 await conn.execute(text(f"CREATE SCHEMA IF NOT EXISTS {settings.DB_SCHEMA};"))
             await conn.run_sync(Base.metadata.create_all)
+
+            # ตรวจสอบและอัปเกรด Schema ของตาราง budgets (รองรับงบรายสัปดาห์ VARCHAR(20) และ period_type)
+            if is_postgres:
+                try:
+                    await conn.execute(text(f"ALTER TABLE {settings.DB_SCHEMA}.budgets ALTER COLUMN month_year TYPE VARCHAR(20);"))
+                    await conn.execute(text(f"ALTER TABLE {settings.DB_SCHEMA}.budgets ADD COLUMN IF NOT EXISTS period_type VARCHAR(20) DEFAULT 'monthly';"))
+                except Exception as alter_err:
+                    logger.debug(f"Postgres column migration note: {alter_err}")
         logger.info(f"Database initialized successfully. Target: {'Supabase PostgreSQL' if is_postgres else 'Local SQLite'}")
     except Exception as e:
         logger.error(f"Error initializing database: {e}", exc_info=True)

@@ -3,7 +3,7 @@ import time as time_pkg
 import asyncio
 import logging
 from contextlib import asynccontextmanager
-from datetime import datetime, time, timedelta
+from datetime import datetime, time, timedelta, timezone
 from zoneinfo import ZoneInfo
 from typing import Optional, List, Dict, Any, Tuple
 
@@ -502,6 +502,67 @@ async def line_webhook(
     background_tasks.add_task(_process_events, events, base_url)
     return Response(content="OK", media_type="text/plain")
 
+def build_continuous_daily_trend(
+    rows: List[Any],
+    start_dt: Optional[datetime],
+    end_dt: Optional[datetime],
+    tz: ZoneInfo
+) -> List[Dict[str, Any]]:
+    """คำนวณสถิติรายวันแบบต่อเนื่องทุกวัน (Continuous Timeline) โดยปรับ Timezone กรุงเทพฯ ป้องกันวันที่กระโดด"""
+    daily_dict: Dict[str, Dict[str, float]] = {}
+    for r in rows:
+        raw_dt, t_type, amt = r[0], r[1], float(r[2] or 0.0)
+        if raw_dt is None:
+            continue
+        if hasattr(raw_dt, "tzinfo") and raw_dt.tzinfo:
+            dt = raw_dt.astimezone(tz)
+        elif hasattr(raw_dt, "strftime"):
+            dt = raw_dt.replace(tzinfo=timezone.utc).astimezone(tz)
+        else:
+            try:
+                dt = datetime.strptime(str(raw_dt)[:10], "%Y-%m-%d").replace(tzinfo=tz)
+            except Exception:
+                continue
+        d_str = dt.strftime("%Y-%m-%d")
+        if d_str not in daily_dict:
+            daily_dict[d_str] = {"expense": 0.0, "income": 0.0}
+        if t_type == "expense":
+            daily_dict[d_str]["expense"] += amt
+        elif t_type == "income":
+            daily_dict[d_str]["income"] += amt
+
+    # สร้างชุดวันที่ต่อเนื่องครบทุกวันตามช่วงปฏิทินที่เลือก
+    s_date = start_dt.date() if start_dt else None
+    e_date = end_dt.date() if end_dt else None
+
+    if s_date and e_date and s_date <= e_date:
+        cur = s_date
+        date_keys = []
+        while cur <= e_date:
+            date_keys.append(cur.strftime("%Y-%m-%d"))
+            cur += timedelta(days=1)
+    elif daily_dict:
+        date_keys = sorted(daily_dict.keys())
+    else:
+        date_keys = []
+
+    daily_trend = []
+    running_balance = 0.0
+    for d_str in date_keys:
+        val = daily_dict.get(d_str, {"expense": 0.0, "income": 0.0})
+        exp = round(val["expense"], 2)
+        inc = round(val["income"], 2)
+        daily_net = round(inc - exp, 2)
+        running_balance = round(running_balance + daily_net, 2)
+        daily_trend.append({
+            "date": d_str,
+            "expense": exp,
+            "income": inc,
+            "net": daily_net,
+            "balance": running_balance
+        })
+    return daily_trend
+
 # ========================================================
 # REST API Endpoints for Dashboard
 # ========================================================
@@ -539,7 +600,7 @@ async def get_summary_api(
 
     summary = await expense_service.get_summary(session, user_id=effective_user_id, start_date=start_dt, end_date=end_dt)
 
-    # คำนวณแนวโน้มรายวัน (Daily Trend) สำหรับกราฟเส้น/แท่ง
+    # คำนวณแนวโน้มรายวัน (Daily Trend) แบบเรียงต่อเนื่องตามลำดับเวลาจริง
     conditions = []
     if effective_user_id:
         conditions.append(Transaction.user_id == effective_user_id)
@@ -552,44 +613,15 @@ async def get_summary_api(
 
     stmt = (
         select(
-            func.date(Transaction.transaction_datetime).label("t_date"),
+            Transaction.transaction_datetime,
             Transaction.type,
-            func.sum(Transaction.amount).label("amount")
+            Transaction.amount
         )
         .where(where_clause)
-        .group_by("t_date", Transaction.type)
-        .order_by("t_date")
+        .order_by(Transaction.transaction_datetime)
     )
     rows = (await session.execute(stmt)).all()
-
-    daily_dict: Dict[str, Dict[str, float]] = {}
-    for r in rows:
-        d_str = str(r[0])
-        t_type = r[1]
-        amt = float(r[2] or 0.0)
-        if d_str not in daily_dict:
-            daily_dict[d_str] = {"expense": 0.0, "income": 0.0}
-        if t_type == "expense":
-            daily_dict[d_str]["expense"] += amt
-        elif t_type == "income":
-            daily_dict[d_str]["income"] += amt
-
-    daily_trend = []
-    running_balance = 0.0
-    for d_str in sorted(daily_dict.keys()):
-        exp = daily_dict[d_str]["expense"]
-        inc = daily_dict[d_str]["income"]
-        daily_net = round(inc - exp, 2)
-        running_balance = round(running_balance + daily_net, 2)
-        daily_trend.append({
-            "date": d_str,
-            "expense": exp,
-            "income": inc,
-            "net": daily_net,
-            "balance": running_balance
-        })
-
-    summary["daily_trend"] = daily_trend
+    summary["daily_trend"] = build_continuous_daily_trend(rows, start_dt, end_dt, tz)
     set_cached_data(cache_key, summary)
     return summary
 
@@ -706,44 +738,15 @@ async def get_dashboard_data_api(
 
             trend_stmt = (
                 select(
-                    func.date(Transaction.transaction_datetime).label("t_date"),
+                    Transaction.transaction_datetime,
                     Transaction.type,
-                    func.sum(Transaction.amount).label("amount")
+                    Transaction.amount
                 )
                 .where(where_clause)
-                .group_by("t_date", Transaction.type)
-                .order_by("t_date")
+                .order_by(Transaction.transaction_datetime)
             )
             trend_rows = (await s1.execute(trend_stmt)).all()
-
-            daily_dict: Dict[str, Dict[str, float]] = {}
-            for r in trend_rows:
-                d_str = str(r[0])
-                t_type = r[1]
-                amt = float(r[2] or 0.0)
-                if d_str not in daily_dict:
-                    daily_dict[d_str] = {"expense": 0.0, "income": 0.0}
-                if t_type == "expense":
-                    daily_dict[d_str]["expense"] += amt
-                elif t_type == "income":
-                    daily_dict[d_str]["income"] += amt
-
-            daily_trend = []
-            running_balance = 0.0
-            for d_str in sorted(daily_dict.keys()):
-                exp = daily_dict[d_str]["expense"]
-                inc = daily_dict[d_str]["income"]
-                daily_net = round(inc - exp, 2)
-                running_balance = round(running_balance + daily_net, 2)
-                daily_trend.append({
-                    "date": d_str,
-                    "expense": exp,
-                    "income": inc,
-                    "net": daily_net,
-                    "balance": running_balance
-                })
-
-            sum_data["daily_trend"] = daily_trend
+            sum_data["daily_trend"] = build_continuous_daily_trend(trend_rows, start_dt, end_dt, tz)
 
             txs_list = await expense_service.get_transactions(
                 s1,
@@ -761,12 +764,13 @@ async def get_dashboard_data_api(
     async def fetch_modules():
         async with AsyncSessionLocal() as s2:
             b_status = await expense_service.get_budget_status(s2, module_user, month_year)
+            w_status = await expense_service.get_weekly_budget_status(s2, module_user, current_time=now)
             s_goals = await expense_service.get_savings_goals(s2, module_user)
             r_bills = await expense_service.get_recurring_bills(s2, module_user)
             ns_stats = await expense_service.get_no_spend_stats(s2, module_user, month_year)
-            return b_status, s_goals, r_bills, ns_stats
+            return b_status, w_status, s_goals, r_bills, ns_stats
 
-    (summary, txs), (budget_status, savings_goals, recurring_bills, no_spend_stats) = await asyncio.gather(
+    (summary, txs), (budget_status, weekly_budget_status, savings_goals, recurring_bills, no_spend_stats) = await asyncio.gather(
         fetch_core(), fetch_modules()
     )
 
@@ -794,6 +798,7 @@ async def get_dashboard_data_api(
         "summary": summary,
         "transactions": [t.to_dict() for t in txs],
         "budget": budget_status,
+        "weekly_budget": weekly_budget_status,
         "savings_goals": savings_goals,
         "recurring_bills": recurring_bills,
         "no_spend_stats": no_spend_stats,
@@ -894,9 +899,12 @@ async def export_csv_api(
 # ========================================================
 
 class BudgetUpdateRequest(BaseModel):
-    monthly_limit: float
+    monthly_limit: Optional[float] = None
+    weekly_limit: Optional[float] = None
     category: Optional[str] = None
     month_year: Optional[str] = None
+    week_key: Optional[str] = None
+    period_type: Optional[str] = "monthly"
 
 class SavingsGoalCreateRequest(BaseModel):
     name: str
@@ -923,19 +931,32 @@ class RecurringBillCreateRequest(BaseModel):
 @app.get("/api/budgets")
 async def get_budget_api(
     month_year: Optional[str] = Query(None),
+    week_key: Optional[str] = Query(None),
+    period_type: Optional[str] = Query("all"),
     user_id: Optional[str] = Query(None),
     auth_ctx: Optional[Dict[str, Any]] = Depends(get_current_user_context),
     session: AsyncSession = Depends(get_db)
 ):
     tz = ZoneInfo(settings.TIMEZONE)
-    my = month_year or datetime.now(tz).strftime("%Y-%m")
+    now = datetime.now(tz)
+    my = month_year or now.strftime("%Y-%m")
     uid = user_id
     if auth_ctx and not auth_ctx.get("is_admin"):
         uid = auth_ctx["id"]
     elif not uid:
         uid = (auth_ctx and auth_ctx.get("id")) or settings.LINE_ADMIN_USER_ID or "default_user"
-    status_data = await expense_service.get_budget_status(session, uid, my)
-    return status_data
+
+    monthly_status = await expense_service.get_budget_status(session, uid, my)
+    weekly_status = await expense_service.get_weekly_budget_status(session, uid, week_key, current_time=now)
+
+    if period_type == "weekly":
+        return weekly_status
+    elif period_type == "monthly":
+        return monthly_status
+    return {
+        "monthly": monthly_status,
+        "weekly": weekly_status
+    }
 
 @app.post("/api/budgets")
 async def set_budget_api(
@@ -944,12 +965,43 @@ async def set_budget_api(
     session: AsyncSession = Depends(get_db)
 ):
     tz = ZoneInfo(settings.TIMEZONE)
-    my = req.month_year or datetime.now(tz).strftime("%Y-%m")
+    now = datetime.now(tz)
+    my = req.month_year or now.strftime("%Y-%m")
     uid = (auth_ctx and auth_ctx.get("id")) or settings.LINE_ADMIN_USER_ID or "default_user"
-    await expense_service.set_monthly_budget(session, uid, my, req.monthly_limit, req.category)
-    status_data = await expense_service.get_budget_status(session, uid, my)
+
+    if req.monthly_limit is not None and req.monthly_limit >= 0:
+        await expense_service.set_monthly_budget(session, uid, my, req.monthly_limit, req.category)
+
+    if req.weekly_limit is not None and req.weekly_limit >= 0:
+        wk = req.week_key
+        if not wk:
+            wk, _, _ = expense_service.get_current_week_range(now, tz)
+        await expense_service.set_weekly_budget(session, uid, wk, req.weekly_limit, req.category)
+
+    monthly_status = await expense_service.get_budget_status(session, uid, my)
+    weekly_status = await expense_service.get_weekly_budget_status(session, uid, req.week_key, current_time=now)
     invalidate_dashboard_cache()
-    return {"success": True, "budget": status_data}
+    return {
+        "success": True,
+        "budget": monthly_status,
+        "weekly_budget": weekly_status
+    }
+
+# ========================================================
+# Thai Tax Planning API
+# ========================================================
+
+@app.get("/api/tax/download-plan")
+async def download_tax_plan():
+    """ดาวน์โหลดไฟล์ Excel แผนการพัฒนาระบบคำนวณภาษีและแบบจำลองภาษีเงินได้บุคคลธรรมดา (ภ.ง.ด. 90/91)"""
+    file_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "static", "downloads", "thai_tax_planning_money_tracker.xlsx")
+    if not os.path.exists(file_path):
+        raise HTTPException(status_code=404, detail="Tax planning excel file not found")
+    return FileResponse(
+        path=file_path,
+        filename="thai_tax_planning_money_tracker.xlsx",
+        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+    )
 
 # ========================================================
 # Savings Goals API

@@ -676,10 +676,12 @@ async def set_monthly_budget(session: AsyncSession, user_id: str, month_year: st
     budget = res.scalar_one_or_none()
     if budget:
         budget.amount = float(amount)
+        budget.period_type = "monthly"
     else:
         budget = Budget(
             user_id=user_id,
             month_year=month_year,
+            period_type="monthly",
             amount=float(amount),
             category=category
         )
@@ -687,10 +689,193 @@ async def set_monthly_budget(session: AsyncSession, user_id: str, month_year: st
     await session.commit()
     await session.refresh(budget)
     try:
-        await broadcaster.broadcast_event("budget_updated", {"amount": budget.amount, "month_year": month_year})
+        await broadcaster.broadcast_event("budget_updated", {"amount": budget.amount, "month_year": month_year, "period_type": "monthly"})
     except Exception as e:
         logger.warning(f"Failed to broadcast budget_updated: {e}")
     return budget
+
+def get_current_week_range(dt: Optional[datetime] = None, tz: Optional[ZoneInfo] = None) -> Tuple[str, datetime, datetime]:
+    """
+    คำนวณช่วงสัปดาห์ปัจจุบัน (วันจันทร์ 00:00:00 ถึง วันอาทิตย์ 23:59:59.999999)
+    ส่งคืน (week_key เช่น '2026-W45', start_dt, end_dt)
+    """
+    if tz is None:
+        tz = ZoneInfo(settings.TIMEZONE)
+    now = dt or datetime.now(tz)
+    if now.tzinfo is None:
+        now = now.replace(tzinfo=tz)
+
+    monday = now.date() - timedelta(days=now.weekday())
+    sunday = monday + timedelta(days=6)
+
+    start_dt = datetime.combine(monday, time.min, tzinfo=tz)
+    end_dt = datetime.combine(sunday, time.max, tzinfo=tz)
+
+    iso_year, iso_week, _ = now.isocalendar()
+    week_key = f"{iso_year}-W{iso_week:02d}"
+
+    return week_key, start_dt, end_dt
+
+def format_week_period(start_dt: datetime, end_dt: datetime) -> str:
+    """แปลงช่วงวันของสัปดาห์เป็นภาษาไทย เช่น '2 พ.ย. - 8 พ.ย. 2569'"""
+    th_months = [
+        "", "ม.ค.", "ก.พ.", "มี.ค.", "เม.ย.", "พ.ค.", "มิ.ย.",
+        "ก.ค.", "ส.ค.", "ก.ย.", "ต.ค.", "พ.ย.", "ธ.ค."
+    ]
+    y = start_dt.year + 543
+    s_day = start_dt.day
+    s_m = th_months[start_dt.month]
+    e_day = end_dt.day
+    e_m = th_months[end_dt.month]
+
+    if start_dt.month == end_dt.month:
+        return f"{s_day} - {e_day} {s_m} {y}"
+    return f"{s_day} {s_m} - {e_day} {e_m} {y}"
+
+async def set_weekly_budget(
+    session: AsyncSession,
+    user_id: str,
+    week_key: str,
+    amount: float,
+    category: Optional[str] = None
+) -> Budget:
+    """ตั้งงบประมาณรายสัปดาห์ (รวม หรือ แยกหมวด)"""
+    stmt = select(Budget).where(
+        and_(
+            Budget.user_id == user_id,
+            Budget.month_year == week_key,
+            Budget.category == category
+        )
+    ).limit(1)
+    res = await session.execute(stmt)
+    budget = res.scalar_one_or_none()
+    if budget:
+        budget.amount = float(amount)
+        budget.period_type = "weekly"
+    else:
+        budget = Budget(
+            user_id=user_id,
+            month_year=week_key,
+            period_type="weekly",
+            amount=float(amount),
+            category=category
+        )
+        session.add(budget)
+    await session.commit()
+    await session.refresh(budget)
+    try:
+        await broadcaster.broadcast_event("budget_updated", {"amount": budget.amount, "week_key": week_key, "period_type": "weekly"})
+    except Exception as e:
+        logger.warning(f"Failed to broadcast weekly budget_updated: {e}")
+    return budget
+
+async def get_weekly_budget_status(
+    session: AsyncSession,
+    user_id: str,
+    week_key: Optional[str] = None,
+    current_time: Optional[datetime] = None
+) -> Dict[str, Any]:
+    """ตรวจสอบสถานะงบประมาณรายสัปดาห์ เทียบกับรายจ่ายจริงในสัปดาห์นั้น"""
+    tz = ZoneInfo(settings.TIMEZONE)
+    now = current_time or datetime.now(tz)
+    if now.tzinfo is None:
+        now = now.replace(tzinfo=tz)
+
+    cur_week_key, cur_start_dt, cur_end_dt = get_current_week_range(now, tz)
+    target_week_key = week_key or cur_week_key
+
+    if week_key and week_key != cur_week_key:
+        try:
+            parts = week_key.split("-W")
+            w_year = int(parts[0])
+            w_num = int(parts[1])
+            monday = datetime.fromisocalendar(w_year, w_num, 1).date()
+            start_dt = datetime.combine(monday, time.min, tzinfo=tz)
+            end_dt = datetime.combine(monday + timedelta(days=6), time.max, tzinfo=tz)
+        except Exception:
+            start_dt, end_dt = cur_start_dt, cur_end_dt
+    else:
+        start_dt, end_dt = cur_start_dt, cur_end_dt
+
+    # 1. ดึงงบประมาณรายสัปดาห์ที่ผู้ใช้ตั้งไว้
+    stmt = select(Budget).where(
+        and_(
+            Budget.user_id == user_id,
+            Budget.month_year == target_week_key,
+            Budget.category == None
+        )
+    ).limit(1)
+    res = await session.execute(stmt)
+    b_row = res.scalar_one_or_none()
+
+    if b_row:
+        budget_amount = b_row.amount
+        has_set_budget = True
+    else:
+        # Carry-over: หางบรายสัปดาห์ล่าสุดที่เคยตั้งไว้
+        prev_stmt = (
+            select(Budget)
+            .where(
+                and_(
+                    Budget.user_id == user_id,
+                    Budget.period_type == "weekly",
+                    Budget.category == None
+                )
+            )
+            .order_by(desc(Budget.month_year))
+            .limit(1)
+        )
+        prev_row = (await session.execute(prev_stmt)).scalar_one_or_none()
+        if prev_row:
+            budget_amount = prev_row.amount
+            has_set_budget = True
+        else:
+            # คำนวณอนุมานจากงบรายเดือนหาร 4 หรือค่าเริ่มต้น 7,500
+            m_status = await get_budget_status(session, user_id, now.strftime("%Y-%m"))
+            m_amt = m_status.get("budget_amount", 30000.0)
+            budget_amount = round(m_amt / 4.0, 2)
+            has_set_budget = False
+
+    # 2. คำนวณรายจ่ายจริงในสัปดาห์นั้น
+    exp_stmt = (
+        select(func.coalesce(func.sum(Transaction.amount), 0.0))
+        .where(
+            and_(
+                Transaction.user_id == user_id,
+                Transaction.type == "expense",
+                Transaction.transaction_datetime >= start_dt,
+                Transaction.transaction_datetime <= end_dt
+            )
+        )
+    )
+    actual_expense = float((await session.execute(exp_stmt)).scalar() or 0.0)
+    remaining = max(0.0, budget_amount - actual_expense)
+    pct = round((actual_expense / budget_amount * 100), 1) if budget_amount > 0 else 0.0
+
+    days_left = max(1, (end_dt.date() - now.date()).days + 1)
+    daily_allowance = round(remaining / days_left, 2) if remaining > 0 else 0.0
+
+    return {
+        "period_type": "weekly",
+        "week_key": target_week_key,
+        "period_str": format_week_period(start_dt, end_dt),
+        "week_period_text": format_week_period(start_dt, end_dt),
+        "cycle_start": start_dt.strftime("%Y-%m-%d"),
+        "cycle_end": end_dt.strftime("%Y-%m-%d"),
+        "budget_amount": budget_amount,
+        "weekly_budget_amount": budget_amount,
+        "actual_expense": actual_expense,
+        "remaining_amount": remaining,
+        "percentage_used": min(100.0, pct),
+        "is_over_budget": actual_expense > budget_amount,
+        "is_alert_80": pct >= 80.0,
+        "is_alert_100": pct >= 100.0,
+        "has_set_budget": has_set_budget,
+        "days_left": days_left,
+        "days_remaining_in_week": days_left,
+        "daily_allowance": daily_allowance,
+        "daily_allowance_remaining": daily_allowance
+    }
 
 async def get_budget_status(session: AsyncSession, user_id: str, month_year: str) -> Dict[str, Any]:
     """ตรวจสอบสถานะงบประมาณของรอบเดือนที่กำหนด เทียบกับรายจ่ายจริง"""
@@ -775,8 +960,9 @@ async def get_quick_financial_status(session: AsyncSession, user_id: str, curren
     monthly_summary = await get_summary(session, user_id=user_id, start_date=start_dt, end_date=now)
     # 2. สรุปภาพรวมสะสมทั้งหมด (All-time Net Balance)
     total_summary = await get_summary(session, user_id=user_id)
-    # 3. สถานะงบประมาณประจำรอบ
+    # 3. สถานะงบประมาณประจำรอบ (รายเดือน & รายสัปดาห์)
     budget_status = await get_budget_status(session, user_id=user_id, month_year=month_year)
+    weekly_status = await get_weekly_budget_status(session, user_id=user_id, current_time=now)
     period_str = format_cycle_period(start_dt, end_dt)
 
     return {
@@ -791,6 +977,7 @@ async def get_quick_financial_status(session: AsyncSession, user_id: str, curren
         "budget_remaining": budget_status.get("remaining_amount", 0.0),
         "percentage_used": budget_status.get("percentage_used", 0.0),
         "is_over_budget": budget_status.get("is_over_budget", False),
+        "weekly_budget": weekly_status
     }
 
 # ========================================================

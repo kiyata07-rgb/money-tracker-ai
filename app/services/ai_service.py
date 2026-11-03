@@ -134,11 +134,12 @@ async def parse_text_transaction(user_text: str, current_time: datetime = None) 
    - goal_name: ชื่อเป้าหมายที่ต้องการฝากเข้า (เช่น "เที่ยวญี่ปุ่น", "กองทุนฉุกเฉิน")
    - amount: จำนวนเงินที่ฝาก (float)
 
-5. หากเป็นการตั้งงบประมาณ (เช่น "ตั้งงบเดือนนี้ 25000", "คุมงบอาหาร 8000"):
+5. หากเป็นการตั้งงบประมาณ (เช่น "ตั้งงบเดือนนี้ 25000", "งบสัปดาห์นี้ 5000", "คุมงบอาหาร 8000"):
    - intent: "set_budget"
    - is_transaction: false
    - amount: ยอดงบประมาณ (float)
-   - category: หมวดหมู่ที่ต้องการคุมงบ (ถ้าคุมงบรวมทั้งเดือนให้เป็น null)
+   - period_type: "monthly" | "weekly" (ถ้าผู้ใช้พูดถึงสัปดาห์หรืออาทิตย์ ให้ใช้ "weekly" ถ้าพูดถึงเดือนหรือไม่ระบุ ให้ใช้ "monthly")
+   - category: หมวดหมู่ที่ต้องการคุมงบ (ถ้าคุมงบรวมให้เป็น null)
 
 6. หากเป็นคำสั่งขอดูรายงาน / สรุปยอด (เช่น "สรุปวันนี้", "สรุปเดือนนี้", "ขอดูยอดหน่อย"):
    - intent: "summary"
@@ -172,6 +173,7 @@ async def parse_text_transaction(user_text: str, current_time: datetime = None) 
   "participants": [],
   "goal_name": null,
   "period": null,
+  "period_type": "monthly",
   "query_topic": null,
   "reply_message": "ข้อความตอบกลับถ้ามี"
 }}
