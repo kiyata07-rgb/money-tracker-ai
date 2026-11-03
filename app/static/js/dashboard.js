@@ -947,7 +947,6 @@ function renderTrendChart(summaryData) {
         }
     });
 }
-}
 
 // Table State (Filters & Client-side Pagination)
 let rawTransactions = [];

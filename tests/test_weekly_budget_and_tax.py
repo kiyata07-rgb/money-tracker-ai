@@ -90,3 +90,4 @@ async def test_download_tax_plan_endpoint(client):
     assert res.status_code == 200
     assert "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" in res.headers["content-type"]
     assert len(res.content) > 10000 # Valid excel file
+
