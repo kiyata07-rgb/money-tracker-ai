@@ -129,6 +129,15 @@ async def test_api_patch_and_put_transaction(client, db_session):
     assert data["transaction"]["payment_method"] == "TrueMoney"
     assert data["transaction"]["note"] == "กาแฟสตาร์บัคส์"
 
+    # Test GET /api/transactions/{id}
+    get_res = client.get(f"/api/transactions/{tx.id}")
+    assert get_res.status_code == 200
+    get_data = get_res.json()
+    assert get_data["success"] is True
+    assert get_data["transaction"]["id"] == tx.id
+    assert get_data["transaction"]["amount"] == 165.0
+    assert get_data["transaction"]["note"] == "กาแฟสตาร์บัคส์"
+
 @pytest.mark.asyncio
 async def test_api_upload_slip_for_existing_transaction(client, db_session):
     """ทดสอบ REST API POST /api/transactions/{id}/slip เพื่อแนบสลิปให้กับรายการเดิม"""

@@ -1264,6 +1264,19 @@ class UpdateTransactionRequest(BaseModel):
 # Backward compatibility alias
 UpdateCategoryRequest = UpdateTransactionRequest
 
+@app.get("/api/transactions/{tx_id}")
+async def get_transaction_by_id_api(
+    tx_id: int,
+    session: AsyncSession = Depends(get_db)
+):
+    """ดึงข้อมูลรายการธุรกรรมเดี่ยวตาม ID สำหรับเปิดดูหรือแก้ไขใน Modal"""
+    stmt = select(Transaction).where(Transaction.id == tx_id).limit(1)
+    res = await session.execute(stmt)
+    tx = res.scalar_one_or_none()
+    if not tx:
+        raise HTTPException(status_code=404, detail="Transaction not found")
+    return {"success": True, "transaction": tx.to_dict()}
+
 @app.patch("/api/transactions/{tx_id}/category")
 @app.patch("/api/transactions/{tx_id}")
 @app.put("/api/transactions/{tx_id}")

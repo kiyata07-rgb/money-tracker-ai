@@ -1181,6 +1181,28 @@
                 <input type="hidden" id="editTxId">
                 <input type="hidden" id="editExistingSlipUrl">
 
+                <!-- Original Transaction Summary Info Card (แสดงข้อมูลเดิมก่อนแก้ไข) -->
+                <div id="editOriginalInfoCard" style="background: rgba(15, 23, 42, 0.6); border: 1px solid rgba(99, 102, 241, 0.25); border-radius: 10px; padding: 10px 14px; margin-bottom: 14px;">
+                    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px;">
+                        <span style="font-size: 0.74rem; color: #94A3B8; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em;">📋 ข้อมูลเดิมของรายการนี้:</span>
+                        <span id="origIdBadge" style="font-size: 0.72rem; color: #64748B; font-family: monospace;">#-</span>
+                    </div>
+                    <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;">
+                        <div style="display: flex; align-items: baseline; gap: 8px;">
+                            <span id="origAmountText" style="font-size: 1.25rem; font-weight: 700; color: #F87171;">-฿0.00</span>
+                            <span id="origTypeBadge" class="type-badge type-expense" style="font-size: 0.7rem; padding: 2px 6px;">รายจ่าย</span>
+                        </div>
+                        <div style="display: flex; gap: 6px; align-items: center;">
+                            <span id="origCategoryBadge" class="cat-pill" style="font-size: 0.72rem;">-</span>
+                            <span id="origPaymentBadge" style="font-size: 0.72rem; color: #94A3B8; background: rgba(255,255,255,0.06); padding: 2px 8px; border-radius: 6px;">-</span>
+                        </div>
+                    </div>
+                    <div style="display: flex; justify-content: space-between; font-size: 0.75rem; color: #94A3B8; margin-top: 6px; border-top: 1px dashed rgba(255,255,255,0.08); padding-top: 4px;">
+                        <span id="origDatetimeText">📅 -</span>
+                        <span id="origNoteText" style="color: #E2E8F0; font-style: italic; max-width: 60%; text-overflow: ellipsis; overflow: hidden; white-space: nowrap;">-</span>
+                    </div>
+                </div>
+
                 <!-- Type & Amount Row -->
                 <div style="display: grid; grid-template-columns: 1fr 1.3fr; gap: 12px; margin-bottom: 14px;">
                     <div>
@@ -1674,6 +1696,6 @@
     <div id="toast" class="toast"></div>
 
     <!-- Vanilla Javascript -->
-    <script src="/static/js/dashboard.js?v=2.2"></script>
+    <script src="/static/js/dashboard.js?v=3.0"></script>
 </body>
 </html>

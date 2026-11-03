@@ -170,6 +170,13 @@ const btnCloseSlipModal = document.getElementById('btnCloseSlipModal');
 const editCatModal = document.getElementById('editCatModal');
 const editTxId = document.getElementById('editTxId');
 const editExistingSlipUrl = document.getElementById('editExistingSlipUrl');
+const origIdBadge = document.getElementById('origIdBadge');
+const origAmountText = document.getElementById('origAmountText');
+const origTypeBadge = document.getElementById('origTypeBadge');
+const origCategoryBadge = document.getElementById('origCategoryBadge');
+const origPaymentBadge = document.getElementById('origPaymentBadge');
+const origDatetimeText = document.getElementById('origDatetimeText');
+const origNoteText = document.getElementById('origNoteText');
 const editTypeSelect = document.getElementById('editTypeSelect');
 const editAmountInput = document.getElementById('editAmountInput');
 const editDatetimeInput = document.getElementById('editDatetimeInput');
@@ -854,6 +861,10 @@ const tableState = {
 // Render Transactions Table (Receives full list, applies filters & pagination)
 function renderTable(transactions) {
     rawTransactions = transactions || [];
+    window.transactionMap = window.transactionMap || {};
+    rawTransactions.forEach(t => {
+        if (t && t.id) window.transactionMap[t.id] = t;
+    });
     applyTableFiltersAndRender(false);
 }
 
@@ -1064,42 +1075,60 @@ if (slipModal) slipModal.onclick = (e) => { if (e.target === slipModal) slipModa
 // Edit Transaction Modal (Comprehensive: Category, Note, Type, Amount, Datetime, Payment Method, Slip)
 let selectedEditSlipFile = null;
 
-window.openEditCatModal = function(id, rawCat, rawNote) {
-    const txIdNum = Number(id);
-    const tx = (Array.isArray(rawTransactions) ? rawTransactions.find(t => t.id === txIdNum) : null) || {};
+function populateEditModal(tx) {
+    if (!tx || !tx.id) return;
 
-    let currentCat = tx.category || rawCat || '';
-    let note = tx.note || rawNote || '';
-    try {
-        if (typeof currentCat === 'string' && currentCat.includes('%')) {
-            currentCat = decodeURIComponent(currentCat);
+    const id = tx.id;
+    const isIncome = tx.type === 'income';
+    const amountVal = tx.amount !== undefined && tx.amount !== null ? Number(tx.amount) : 0;
+    const catVal = tx.category || 'อื่นๆ';
+    const noteVal = tx.note || '';
+    const payVal = tx.payment_method || 'โอนเงิน';
+
+    // 1. Original Information Banner (แสดงข้อมูลเดิมก่อนแก้ไขให้เห็นชัดเจน)
+    if (origIdBadge) origIdBadge.textContent = `#${id}`;
+    if (origAmountText) {
+        origAmountText.textContent = `${isIncome ? '+' : '-'}${formatCurrency(amountVal)}`;
+        origAmountText.style.color = isIncome ? '#10B981' : '#F87171';
+    }
+    if (origTypeBadge) {
+        origTypeBadge.textContent = isIncome ? 'รายรับ' : 'รายจ่าย';
+        origTypeBadge.className = isIncome ? 'type-badge type-income' : 'type-badge type-expense';
+    }
+    if (origCategoryBadge) origCategoryBadge.textContent = catVal;
+    if (origPaymentBadge) origPaymentBadge.textContent = payVal;
+    if (origNoteText) origNoteText.textContent = noteVal ? `"${noteVal}"` : '(ไม่มีรายละเอียด)';
+    if (origDatetimeText) {
+        if (tx.transaction_datetime) {
+            const dt = new Date(tx.transaction_datetime);
+            origDatetimeText.textContent = '📅 ' + dt.toLocaleDateString('th-TH', {
+                day: '2-digit', month: 'short', year: 'numeric',
+                hour: '2-digit', minute: '2-digit'
+            });
+        } else {
+            origDatetimeText.textContent = '📅 ไม่ระบุวันเวลา';
         }
-    } catch (_) {}
-    try {
-        if (typeof note === 'string' && note.includes('%')) {
-            note = decodeURIComponent(note);
-        }
-    } catch (_) {}
+    }
 
-    editTxId.value = id;
-    editModalItemName.textContent = `รหัสรายการ: #${id} ${note ? `("${note}")` : ''}`;
+    // 2. Pre-fill Form Controls with Original Data
+    if (editTxId) editTxId.value = id;
+    if (editModalItemName) {
+        editModalItemName.textContent = `รหัสรายการ: #${id} ${noteVal ? `("${noteVal}")` : ''}`;
+    }
 
-    // Type
     if (editTypeSelect) {
-        editTypeSelect.value = tx.type === 'income' ? 'income' : 'expense';
+        editTypeSelect.value = isIncome ? 'income' : 'expense';
     }
 
-    // Amount
     if (editAmountInput) {
-        editAmountInput.value = tx.amount !== undefined ? tx.amount : '';
+        editAmountInput.value = amountVal > 0 ? amountVal : '';
     }
 
-    // Note
     if (editNoteInput) {
-        editNoteInput.value = note || '';
+        editNoteInput.value = noteVal;
     }
 
-    // Datetime
+    // Datetime input
     if (editDatetimeInput) {
         if (tx.transaction_datetime) {
             const dt = new Date(tx.transaction_datetime);
@@ -1113,20 +1142,19 @@ window.openEditCatModal = function(id, rawCat, rawNote) {
 
     // Payment Method
     if (editPaymentMethodSelect) {
-        const pm = tx.payment_method || 'โอนเงิน';
         let found = false;
         for (let i = 0; i < editPaymentMethodSelect.options.length; i++) {
-            if (editPaymentMethodSelect.options[i].value === pm) {
+            if (editPaymentMethodSelect.options[i].value === payVal) {
                 editPaymentMethodSelect.selectedIndex = i;
                 found = true;
                 break;
             }
         }
         if (editCustomPaymentMethodInput) {
-            if (!found && pm) {
+            if (!found && payVal) {
                 editPaymentMethodSelect.value = '__custom__';
                 editCustomPaymentMethodInput.style.display = 'block';
-                editCustomPaymentMethodInput.value = pm;
+                editCustomPaymentMethodInput.value = payVal;
             } else {
                 editCustomPaymentMethodInput.style.display = 'none';
                 editCustomPaymentMethodInput.value = '';
@@ -1141,20 +1169,20 @@ window.openEditCatModal = function(id, rawCat, rawNote) {
 
         let matched = false;
         for (let i = 0; i < editCategorySelect.options.length; i++) {
-            if (editCategorySelect.options[i].value === currentCat) {
+            if (editCategorySelect.options[i].value === catVal) {
                 editCategorySelect.selectedIndex = i;
                 matched = true;
                 break;
             }
         }
 
-        if (!matched && currentCat) {
+        if (!matched && catVal) {
             const opt = document.createElement('option');
-            opt.value = currentCat;
-            opt.textContent = `📌 ${currentCat}`;
+            opt.value = catVal;
+            opt.textContent = `📌 ${catVal}`;
             opt.setAttribute('data-dynamic', 'true');
             editCategorySelect.insertBefore(opt, editCategorySelect.firstChild);
-            editCategorySelect.value = currentCat;
+            editCategorySelect.value = catVal;
         }
 
         if (editCustomCatInput) {
@@ -1163,7 +1191,7 @@ window.openEditCatModal = function(id, rawCat, rawNote) {
         }
     }
 
-    // Slip Upload & Preview Reset
+    // Slip Reset & Display
     if (editSlipFileInput) editSlipFileInput.value = '';
     selectedEditSlipFile = null;
 
@@ -1172,7 +1200,7 @@ window.openEditCatModal = function(id, rawCat, rawNote) {
         if (editSlipPreviewContainer) editSlipPreviewContainer.style.display = 'flex';
         if (editSlipPreviewImg) {
             editSlipPreviewImg.src = tx.slip_url;
-            editSlipPreviewImg.onclick = () => openSlipModal(tx.slip_url, note, tx.amount, tx.slip_ref || '');
+            editSlipPreviewImg.onclick = () => openSlipModal(tx.slip_url, noteVal, tx.amount, tx.slip_ref || '');
         }
         if (editSlipFileName) editSlipFileName.textContent = tx.bank_name ? `สลิป (${tx.bank_name})` : 'สลิปโอนเงิน / ใบเสร็จ';
         if (editSlipFileHint) editSlipFileHint.textContent = 'คลิกที่รูปเพื่อดูขนาดเต็ม';
@@ -1194,8 +1222,50 @@ window.openEditCatModal = function(id, rawCat, rawNote) {
         }
         if (btnChooseEditSlipLabel) btnChooseEditSlipLabel.textContent = '📷 อัปโหลดรูปสลิป / ใบเสร็จ';
     }
+}
+
+window.openEditCatModal = async function(id, rawCat, rawNote) {
+    const txIdNum = Number(id);
+    window.transactionMap = window.transactionMap || {};
+    let tx = window.transactionMap[id] ||
+             window.transactionMap[txIdNum] ||
+             (Array.isArray(rawTransactions) ? rawTransactions.find(t => t.id === txIdNum || String(t.id) === String(id)) : null);
+
+    let decodedCat = rawCat || '';
+    let decodedNote = rawNote || '';
+    try { if (typeof decodedCat === 'string' && decodedCat.includes('%')) decodedCat = decodeURIComponent(decodedCat); } catch (_) {}
+    try { if (typeof decodedNote === 'string' && decodedNote.includes('%')) decodedNote = decodeURIComponent(decodedNote); } catch (_) {}
+
+    if (tx) {
+        populateEditModal(tx);
+    } else {
+        // Fallback placeholder while fetching
+        populateEditModal({
+            id: txIdNum,
+            category: decodedCat || 'อื่นๆ',
+            note: decodedNote,
+            type: 'expense',
+            amount: 0,
+            payment_method: 'โอนเงิน'
+        });
+    }
 
     editCatModal.classList.add('show');
+
+    // Fetch fresh details from API to ensure 100% complete and up-to-date data
+    try {
+        const res = await fetch(`/api/transactions/${id}`);
+        if (res.ok) {
+            const data = await res.json();
+            if (data && data.transaction) {
+                window.transactionMap[id] = data.transaction;
+                window.transactionMap[txIdNum] = data.transaction;
+                if (editTxId && editTxId.value === String(id)) {
+                    populateEditModal(data.transaction);
+                }
+            }
+        }
+    } catch (_) {}
 };
 
 if (btnChooseEditSlip && editSlipFileInput) {
