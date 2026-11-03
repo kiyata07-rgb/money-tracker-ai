@@ -447,9 +447,15 @@ async def update_transaction_details(
     session: AsyncSession,
     transaction_id: int,
     new_category: Optional[str] = None,
-    new_note: Optional[str] = None
+    new_note: Optional[str] = None,
+    new_amount: Optional[float] = None,
+    new_type: Optional[str] = None,
+    new_payment_method: Optional[str] = None,
+    new_datetime: Optional[datetime] = None,
+    new_slip_url: Optional[str] = None,
+    new_bank_name: Optional[str] = None
 ) -> Optional[Transaction]:
-    """แก้ไขหมวดหมู่และ/หรือหมายเหตุของธุรกรรม"""
+    """แก้ไขข้อมูลของธุรกรรมแบบครบวงจร (หมวดหมู่, หมายเหตุ, ยอดเงิน, ประเภท, วันที่, ช่องทาง, รูปสลิป)"""
     stmt = select(Transaction).where(Transaction.id == transaction_id).limit(1)
     res = await session.execute(stmt)
     tx = res.scalar_one_or_none()
@@ -458,6 +464,20 @@ async def update_transaction_details(
             tx.category = new_category.strip()
         if new_note is not None:
             tx.note = new_note.strip()
+        if new_amount is not None and float(new_amount) > 0:
+            tx.amount = float(new_amount)
+        if new_type is not None and new_type.strip() in ["expense", "income"]:
+            tx.type = new_type.strip()
+        if new_payment_method is not None and new_payment_method.strip():
+            tx.payment_method = new_payment_method.strip()
+        if new_datetime is not None:
+            tx.transaction_datetime = new_datetime
+        if new_slip_url is not None:
+            tx.slip_url = new_slip_url.strip() if new_slip_url.strip() else None
+            if tx.slip_url:
+                tx.source = "slip"
+        if new_bank_name is not None:
+            tx.bank_name = new_bank_name.strip()
         await session.commit()
         await session.refresh(tx)
         try:
@@ -465,6 +485,18 @@ async def update_transaction_details(
         except Exception as e:
             logger.warning(f"Failed to broadcast transaction_updated: {e}")
     return tx
+
+async def update_transaction_payment_method(session: AsyncSession, transaction_id: int, payment_method: str) -> Optional[Transaction]:
+    """แก้ไขช่องทางชำระเงินของธุรกรรม"""
+    return await update_transaction_details(session, transaction_id, new_payment_method=payment_method)
+
+async def update_transaction_datetime(session: AsyncSession, transaction_id: int, new_dt: datetime) -> Optional[Transaction]:
+    """แก้ไขวันที่และเวลาของธุรกรรม"""
+    return await update_transaction_details(session, transaction_id, new_datetime=new_dt)
+
+async def update_transaction_slip(session: AsyncSession, transaction_id: int, slip_url: str, bank_name: Optional[str] = None) -> Optional[Transaction]:
+    """แนบรูปสลิปให้กับธุรกรรม"""
+    return await update_transaction_details(session, transaction_id, new_slip_url=slip_url, new_bank_name=bank_name)
 
 async def update_transaction_category(session: AsyncSession, transaction_id: int, new_category: str) -> Optional[Transaction]:
     """แก้ไขหมวดหมู่ของธุรกรรม (Legacy wrapper)"""

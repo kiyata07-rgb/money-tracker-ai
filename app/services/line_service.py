@@ -48,6 +48,9 @@ logger = logging.getLogger("money_tracker.line")
 configuration = Configuration(access_token=settings.LINE_CHANNEL_ACCESS_TOKEN)
 parser = WebhookParser(settings.LINE_CHANNEL_SECRET)
 
+# พจนานุกรมเก็บสถานะผู้ใช้ที่กดปุ่ม "แนบรูปสลิป" เพื่อรอรับรูปภาพสลิปมาผูกกับ Transaction ID
+user_pending_attach_slip: Dict[str, int] = {}
+
 def format_thai_datetime(dt: datetime) -> str:
     """แปลง datetime เป็นภาษาไทยที่อ่านง่าย เช่น 06 ต.ค. 2026, 12:30 น."""
     if not dt:
@@ -241,8 +244,8 @@ def create_transaction_success_flex(
                             "color": "#F1F5F9",
                             "action": {
                                 "type": "postback",
-                                "label": "🔄 แก้หมวด",
-                                "data": f"action=change_cat_menu&tx_id={tx.id}"
+                                "label": "✏️ แก้ไขข้อมูล",
+                                "data": f"action=edit_tx_menu&tx_id={tx.id}"
                             }
                         },
                         {
@@ -254,6 +257,167 @@ def create_transaction_success_flex(
                                 "type": "postback",
                                 "label": "🗑️ ลบรายการ",
                                 "data": f"action=delete_tx&tx_id={tx.id}"
+                            }
+                        }
+                    ]
+                },
+                {
+                    "type": "button",
+                    "style": "primary",
+                    "height": "sm",
+                    "color": "#4F46E5",
+                    "action": {
+                        "type": "uri",
+                        "label": "📊 เปิดดู Dashboard",
+                        "uri": dashboard_url
+                    }
+                }
+            ]
+        }
+    }
+    return FlexContainer.from_dict(bubble)
+
+def create_multi_transaction_success_flex(
+    saved_txs: List[Transaction],
+    dashboard_url: str,
+    financial_status: Optional[Dict[str, Any]] = None
+) -> FlexContainer:
+    """สร้าง LINE Flex Message ยืนยันการบันทึกรายการแบบเป็นลิสต์หลายรายการในข้อความเดียว"""
+    total_amount = sum(t.amount for t in saved_txs)
+    tz = ZoneInfo(settings.TIMEZONE)
+    current_time_str = datetime.now(tz).strftime("%d/%m/%Y %H:%M น.")
+
+    body_rows = []
+    for i, tx in enumerate(saved_txs[:8]):
+        is_income = tx.type == "income"
+        sign = "+" if is_income else "-"
+        amt_color = "#059669" if is_income else "#DC2626"
+        note_str = tx.note or tx.category
+        if len(note_str) > 20:
+            note_str = note_str[:19] + "…"
+
+        body_rows.append({
+            "type": "box",
+            "layout": "horizontal",
+            "margin": "sm",
+            "contents": [
+                {"type": "text", "text": f"{i+1}. {note_str}", "size": "xs", "color": "#0F172A", "weight": "bold", "flex": 5, "wrap": True},
+                {"type": "text", "text": tx.category, "size": "xxs", "color": "#64748B", "flex": 3, "align": "center"},
+                {"type": "text", "text": f"{sign}฿{tx.amount:,.2f}", "size": "xs", "color": amt_color, "weight": "bold", "flex": 4, "align": "end"}
+            ]
+        })
+
+    if len(saved_txs) > 8:
+        body_rows.append({
+            "type": "text",
+            "text": f"+ อีก {len(saved_txs) - 8} รายการ (ดูทั้งหมดบนเว็บ)",
+            "size": "xxs",
+            "color": "#94A3B8",
+            "align": "center",
+            "margin": "sm"
+        })
+
+    if financial_status:
+        monthly_bal = financial_status.get("monthly_balance", 0.0)
+        budget_rem = financial_status.get("budget_remaining", 0.0)
+        bal_color = "#059669" if monthly_bal >= 0 else "#DC2626"
+        budget_color = "#0284C7" if budget_rem > 0 else "#DC2626"
+
+        body_rows.extend([
+            {"type": "separator", "margin": "md", "color": "#E2E8F0"},
+            {
+                "type": "box",
+                "layout": "horizontal",
+                "margin": "sm",
+                "contents": [
+                    {"type": "text", "text": "💰 เงินคงเหลือเดือนนี้", "size": "xxs", "color": "#64748B", "flex": 5},
+                    {"type": "text", "text": f"฿{monthly_bal:,.2f}", "size": "xxs", "color": bal_color, "weight": "bold", "flex": 5, "align": "end"}
+                ]
+            },
+            {
+                "type": "box",
+                "layout": "horizontal",
+                "margin": "xs",
+                "contents": [
+                    {"type": "text", "text": "🎯 งบประมาณคงเหลือ", "size": "xxs", "color": "#64748B", "flex": 5},
+                    {"type": "text", "text": f"฿{budget_rem:,.2f}", "size": "xxs", "color": budget_color, "weight": "bold", "flex": 5, "align": "end"}
+                ]
+            }
+        ])
+
+    bubble = {
+        "type": "bubble",
+        "size": "mega",
+        "header": {
+            "type": "box",
+            "layout": "vertical",
+            "backgroundColor": "#0F172A",
+            "paddingAll": "16px",
+            "contents": [
+                {
+                    "type": "box",
+                    "layout": "horizontal",
+                    "contents": [
+                        {"type": "text", "text": "📝 จดบันทึกรายการ (List)", "size": "xxs", "color": "#38BDF8", "weight": "bold", "flex": 7},
+                        {"type": "text", "text": current_time_str, "size": "xxxs", "color": "#94A3B8", "flex": 5, "align": "end"}
+                    ]
+                },
+                {
+                    "type": "text",
+                    "text": f"บันทึกสำเร็จ {len(saved_txs)} รายการ",
+                    "size": "md",
+                    "color": "#FFFFFF",
+                    "weight": "bold",
+                    "margin": "xs"
+                },
+                {
+                    "type": "text",
+                    "text": f"-฿{total_amount:,.2f}",
+                    "weight": "bold",
+                    "size": "2xl",
+                    "color": "#F87171",
+                    "margin": "xs"
+                }
+            ]
+        },
+        "body": {
+            "type": "box",
+            "layout": "vertical",
+            "paddingAll": "16px",
+            "contents": body_rows
+        },
+        "footer": {
+            "type": "box",
+            "layout": "vertical",
+            "spacing": "sm",
+            "paddingAll": "14px",
+            "backgroundColor": "#F8FAFC",
+            "contents": [
+                {
+                    "type": "box",
+                    "layout": "horizontal",
+                    "spacing": "sm",
+                    "contents": [
+                        {
+                            "type": "button",
+                            "style": "secondary",
+                            "height": "sm",
+                            "color": "#F1F5F9",
+                            "action": {
+                                "type": "postback",
+                                "label": "✏️ แก้ไขล่าสุด",
+                                "data": f"action=edit_tx_menu&tx_id={saved_txs[-1].id}"
+                            }
+                        },
+                        {
+                            "type": "button",
+                            "style": "secondary",
+                            "height": "sm",
+                            "color": "#FEE2E2",
+                            "action": {
+                                "type": "postback",
+                                "label": "🗑️ ลบล่าสุด",
+                                "data": f"action=delete_tx&tx_id={saved_txs[-1].id}"
                             }
                         }
                     ]
@@ -1929,6 +2093,11 @@ async def handle_batch_image_events(
     user_id = getattr(first_event.source, "user_id", "unknown_user")
     dashboard_url = f"{base_url}/dashboard"
 
+    # ถ้าผู้ใช้อยู่ในโหมดรอแนบสลิป ให้ส่งไปประมวลผลแนบกับรายการที่เลือก
+    if user_id in user_pending_attach_slip:
+        await handle_line_event(first_event, session, base_url)
+        return
+
     # 1. Semaphore จำกัดการ OCR ขนานกันสูงสุด 5 รูป
     sem = asyncio.Semaphore(5)
 
@@ -2181,6 +2350,83 @@ async def handle_line_event(event: Any, session: AsyncSession, base_url: str):
                 [TextMessage(text=f"🔄 เปลี่ยนหมวดหมู่รายการล่าสุดเรียบร้อยครับ:\nจาก '{old_cat}' ➜ '{new_cat}'\n({updated_tx.note or '-'} ฿{updated_tx.amount:,.2f})")]
             )
             return
+
+        # คำสั่งลัดแก้ไขช่องทางชำระเงินรายการล่าสุด เช่น "แก้ช่องทางเป็น เงินสด", "แก้ช่องทาง บัตรเครดิต", "เปลี่ยนช่องทางเป็น โอนเงิน"
+        edit_pay_match = re.match(r"^(?:แก้ช่องทางเป็น|แก้ช่องทาง|เปลี่ยนช่องทางเป็น|เปลี่ยนช่องทาง|แก้จ่ายเป็น)\s*(.+)$", text)
+        if edit_pay_match:
+            new_pay = edit_pay_match.group(1).strip()
+            latest_tx = await expense_service.get_latest_transaction(session, user_id=user_id)
+            if not latest_tx:
+                await reply_message(event.reply_token, [TextMessage(text="ℹ️ ไม่พบรายการล่าสุดที่สามารถแก้ไขได้ครับ")])
+                return
+            old_pay = latest_tx.payment_method or "ไม่ระบุ"
+            updated_tx = await expense_service.update_transaction_payment_method(session, latest_tx.id, new_pay)
+            await reply_message(
+                event.reply_token,
+                [TextMessage(text=f"💳 เปลี่ยนช่องทางชำระเงินรายการล่าสุดเรียบร้อยครับ:\nจาก '{old_pay}' ➜ '{new_pay}'\n({updated_tx.category} ฿{updated_tx.amount:,.2f})")]
+            )
+            return
+
+        # คำสั่งลัดแก้วันที่รายการล่าสุด เช่น "แก้วันที่เป็น เมื่อวาน", "แก้วันที่ เมื่อวาน", "เปลี่ยนวันที่เป็น 2 วันก่อน"
+        edit_date_match = re.match(r"^(?:แก้วันที่เป็น|แก้วันที่|เปลี่ยนวันที่เป็น|เปลี่ยนวันที่)\s*(.+)$", text)
+        if edit_date_match:
+            raw_date = edit_date_match.group(1).strip().lower()
+            latest_tx = await expense_service.get_latest_transaction(session, user_id=user_id)
+            if not latest_tx:
+                await reply_message(event.reply_token, [TextMessage(text="ℹ️ ไม่พบรายการล่าสุดที่สามารถแก้ไขได้ครับ")])
+                return
+
+            new_dt = None
+            if raw_date in ["เมื่อวาน", "เมื่อวานนี้", "yesterday"]:
+                new_dt = current_time - timedelta(days=1)
+            elif raw_date in ["วันนี้", "today"]:
+                new_dt = current_time
+            elif "2 วัน" in raw_date or "2 days" in raw_date:
+                new_dt = current_time - timedelta(days=2)
+            elif "3 วัน" in raw_date or "3 days" in raw_date:
+                new_dt = current_time - timedelta(days=3)
+            else:
+                d_match = re.match(r"^(\d{1,2})[/.-](\d{1,2})(?:[/.-](\d{2,4}))?$", raw_date)
+                if d_match:
+                    try:
+                        d = int(d_match.group(1))
+                        m = int(d_match.group(2))
+                        y = int(d_match.group(3)) if d_match.group(3) else current_time.year
+                        if y < 100:
+                            y += 2000
+                        elif y > 2500:
+                            y -= 543
+                        new_dt = datetime(y, m, d, current_time.hour, current_time.minute, tzinfo=tz)
+                    except Exception:
+                        pass
+
+            if not new_dt:
+                await reply_message(event.reply_token, [
+                    TextMessage(text="⚠️ รูปแบบวันที่ไม่ถูกต้อง กรุณาระบุ เช่น 'แก้วันที่เป็น เมื่อวาน', 'แก้วันที่เป็น 2 วันก่อน' หรือ 'แก้วันที่เป็น 25/10/2026'")
+                ])
+                return
+
+            updated_tx = await expense_service.update_transaction_datetime(session, latest_tx.id, new_dt)
+            await reply_message(
+                event.reply_token,
+                [TextMessage(text=f"📅 เปลี่ยนวันที่ของรายการล่าสุดเรียบร้อยครับ:\nเป็น {format_thai_datetime(new_dt)}\n({updated_tx.category} ฿{updated_tx.amount:,.2f})")]
+            )
+            return
+
+        # คำสั่งลัดแก้หมายเหตุรายการล่าสุด เช่น "แก้บันทึกเป็น ค่ากาแฟอเมซอน", "แก้หมายเหตุเป็น ค่ารถ"
+        edit_note_match = re.match(r"^(?:แก้บันทึกเป็น|แก้หมายเหตุเป็น|แก้โน้ตเป็น|แก้บันทึก|แก้หมายเหตุ|แก้โน้ต)\s*(.+)$", text)
+        if edit_note_match:
+            new_note = edit_note_match.group(1).strip()
+            latest_tx = await expense_service.get_latest_transaction(session, user_id=user_id)
+            if not latest_tx:
+                await reply_message(event.reply_token, [TextMessage(text="ℹ️ ไม่พบรายการล่าสุดที่สามารถแก้ไขได้ครับ")])
+                return
+            updated_tx = await expense_service.update_transaction_details(session, latest_tx.id, new_note=new_note)
+            await reply_message(
+                event.reply_token,
+                [TextMessage(text=f"📝 แก้ไขบันทึกรายการล่าสุดเรียบร้อยครับ:\nเป็น '{new_note}'\n({updated_tx.category} ฿{updated_tx.amount:,.2f})")]
+            )
+            return
         if text in ["ดูยอดคงเหลือ", "ยอดคงเหลือ", "เช็กยอดคงเหลือ", "เช็คยอดคงเหลือ", "งบประมาณ", "งบประมาณประจำเดือน"]:
             status = await expense_service.get_quick_financial_status(session, user_id=user_id, current_time=current_time)
             flex = create_balance_and_budget_flex(status, dashboard_url)
@@ -2288,21 +2534,107 @@ async def handle_line_event(event: Any, session: AsyncSession, base_url: str):
         ai_res = await ai_service.parse_text_transaction(text, current_time=current_time)
         intent = ai_res.get("intent")
 
-        if ai_res.get("is_transaction") and ai_res.get("amount", 0) > 0:
-            tx_data = {
-                "user_id": user_id,
-                "type": ai_res.get("type", "expense"),
-                "category": ai_res.get("category", "อื่นๆ"),
-                "amount": float(ai_res.get("amount", 0)),
-                "note": ai_res.get("note", text),
-                "payment_method": ai_res.get("payment_method", "โอนเงิน"),
-                "transaction_datetime": ai_res.get("transaction_datetime"),
-                "source": "text"
-            }
-            tx = await expense_service.create_transaction(session, tx_data)
-            fin_status = await expense_service.get_quick_financial_status(session, user_id=user_id, current_time=current_time)
-            flex = create_transaction_success_flex(tx, dashboard_url, financial_status=fin_status)
-            await reply_message(event.reply_token, [FlexMessage(alt_text=f"บันทึก {tx.category} ฿{tx.amount:,.2f}", contents=flex)])
+        if ai_res.get("is_transaction"):
+            tx_list = ai_res.get("transactions")
+            if isinstance(tx_list, list) and len(tx_list) > 1:
+                saved_txs = []
+                for item in tx_list:
+                    amt = float(item.get("amount") or 0.0)
+                    if amt <= 0:
+                        continue
+                    tx_item_data = {
+                        "user_id": user_id,
+                        "type": item.get("type", "expense"),
+                        "category": item.get("category", "อื่นๆ"),
+                        "amount": amt,
+                        "note": item.get("note", text),
+                        "payment_method": item.get("payment_method", "โอนเงิน"),
+                        "transaction_datetime": item.get("transaction_datetime") or current_time.isoformat(),
+                        "source": "text_list"
+                    }
+                    t = await expense_service.create_transaction(session, tx_item_data)
+                    saved_txs.append(t)
+
+                if saved_txs:
+                    fin_status = await expense_service.get_quick_financial_status(session, user_id=user_id, current_time=current_time)
+                    flex = create_multi_transaction_success_flex(saved_txs, dashboard_url, financial_status=fin_status)
+                    total_amt = sum(t.amount for t in saved_txs)
+                    await reply_message(event.reply_token, [
+                        FlexMessage(alt_text=f"บันทึกสำเร็จ {len(saved_txs)} รายการ (฿{total_amt:,.2f})", contents=flex)
+                    ])
+                    return
+
+            # Single transaction
+            if ai_res.get("amount", 0) > 0:
+                tx_data = {
+                    "user_id": user_id,
+                    "type": ai_res.get("type", "expense"),
+                    "category": ai_res.get("category", "อื่นๆ"),
+                    "amount": float(ai_res.get("amount", 0)),
+                    "note": ai_res.get("note", text),
+                    "payment_method": ai_res.get("payment_method", "โอนเงิน"),
+                    "transaction_datetime": ai_res.get("transaction_datetime"),
+                    "source": "text"
+                }
+                tx = await expense_service.create_transaction(session, tx_data)
+                fin_status = await expense_service.get_quick_financial_status(session, user_id=user_id, current_time=current_time)
+                flex = create_transaction_success_flex(tx, dashboard_url, financial_status=fin_status)
+                await reply_message(event.reply_token, [FlexMessage(alt_text=f"บันทึก {tx.category} ฿{tx.amount:,.2f}", contents=flex)])
+                return
+
+        elif intent == "edit_transaction":
+            latest_tx = await expense_service.get_latest_transaction(session, user_id=user_id)
+            if not latest_tx:
+                await reply_message(event.reply_token, [TextMessage(text="ℹ️ ไม่พบรายการล่าสุดที่สามารถแก้ไขได้ครับ")])
+                return
+
+            new_amt = float(ai_res.get("amount")) if ai_res.get("amount") else None
+            new_cat = ai_res.get("category")
+            new_note = ai_res.get("note")
+            new_pay = ai_res.get("payment_method")
+            date_kw = str(ai_res.get("date_keyword") or "").lower()
+
+            new_dt = None
+            if "yesterday" in date_kw or "เมื่อวาน" in date_kw:
+                new_dt = current_time - timedelta(days=1)
+            elif "2day" in date_kw or "2 วัน" in date_kw:
+                new_dt = current_time - timedelta(days=2)
+            elif "today" in date_kw or "วันนี้" in date_kw:
+                new_dt = current_time
+            elif date_kw and re.match(r"^\d{4}-\d{2}-\d{2}", date_kw):
+                try:
+                    new_dt = datetime.fromisoformat(date_kw).replace(tzinfo=tz)
+                except Exception:
+                    pass
+
+            updated_tx = await expense_service.update_transaction_details(
+                session=session,
+                transaction_id=latest_tx.id,
+                new_category=new_cat,
+                new_note=new_note,
+                new_amount=new_amt,
+                new_payment_method=new_pay,
+                new_datetime=new_dt
+            )
+            if updated_tx:
+                fin_status = await expense_service.get_quick_financial_status(session, user_id=user_id, current_time=current_time)
+                flex = create_transaction_success_flex(updated_tx, dashboard_url, financial_status=fin_status)
+                changes = []
+                if new_amt: changes.append(f"ยอดเงิน: ฿{updated_tx.amount:,.2f}")
+                if new_cat: changes.append(f"หมวดหมู่: {updated_tx.category}")
+                if new_pay: changes.append(f"ช่องทาง: {updated_tx.payment_method}")
+                if new_dt: changes.append(f"วันที่: {format_thai_datetime(updated_tx.transaction_datetime)}")
+                if new_note: changes.append(f"โน้ต: {updated_tx.note}")
+                change_str = ", ".join(changes) if changes else "ข้อมูลรายการ"
+                await reply_message(
+                    event.reply_token,
+                    [
+                        TextMessage(text=f"✏️ แก้ไข{change_str} รายการล่าสุดเรียบร้อยครับ!"),
+                        FlexMessage(alt_text=f"อัปเดต {updated_tx.category} ฿{updated_tx.amount:,.2f}", contents=flex)
+                    ]
+                )
+            else:
+                await reply_message(event.reply_token, [TextMessage(text="❌ ไม่สามารถแก้ไขรายการได้ กรุณาลองใหม่อีกครั้งครับ")])
             return
 
         elif intent == "bill_split":
@@ -2418,6 +2750,38 @@ async def handle_line_event(event: Any, session: AsyncSession, base_url: str):
         try:
             msg_id = event.message.id
             image_bytes = await download_line_image(msg_id)
+
+            # ตรวจสอบว่าผู้ใช้กำลังอยู่ในโหมด "แนบรูปสลิป" กับรายการเดิมหรือไม่
+            if user_id in user_pending_attach_slip:
+                target_tx_id = user_pending_attach_slip.pop(user_id)
+                file_name = f"slip_tx_{target_tx_id}_{int(current_time.timestamp())}.jpg"
+                file_path = os.path.join(settings.SLIP_STORAGE_DIR, file_name)
+                os.makedirs(settings.SLIP_STORAGE_DIR, exist_ok=True)
+                with open(file_path, "wb") as f:
+                    f.write(image_bytes)
+
+                alt_dir = os.path.join("app", "static", "slips")
+                os.makedirs(alt_dir, exist_ok=True)
+                with open(os.path.join(alt_dir, file_name), "wb") as f:
+                    f.write(image_bytes)
+
+                slip_web_url = f"{base_url}/static/slips/{file_name}"
+                updated_tx = await expense_service.update_transaction_details(
+                    session, target_tx_id, new_slip_url=slip_web_url
+                )
+                if updated_tx:
+                    fin_status = await expense_service.get_quick_financial_status(session, user_id=user_id, current_time=current_time)
+                    flex = create_transaction_success_flex(updated_tx, dashboard_url, financial_status=fin_status)
+                    await reply_message(event.reply_token, [
+                        TextMessage(text=f"📎 แนบรูปสลิปให้กับรายการ #{target_tx_id} ({updated_tx.category} ฿{updated_tx.amount:,.2f}) สำเร็จเรียบร้อยครับ!"),
+                        FlexMessage(alt_text=f"รายการ #{target_tx_id} แนบสลิปเรียบร้อย", contents=flex)
+                    ])
+                else:
+                    await reply_message(event.reply_token, [
+                        TextMessage(text=f"⚠️ ไม่พบรายการ #{target_tx_id} เพื่อแนบสลิปครับ")
+                    ])
+                return
+
             doc_result = await process_financial_image_bytes(image_bytes, msg_id, base_url, current_time)
             save_res = await save_parsed_document_transaction(doc_result, user_id, session, base_url)
 
@@ -2564,6 +2928,148 @@ async def handle_line_event(event: Any, session: AsyncSession, base_url: str):
                 await reply_message(event.reply_token, [
                     TextMessage(text="⚠️ ไม่สามารถอัปเดตรายการได้")
                 ])
+            return
+
+        elif action == "edit_tx_menu":
+            tx_id = params.get("tx_id")
+            items = [
+                QuickReplyItem(
+                    action=PostbackAction(
+                        label="🏷️ เปลี่ยนหมวด",
+                        data=f"action=change_cat_menu&tx_id={tx_id}",
+                        display_text="🏷️ เปลี่ยนหมวดหมู่"
+                    )
+                ),
+                QuickReplyItem(
+                    action=PostbackAction(
+                        label="💳 แก้ช่องทางชำระ",
+                        data=f"action=edit_pay_menu&tx_id={tx_id}",
+                        display_text="💳 แก้ช่องทางชำระเงิน"
+                    )
+                ),
+                QuickReplyItem(
+                    action=PostbackAction(
+                        label="📅 แก้วันที่/เวลา",
+                        data=f"action=edit_date_menu&tx_id={tx_id}",
+                        display_text="📅 แก้วันที่/เวลา"
+                    )
+                ),
+                QuickReplyItem(
+                    action=PostbackAction(
+                        label="📎 แนบรูปสลิป",
+                        data=f"action=prompt_attach_slip&tx_id={tx_id}",
+                        display_text="📎 แนบรูปสลิป"
+                    )
+                ),
+                QuickReplyItem(
+                    action=PostbackAction(
+                        label="🗑️ ลบรายการนี้",
+                        data=f"action=delete_tx&tx_id={tx_id}",
+                        display_text="🗑️ ลบรายการ"
+                    )
+                )
+            ]
+            quick_reply = QuickReply(items=items)
+            msg = TextMessage(
+                text=(
+                    f"✏️ ต้องการแก้ไขข้อมูลส่วนใดของรายการ #{tx_id} ครับ?\n\n"
+                    "• กดเลือกเมนูด้านล่าง หรือ\n"
+                    "• พิมพ์สั่งได้ทันที เช่น:\n"
+                    "  - 'แก้เป็น 120'\n"
+                    "  - 'แก้หมวดเป็น เดินทาง'\n"
+                    "  - 'แก้ช่องทางเป็น เงินสด'\n"
+                    "  - 'แก้วันที่เป็น เมื่อวาน'"
+                ),
+                quick_reply=quick_reply
+            )
+            await reply_message(event.reply_token, [msg])
+            return
+
+        elif action == "edit_pay_menu":
+            tx_id = params.get("tx_id")
+            pay_methods = ["โอนเงิน", "เงินสด", "บัตรเครดิต", "พร้อมเพย์", "TrueMoney"]
+            items = []
+            for pm in pay_methods:
+                items.append(
+                    QuickReplyItem(
+                        action=PostbackAction(
+                            label=pm,
+                            data=f"action=set_pay_method&tx_id={tx_id}&method={pm}",
+                            display_text=f"เปลี่ยนช่องทางเป็น: {pm}"
+                        )
+                    )
+                )
+            quick_reply = QuickReply(items=items)
+            msg = TextMessage(
+                text=f"💳 กรุณาเลือกช่องทางชำระเงินใหม่สำหรับรายการ #{tx_id}:",
+                quick_reply=quick_reply
+            )
+            await reply_message(event.reply_token, [msg])
+            return
+
+        elif action == "set_pay_method":
+            tx_id = int(params.get("tx_id", 0))
+            new_pay = params.get("method", "โอนเงิน")
+            updated_tx = await expense_service.update_transaction_payment_method(session, tx_id, new_pay)
+            if updated_tx:
+                await reply_message(event.reply_token, [
+                    TextMessage(text=f"✅ เปลี่ยนช่องทางชำระเงินของรายการ #{tx_id} เป็น '{new_pay}' เรียบร้อยแล้วครับ")
+                ])
+            else:
+                await reply_message(event.reply_token, [
+                    TextMessage(text="⚠️ ไม่สามารถอัปเดตรายการได้")
+                ])
+            return
+
+        elif action == "edit_date_menu":
+            tx_id = params.get("tx_id")
+            date_options = [
+                ("📅 วันนี้", 0),
+                ("📅 เมื่อวาน", -1),
+                ("📅 2 วันก่อน", -2),
+                ("📅 3 วันก่อน", -3),
+                ("📅 7 วันก่อน", -7)
+            ]
+            items = []
+            for label, offset in date_options:
+                items.append(
+                    QuickReplyItem(
+                        action=PostbackAction(
+                            label=label,
+                            data=f"action=set_date&tx_id={tx_id}&days_offset={offset}",
+                            display_text=f"เปลี่ยนวันที่เป็น: {label}"
+                        )
+                    )
+                )
+            quick_reply = QuickReply(items=items)
+            msg = TextMessage(
+                text=f"📅 กรุณาเลือกวันที่ใหม่สำหรับรายการ #{tx_id} (หรือพิมพ์ เช่น 'แก้วันที่เป็น 25/10/2026'):",
+                quick_reply=quick_reply
+            )
+            await reply_message(event.reply_token, [msg])
+            return
+
+        elif action == "set_date":
+            tx_id = int(params.get("tx_id", 0))
+            offset = int(params.get("days_offset", 0))
+            new_dt = current_time + timedelta(days=offset)
+            updated_tx = await expense_service.update_transaction_datetime(session, tx_id, new_dt)
+            if updated_tx:
+                await reply_message(event.reply_token, [
+                    TextMessage(text=f"✅ เปลี่ยนวันที่ของรายการ #{tx_id} เป็น {format_thai_datetime(new_dt)} เรียบร้อยแล้วครับ")
+                ])
+            else:
+                await reply_message(event.reply_token, [
+                    TextMessage(text="⚠️ ไม่สามารถอัปเดตรายการได้")
+                ])
+            return
+
+        elif action == "prompt_attach_slip":
+            tx_id = int(params.get("tx_id", 0))
+            user_pending_attach_slip[user_id] = tx_id
+            await reply_message(event.reply_token, [
+                TextMessage(text=f"📎 กรุณาส่งรูปภาพสลิปหรือใบเสร็จเข้ามาในแชทนี้ได้เลยครับ ระบบจะนำรูปไปผูกกับรายการ #{tx_id} ให้อัตโนมัติทันที 📸")
+            ])
             return
 
 # ========================================================

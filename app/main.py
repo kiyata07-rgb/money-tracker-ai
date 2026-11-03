@@ -1252,25 +1252,94 @@ async def upload_slips_batch_api(
         "results": saved_results
     }
 
-class UpdateCategoryRequest(BaseModel):
+class UpdateTransactionRequest(BaseModel):
     category: Optional[str] = None
     note: Optional[str] = None
+    amount: Optional[float] = None
+    type: Optional[str] = None
+    payment_method: Optional[str] = None
+    transaction_datetime: Optional[str] = None
+    slip_url: Optional[str] = None
+
+# Backward compatibility alias
+UpdateCategoryRequest = UpdateTransactionRequest
 
 @app.patch("/api/transactions/{tx_id}/category")
 @app.patch("/api/transactions/{tx_id}")
+@app.put("/api/transactions/{tx_id}")
 async def update_category_api(
     tx_id: int,
-    req: UpdateCategoryRequest,
+    req: UpdateTransactionRequest,
     session: AsyncSession = Depends(get_db)
 ):
-    """แก้ไขหมวดหมู่และ/หรือหมายเหตุของธุรกรรม"""
+    """แก้ไขข้อมูลรายการธุรกรรมแบบครบวงจร (หมวดหมู่, หมายเหตุ, ยอดเงิน, ประเภท, วันที่, ช่องทาง, รูปสลิป)"""
+    new_dt = None
+    if req.transaction_datetime:
+        try:
+            new_dt = datetime.fromisoformat(req.transaction_datetime)
+            if not new_dt.tzinfo:
+                new_dt = new_dt.replace(tzinfo=ZoneInfo(settings.TIMEZONE))
+        except Exception:
+            pass
+
     updated = await expense_service.update_transaction_details(
-        session, tx_id, new_category=req.category, new_note=req.note
+        session=session,
+        transaction_id=tx_id,
+        new_category=req.category,
+        new_note=req.note,
+        new_amount=req.amount,
+        new_type=req.type,
+        new_payment_method=req.payment_method,
+        new_datetime=new_dt,
+        new_slip_url=req.slip_url
     )
     if not updated:
         raise HTTPException(status_code=404, detail="Transaction not found")
     invalidate_dashboard_cache()
     return {"success": True, "transaction": updated.to_dict()}
+
+@app.post("/api/transactions/{tx_id}/slip")
+async def upload_transaction_slip_api(
+    tx_id: int,
+    request: Request,
+    file: UploadFile = File(...),
+    session: AsyncSession = Depends(get_db)
+):
+    """อัปโหลดรูปภาพสลิปเพื่อแนบหรือเปลี่ยนสลิปให้กับธุรกรรมที่มีอยู่แล้ว"""
+    content = await file.read()
+    if not content or len(content) == 0:
+        raise HTTPException(status_code=400, detail="ไฟล์รูปภาพว่างเปล่า")
+    if len(content) > 10 * 1024 * 1024:
+        raise HTTPException(status_code=400, detail="ขนาดไฟล์เกิน 10MB")
+
+    base_url = str(request.base_url).rstrip("/")
+    if "localhost" not in base_url and not base_url.startswith("https"):
+        forwarded_proto = request.headers.get("x-forwarded-proto", "https")
+        forwarded_host = request.headers.get("x-forwarded-host", request.headers.get("host"))
+        base_url = f"{forwarded_proto}://{forwarded_host}"
+
+    tz = ZoneInfo(settings.TIMEZONE)
+    current_time = datetime.now(tz)
+    file_name = f"slip_tx_{tx_id}_{int(current_time.timestamp())}.jpg"
+
+    file_path = os.path.join(settings.SLIP_STORAGE_DIR, file_name)
+    os.makedirs(settings.SLIP_STORAGE_DIR, exist_ok=True)
+    with open(file_path, "wb") as f:
+        f.write(content)
+
+    alt_dir = os.path.join("app", "static", "slips")
+    os.makedirs(alt_dir, exist_ok=True)
+    with open(os.path.join(alt_dir, file_name), "wb") as f:
+        f.write(content)
+
+    slip_web_url = f"{base_url}/static/slips/{file_name}"
+    updated = await expense_service.update_transaction_details(
+        session, tx_id, new_slip_url=slip_web_url
+    )
+    if not updated:
+        raise HTTPException(status_code=404, detail="Transaction not found")
+    invalidate_dashboard_cache()
+    return {"success": True, "transaction": updated.to_dict(), "slip_url": slip_web_url}
 
 @app.delete("/api/transactions/{tx_id}")
 async def delete_transaction_api(

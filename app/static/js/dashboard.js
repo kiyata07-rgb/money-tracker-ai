@@ -169,10 +169,25 @@ const btnCloseSlipModal = document.getElementById('btnCloseSlipModal');
 
 const editCatModal = document.getElementById('editCatModal');
 const editTxId = document.getElementById('editTxId');
+const editExistingSlipUrl = document.getElementById('editExistingSlipUrl');
+const editTypeSelect = document.getElementById('editTypeSelect');
+const editAmountInput = document.getElementById('editAmountInput');
+const editDatetimeInput = document.getElementById('editDatetimeInput');
+const editPaymentMethodSelect = document.getElementById('editPaymentMethodSelect');
+const editCustomPaymentMethodInput = document.getElementById('editCustomPaymentMethodInput');
 const editCategorySelect = document.getElementById('editCategorySelect');
 const editCustomCatInput = document.getElementById('editCustomCatInput');
 const editNoteInput = document.getElementById('editNoteInput');
 const editModalItemName = document.getElementById('editModalItemName');
+const editSlipFileInput = document.getElementById('editSlipFileInput');
+const editSlipPreviewContainer = document.getElementById('editSlipPreviewContainer');
+const editSlipPreviewImg = document.getElementById('editSlipPreviewImg');
+const editSlipFileName = document.getElementById('editSlipFileName');
+const editSlipFileHint = document.getElementById('editSlipFileHint');
+const editSlipStatusText = document.getElementById('editSlipStatusText');
+const btnChooseEditSlip = document.getElementById('btnChooseEditSlip');
+const btnChooseEditSlipLabel = document.getElementById('btnChooseEditSlipLabel');
+const btnRemoveEditSlip = document.getElementById('btnRemoveEditSlip');
 const btnCloseEditCatModal = document.getElementById('btnCloseEditCatModal');
 const btnCancelEditCat = document.getElementById('btnCancelEditCat');
 const btnSaveEditCat = document.getElementById('btnSaveEditCat');
@@ -1046,10 +1061,15 @@ window.openSlipModal = function(url, encodedNote, amount, ref) {
 if (btnCloseSlipModal) btnCloseSlipModal.onclick = () => slipModal.classList.remove('show');
 if (slipModal) slipModal.onclick = (e) => { if (e.target === slipModal) slipModal.classList.remove('show'); };
 
-// Edit Category & Note Modal
+// Edit Transaction Modal (Comprehensive: Category, Note, Type, Amount, Datetime, Payment Method, Slip)
+let selectedEditSlipFile = null;
+
 window.openEditCatModal = function(id, rawCat, rawNote) {
-    let currentCat = rawCat || '';
-    let note = rawNote || '';
+    const txIdNum = Number(id);
+    const tx = (Array.isArray(rawTransactions) ? rawTransactions.find(t => t.id === txIdNum) : null) || {};
+
+    let currentCat = tx.category || rawCat || '';
+    let note = tx.note || rawNote || '';
     try {
         if (typeof currentCat === 'string' && currentCat.includes('%')) {
             currentCat = decodeURIComponent(currentCat);
@@ -1063,12 +1083,59 @@ window.openEditCatModal = function(id, rawCat, rawNote) {
 
     editTxId.value = id;
     editModalItemName.textContent = `รหัสรายการ: #${id} ${note ? `("${note}")` : ''}`;
+
+    // Type
+    if (editTypeSelect) {
+        editTypeSelect.value = tx.type === 'income' ? 'income' : 'expense';
+    }
+
+    // Amount
+    if (editAmountInput) {
+        editAmountInput.value = tx.amount !== undefined ? tx.amount : '';
+    }
+
+    // Note
     if (editNoteInput) {
         editNoteInput.value = note || '';
     }
 
+    // Datetime
+    if (editDatetimeInput) {
+        if (tx.transaction_datetime) {
+            const dt = new Date(tx.transaction_datetime);
+            const pad = (n) => String(n).padStart(2, '0');
+            const localIso = `${dt.getFullYear()}-${pad(dt.getMonth() + 1)}-${pad(dt.getDate())}T${pad(dt.getHours())}:${pad(dt.getMinutes())}`;
+            editDatetimeInput.value = localIso;
+        } else {
+            editDatetimeInput.value = '';
+        }
+    }
+
+    // Payment Method
+    if (editPaymentMethodSelect) {
+        const pm = tx.payment_method || 'โอนเงิน';
+        let found = false;
+        for (let i = 0; i < editPaymentMethodSelect.options.length; i++) {
+            if (editPaymentMethodSelect.options[i].value === pm) {
+                editPaymentMethodSelect.selectedIndex = i;
+                found = true;
+                break;
+            }
+        }
+        if (editCustomPaymentMethodInput) {
+            if (!found && pm) {
+                editPaymentMethodSelect.value = '__custom__';
+                editCustomPaymentMethodInput.style.display = 'block';
+                editCustomPaymentMethodInput.value = pm;
+            } else {
+                editCustomPaymentMethodInput.style.display = 'none';
+                editCustomPaymentMethodInput.value = '';
+            }
+        }
+    }
+
+    // Category
     if (editCategorySelect) {
-        // Remove previous dynamic option if any
         const oldDynamic = editCategorySelect.querySelector('option[data-dynamic="true"]');
         if (oldDynamic) oldDynamic.remove();
 
@@ -1096,8 +1163,101 @@ window.openEditCatModal = function(id, rawCat, rawNote) {
         }
     }
 
+    // Slip Upload & Preview Reset
+    if (editSlipFileInput) editSlipFileInput.value = '';
+    selectedEditSlipFile = null;
+
+    if (tx.slip_url) {
+        if (editExistingSlipUrl) editExistingSlipUrl.value = tx.slip_url;
+        if (editSlipPreviewContainer) editSlipPreviewContainer.style.display = 'flex';
+        if (editSlipPreviewImg) {
+            editSlipPreviewImg.src = tx.slip_url;
+            editSlipPreviewImg.onclick = () => openSlipModal(tx.slip_url, note, tx.amount, tx.slip_ref || '');
+        }
+        if (editSlipFileName) editSlipFileName.textContent = tx.bank_name ? `สลิป (${tx.bank_name})` : 'สลิปโอนเงิน / ใบเสร็จ';
+        if (editSlipFileHint) editSlipFileHint.textContent = 'คลิกที่รูปเพื่อดูขนาดเต็ม';
+        if (editSlipStatusText) {
+            editSlipStatusText.textContent = 'มีสลิปแนบอยู่แล้ว';
+            editSlipStatusText.style.color = '#10B981';
+        }
+        if (btnChooseEditSlipLabel) btnChooseEditSlipLabel.textContent = '🔄 เปลี่ยนรูปสลิปใหม่';
+    } else {
+        if (editExistingSlipUrl) editExistingSlipUrl.value = '';
+        if (editSlipPreviewContainer) editSlipPreviewContainer.style.display = 'none';
+        if (editSlipPreviewImg) {
+            editSlipPreviewImg.src = '';
+            editSlipPreviewImg.onclick = null;
+        }
+        if (editSlipStatusText) {
+            editSlipStatusText.textContent = 'ไม่มีสลิป';
+            editSlipStatusText.style.color = '#64748B';
+        }
+        if (btnChooseEditSlipLabel) btnChooseEditSlipLabel.textContent = '📷 อัปโหลดรูปสลิป / ใบเสร็จ';
+    }
+
     editCatModal.classList.add('show');
 };
+
+if (btnChooseEditSlip && editSlipFileInput) {
+    btnChooseEditSlip.onclick = () => editSlipFileInput.click();
+}
+
+if (editSlipFileInput) {
+    editSlipFileInput.onchange = (e) => {
+        const file = e.target.files && e.target.files[0];
+        if (!file) return;
+        selectedEditSlipFile = file;
+
+        const reader = new FileReader();
+        reader.onload = (ev) => {
+            if (editSlipPreviewContainer) editSlipPreviewContainer.style.display = 'flex';
+            if (editSlipPreviewImg) {
+                editSlipPreviewImg.src = ev.target.result;
+                editSlipPreviewImg.onclick = () => {
+                    openSlipModal(ev.target.result, 'รูปสลิปที่เลือกใหม่', editAmountInput ? editAmountInput.value : 0, '');
+                };
+            }
+            if (editSlipFileName) editSlipFileName.textContent = file.name;
+            if (editSlipFileHint) editSlipFileHint.textContent = `${(file.size / 1024).toFixed(1)} KB (พร้อมอัปโหลด)`;
+            if (editSlipStatusText) {
+                editSlipStatusText.textContent = 'เลือกรูปใหม่แล้ว';
+                editSlipStatusText.style.color = '#38BDF8';
+            }
+            if (btnChooseEditSlipLabel) btnChooseEditSlipLabel.textContent = '🔄 เลือกรูปอื่น';
+        };
+        reader.readAsDataURL(file);
+    };
+}
+
+if (btnRemoveEditSlip) {
+    btnRemoveEditSlip.onclick = () => {
+        selectedEditSlipFile = null;
+        if (editSlipFileInput) editSlipFileInput.value = '';
+        if (editExistingSlipUrl) editExistingSlipUrl.value = '';
+        if (editSlipPreviewContainer) editSlipPreviewContainer.style.display = 'none';
+        if (editSlipPreviewImg) {
+            editSlipPreviewImg.src = '';
+            editSlipPreviewImg.onclick = null;
+        }
+        if (editSlipStatusText) {
+            editSlipStatusText.textContent = 'ไม่มีสลิป (จะลบสลิปออก)';
+            editSlipStatusText.style.color = '#F87171';
+        }
+        if (btnChooseEditSlipLabel) btnChooseEditSlipLabel.textContent = '📷 อัปโหลดรูปสลิป / ใบเสร็จ';
+    };
+}
+
+if (editPaymentMethodSelect && editCustomPaymentMethodInput) {
+    editPaymentMethodSelect.addEventListener('change', () => {
+        if (editPaymentMethodSelect.value === '__custom__') {
+            editCustomPaymentMethodInput.style.display = 'block';
+            editCustomPaymentMethodInput.focus();
+        } else {
+            editCustomPaymentMethodInput.style.display = 'none';
+            editCustomPaymentMethodInput.value = '';
+        }
+    });
+}
 
 if (editCategorySelect && editCustomCatInput) {
     editCategorySelect.addEventListener('change', () => {
@@ -1118,6 +1278,9 @@ if (editCatModal) editCatModal.onclick = (e) => { if (e.target === editCatModal)
 if (btnSaveEditCat) {
     btnSaveEditCat.onclick = async () => {
         const id = editTxId.value;
+        if (!id) return;
+
+        // Category validation
         let newCat = editCategorySelect ? editCategorySelect.value : '';
         if (newCat === '__custom__') {
             newCat = editCustomCatInput ? editCustomCatInput.value.trim() : '';
@@ -1127,30 +1290,83 @@ if (btnSaveEditCat) {
                 return;
             }
         }
+
+        // Amount validation
+        const newAmt = editAmountInput && editAmountInput.value !== '' ? parseFloat(editAmountInput.value) : null;
+        if (newAmt !== null && (isNaN(newAmt) || newAmt < 0)) {
+            showToast('⚠️ กรุณาระบุจำนวนเงินที่ถูกต้อง');
+            if (editAmountInput) editAmountInput.focus();
+            return;
+        }
+
+        // Type
+        const newType = editTypeSelect ? editTypeSelect.value : 'expense';
+
+        // Payment Method
+        let newPay = editPaymentMethodSelect ? editPaymentMethodSelect.value : '';
+        if (newPay === '__custom__') {
+            newPay = editCustomPaymentMethodInput ? editCustomPaymentMethodInput.value.trim() : '';
+        }
+
+        // Datetime
+        let newDatetimeIso = null;
+        if (editDatetimeInput && editDatetimeInput.value) {
+            newDatetimeIso = new Date(editDatetimeInput.value).toISOString();
+        }
+
+        // Note
         const newNote = editNoteInput ? editNoteInput.value.trim() : '';
+
+        // Slip URL logic
+        const existingSlip = editExistingSlipUrl ? editExistingSlipUrl.value.trim() : '';
 
         try {
             btnSaveEditCat.disabled = true;
             btnSaveEditCat.textContent = 'กำลังบันทึก...';
-            const res = await fetch(`/api/transactions/${id}/category`, {
+
+            const payload = {
+                category: newCat,
+                note: newNote,
+                amount: newAmt,
+                type: newType,
+                payment_method: newPay,
+                transaction_datetime: newDatetimeIso,
+                slip_url: existingSlip || null
+            };
+
+            const res = await fetch(`/api/transactions/${id}`, {
                 method: 'PATCH',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ 
-                    category: newCat,
-                    note: newNote 
-                })
+                body: JSON.stringify(payload)
             });
-            if (res.ok) {
-                editCatModal.classList.remove('show');
-                showToast('✅ แก้ไขรายการเรียบร้อยแล้ว');
-                clearAllDashboardCache();
-                loadDashboardData(true);
-            } else {
+
+            if (!res.ok) {
                 const errData = await res.json().catch(() => ({}));
                 showToast(`⚠️ ${errData.detail || 'ไม่สามารถแก้ไขได้'}`);
+                return;
             }
+
+            // If user selected a new slip file to upload
+            if (selectedEditSlipFile) {
+                btnSaveEditCat.textContent = 'กำลังอัปโหลดรูปสลิป...';
+                const formData = new FormData();
+                formData.append('file', selectedEditSlipFile);
+                const slipRes = await fetch(`/api/transactions/${id}/slip`, {
+                    method: 'POST',
+                    body: formData
+                });
+                if (!slipRes.ok) {
+                    showToast('⚠️ บันทึกข้อมูลสำเร็จ แต่ไม่สามารถอัปโหลดรูปสลิปได้');
+                }
+            }
+
+            editCatModal.classList.remove('show');
+            showToast('✅ แก้ไขรายการเรียบร้อยแล้ว');
+            clearAllDashboardCache();
+            loadDashboardData(true);
         } catch (err) {
-            showToast('⚠️ เกิดข้อผิดพลาด');
+            console.error('Save error:', err);
+            showToast('⚠️ เกิดข้อผิดพลาดในการบันทึกข้อมูล');
         } finally {
             btnSaveEditCat.disabled = false;
             btnSaveEditCat.textContent = 'บันทึกการเปลี่ยนแปลง';
