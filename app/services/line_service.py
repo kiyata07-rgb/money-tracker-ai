@@ -374,7 +374,7 @@ def create_multi_transaction_success_flex(
                     "type": "text",
                     "text": f"-฿{total_amount:,.2f}",
                     "weight": "bold",
-                    "size": "2xl",
+                    "size": "xxl",
                     "color": "#F87171",
                     "margin": "xs"
                 }
@@ -1381,7 +1381,7 @@ def create_bill_split_flex(total_amount: float, num_people: int, per_person: flo
                     "type": "text",
                     "text": f"คนละ ฿{per_person:,.2f}",
                     "weight": "bold",
-                    "size": "2xl",
+                    "size": "xxl",
                     "color": "#FFFFFF",
                     "margin": "sm"
                 }
@@ -1459,7 +1459,7 @@ def create_savings_goal_flex(goal: Any, deposit_amount: float) -> FlexContainer:
                     "type": "text",
                     "text": f"+฿{deposit_amount:,.2f}",
                     "weight": "bold",
-                    "size": "2xl",
+                    "size": "xxl",
                     "color": "#34D399",
                     "margin": "sm"
                 }
@@ -1552,7 +1552,7 @@ def create_receipt_success_flex(store_name: str, total_amount: float, items: Lis
                     "type": "text",
                     "text": f"-฿{total_amount:,.2f}",
                     "weight": "bold",
-                    "size": "2xl",
+                    "size": "xxl",
                     "color": "#F87171",
                     "margin": "sm"
                 }
@@ -1730,7 +1730,7 @@ def create_batch_slip_summary_flex(
                     "type": "text",
                     "text": f"-฿{total_amount:,.2f}" if total_amount > 0 else f"฿{total_amount:,.2f}",
                     "weight": "bold",
-                    "size": "2xl",
+                    "size": "xxl",
                     "color": "#F87171" if total_amount > 0 else "#34D399",
                     "margin": "xs"
                 }
@@ -1805,7 +1805,7 @@ def create_batch_slip_summary_flex(
                     "type": "text",
                     "text": f"ใช้ไปแล้ว {status.get('percentage_used')}%",
                     "weight": "bold",
-                    "size": "2xl",
+                    "size": "xxl",
                     "color": "#FFFFFF",
                     "margin": "sm"
                 }
@@ -2074,7 +2074,7 @@ async def get_line_user_profile(user_id: str) -> Optional[dict]:
             return None
     return await asyncio.to_thread(_call)
 
-async def reply_message(reply_token: str, messages: List[Any]):
+async def reply_message(reply_token: str, messages: List[Any], user_id: Optional[str] = None):
     """ส่งข้อความตอบกลับผ่าน LINE Messaging API (Non-blocking via threadpool) พร้อมระบบ Fallback ป้องกันข้อความเงียบหาย"""
     def _call():
         with ApiClient(configuration) as api_client:
@@ -2089,7 +2089,7 @@ async def reply_message(reply_token: str, messages: List[Any]):
             except Exception as e:
                 err_body = getattr(e, "body", str(e))
                 logger.error(f"reply_message failed: {e} | body: {err_body}", exc_info=True)
-                # Fallback: หากส่ง Flex Message ล้มเหลว ให้พยายามส่งเป็น TextMessage ด้วย alt_text เพื่อให้ผู้ใช้ได้รับการแจ้งเตือนเสมอ
+                # Fallback: ดึงข้อความสำรอง (alt_text หรือ text) เพื่อส่งแจ้งผู้ใช้
                 alt_texts = []
                 for m in messages:
                     if hasattr(m, "alt_text") and m.alt_text:
@@ -2097,6 +2097,21 @@ async def reply_message(reply_token: str, messages: List[Any]):
                     elif hasattr(m, "text") and m.text:
                         alt_texts.append(m.text)
                 fallback_txt = "\n".join(alt_texts) if alt_texts else "✅ บันทึกรายการเรียบร้อยแล้วครับ"
+                
+                # หากมี user_id ให้ส่งเป็น Push Message ทันที เพราะ reply_token อาจถูก LINE กินไปแล้วจากข้อผิดพลาด 400
+                if user_id and user_id != "unknown_user":
+                    try:
+                        line_bot_api.push_message(
+                            PushMessageRequest(
+                                to=user_id,
+                                messages=[TextMessage(text=fallback_txt)]
+                            )
+                        )
+                        logger.info(f"Successfully sent fallback PushMessage to user {user_id}")
+                        return
+                    except Exception as push_err:
+                        logger.error(f"Fallback push_message failed: {push_err}")
+
                 try:
                     line_bot_api.reply_message(
                         ReplyMessageRequest(
@@ -2718,9 +2733,11 @@ async def handle_line_event(event: Any, session: AsyncSession, base_url: str):
                     fin_status = await expense_service.get_quick_financial_status(session, user_id=user_id, current_time=current_time)
                     flex = create_multi_transaction_success_flex(saved_txs, dashboard_url, financial_status=fin_status)
                     total_amt = sum(t.amount for t in saved_txs)
-                    await reply_message(event.reply_token, [
-                        FlexMessage(alt_text=f"บันทึกสำเร็จ {len(saved_txs)} รายการ (฿{total_amt:,.2f})", contents=flex)
-                    ])
+                    await reply_message(
+                        event.reply_token,
+                        [FlexMessage(alt_text=f"บันทึกสำเร็จ {len(saved_txs)} รายการ (฿{total_amt:,.2f})", contents=flex)],
+                        user_id=user_id
+                    )
                     return
 
             # Single transaction
@@ -2738,7 +2755,11 @@ async def handle_line_event(event: Any, session: AsyncSession, base_url: str):
                 tx = await expense_service.create_transaction(session, tx_data)
                 fin_status = await expense_service.get_quick_financial_status(session, user_id=user_id, current_time=current_time)
                 flex = create_transaction_success_flex(tx, dashboard_url, financial_status=fin_status)
-                await reply_message(event.reply_token, [FlexMessage(alt_text=f"บันทึก {tx.category} ฿{tx.amount:,.2f}", contents=flex)])
+                await reply_message(
+                    event.reply_token,
+                    [FlexMessage(alt_text=f"บันทึก {tx.category} ฿{tx.amount:,.2f}", contents=flex)],
+                    user_id=user_id
+                )
                 return
 
         elif intent == "edit_transaction":
