@@ -359,7 +359,7 @@ def create_multi_transaction_success_flex(
                     "layout": "horizontal",
                     "contents": [
                         {"type": "text", "text": "📝 จดบันทึกรายการ (List)", "size": "xxs", "color": "#38BDF8", "weight": "bold", "flex": 7},
-                        {"type": "text", "text": current_time_str, "size": "xxxs", "color": "#94A3B8", "flex": 5, "align": "end"}
+                        {"type": "text", "text": current_time_str, "size": "xxs", "color": "#94A3B8", "flex": 5, "align": "end"}
                     ]
                 },
                 {
@@ -1715,7 +1715,7 @@ def create_batch_slip_summary_flex(
                     "layout": "horizontal",
                     "contents": [
                         {"type": "text", "text": "🧾 BATCH OCR SUMMARY", "size": "xxs", "color": "#38BDF8", "weight": "bold", "flex": 7},
-                        {"type": "text", "text": current_time_str, "size": "xxxs", "color": "#94A3B8", "flex": 5, "align": "end"}
+                        {"type": "text", "text": current_time_str, "size": "xxs", "color": "#94A3B8", "flex": 5, "align": "end"}
                     ]
                 },
                 {
@@ -2075,16 +2075,38 @@ async def get_line_user_profile(user_id: str) -> Optional[dict]:
     return await asyncio.to_thread(_call)
 
 async def reply_message(reply_token: str, messages: List[Any]):
-    """ส่งข้อความตอบกลับผ่าน LINE Messaging API (Non-blocking via threadpool)"""
+    """ส่งข้อความตอบกลับผ่าน LINE Messaging API (Non-blocking via threadpool) พร้อมระบบ Fallback ป้องกันข้อความเงียบหาย"""
     def _call():
         with ApiClient(configuration) as api_client:
             line_bot_api = MessagingApi(api_client)
-            line_bot_api.reply_message(
-                ReplyMessageRequest(
-                    reply_token=reply_token,
-                    messages=messages
+            try:
+                line_bot_api.reply_message(
+                    ReplyMessageRequest(
+                        reply_token=reply_token,
+                        messages=messages
+                    )
                 )
-            )
+            except Exception as e:
+                err_body = getattr(e, "body", str(e))
+                logger.error(f"reply_message failed: {e} | body: {err_body}", exc_info=True)
+                # Fallback: หากส่ง Flex Message ล้มเหลว ให้พยายามส่งเป็น TextMessage ด้วย alt_text เพื่อให้ผู้ใช้ได้รับการแจ้งเตือนเสมอ
+                alt_texts = []
+                for m in messages:
+                    if hasattr(m, "alt_text") and m.alt_text:
+                        alt_texts.append(m.alt_text)
+                    elif hasattr(m, "text") and m.text:
+                        alt_texts.append(m.text)
+                fallback_txt = "\n".join(alt_texts) if alt_texts else "✅ บันทึกรายการเรียบร้อยแล้วครับ"
+                try:
+                    line_bot_api.reply_message(
+                        ReplyMessageRequest(
+                            reply_token=reply_token,
+                            messages=[TextMessage(text=fallback_txt)]
+                        )
+                    )
+                    logger.info("Successfully sent fallback TextMessage to user.")
+                except Exception as fb_err:
+                    logger.error(f"Fallback reply_message also failed: {fb_err}")
     await asyncio.to_thread(_call)
 
 async def push_message(to_user_id: str, messages: List[Any]):
