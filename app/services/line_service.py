@@ -438,6 +438,277 @@ def create_multi_transaction_success_flex(
     }
     return FlexContainer.from_dict(bubble)
 
+def create_wallets_flex(wallets: Dict[str, Any], dashboard_url: str) -> FlexContainer:
+    """สร้าง LINE Flex Message แสดงสถานะกระเป๋าเงิน (เงินสด & เงินในบัญชี)"""
+    cash_bal = float(wallets.get("cash_balance", 0.0))
+    bank_bal = float(wallets.get("bank_balance", 0.0))
+    total_bal = float(wallets.get("total_balance", 0.0))
+
+    cash_color = "#059669" if cash_bal >= 0 else "#DC2626"
+    bank_color = "#2563EB" if bank_bal >= 0 else "#DC2626"
+
+    bubble = {
+        "type": "bubble",
+        "size": "mega",
+        "header": {
+            "type": "box",
+            "layout": "vertical",
+            "backgroundColor": "#0F172A",
+            "paddingAll": "18px",
+            "contents": [
+                {
+                    "type": "box",
+                    "layout": "horizontal",
+                    "contents": [
+                        {
+                            "type": "text",
+                            "text": "👛 กระเป๋าเงินของคุณ",
+                            "weight": "bold",
+                            "color": "#38BDF8",
+                            "size": "md"
+                        },
+                        {
+                            "type": "text",
+                            "text": "เงินสด & ในบัญชี",
+                            "size": "xs",
+                            "color": "#94A3B8",
+                            "align": "end"
+                        }
+                    ]
+                },
+                {
+                    "type": "text",
+                    "text": f"฿{total_bal:,.2f}",
+                    "weight": "bold",
+                    "size": "3xl",
+                    "color": "#FFFFFF",
+                    "margin": "md"
+                },
+                {
+                    "type": "text",
+                    "text": "ยอดเงินคงเหลือสะสมสุทธิทั้งหมด (เงินสด + ในบัญชี)",
+                    "size": "xxs",
+                    "color": "#94A3B8"
+                }
+            ]
+        },
+        "body": {
+            "type": "box",
+            "layout": "vertical",
+            "spacing": "md",
+            "paddingAll": "16px",
+            "contents": [
+                {
+                    "type": "box",
+                    "layout": "vertical",
+                    "backgroundColor": "#F0FDF4",
+                    "cornerRadius": "10px",
+                    "paddingAll": "12px",
+                    "borderColor": "#BBF7D0",
+                    "borderWidth": "1px",
+                    "contents": [
+                        {
+                            "type": "box",
+                            "layout": "horizontal",
+                            "contents": [
+                                {"type": "text", "text": "💵 กระเป๋าเงินสด", "size": "sm", "weight": "bold", "color": "#166534", "flex": 6},
+                                {"type": "text", "text": f"฿{cash_bal:,.2f}", "size": "sm", "weight": "bold", "color": cash_color, "flex": 6, "align": "end"}
+                            ]
+                        },
+                        {
+                            "type": "box",
+                            "layout": "horizontal",
+                            "margin": "xs",
+                            "contents": [
+                                {"type": "text", "text": "เงินสดติดตัว / ค่าใช้จ่ายเงินสด", "size": "xxs", "color": "#15803D"}
+                            ]
+                        }
+                    ]
+                },
+                {
+                    "type": "box",
+                    "layout": "vertical",
+                    "backgroundColor": "#EFF6FF",
+                    "cornerRadius": "10px",
+                    "paddingAll": "12px",
+                    "borderColor": "#BFDBFE",
+                    "borderWidth": "1px",
+                    "contents": [
+                        {
+                            "type": "box",
+                            "layout": "horizontal",
+                            "contents": [
+                                {"type": "text", "text": "🏦 บัญชีธนาคาร", "size": "sm", "weight": "bold", "color": "#1E40AF", "flex": 6},
+                                {"type": "text", "text": f"฿{bank_bal:,.2f}", "size": "sm", "weight": "bold", "color": bank_color, "flex": 6, "align": "end"}
+                            ]
+                        },
+                        {
+                            "type": "box",
+                            "layout": "horizontal",
+                            "margin": "xs",
+                            "contents": [
+                                {"type": "text", "text": "เงินในบัญชี / โอนเงิน / สลิปโอน", "size": "xxs", "color": "#1D4ED8"}
+                            ]
+                        }
+                    ]
+                },
+                {
+                    "type": "box",
+                    "layout": "vertical",
+                    "backgroundColor": "#F8FAFC",
+                    "cornerRadius": "8px",
+                    "paddingAll": "10px",
+                    "contents": [
+                        {
+                            "type": "text",
+                            "text": "💡 คำสั่งด่วน:\n• ถอนเงิน: พิมพ์ 'ถอนเงิน 1000' (บัญชี ➡️ สด)\n• ฝากเงิน: พิมพ์ 'ฝากเงินสด 2000' (สด ➡️ บัญชี)\n• ตั้งเงินต้น: พิมพ์ 'เงินสดตั้งต้น 3000' หรือ 'เงินในบัญชีตั้งต้น 25000'",
+                            "size": "xxs",
+                            "color": "#64748B",
+                            "wrap": True
+                        }
+                    ]
+                }
+            ]
+        },
+        "footer": {
+            "type": "box",
+            "layout": "vertical",
+            "spacing": "xs",
+            "paddingAll": "12px",
+            "contents": [
+                {
+                    "type": "button",
+                    "action": {
+                        "type": "uri",
+                        "label": "📊 เปิดดูบน Dashboard",
+                        "uri": dashboard_url
+                    },
+                    "style": "primary",
+                    "color": "#0284C7",
+                    "height": "sm"
+                }
+            ]
+        }
+    }
+    return FlexContainer.from_dict(bubble)
+
+def create_wallet_transfer_success_flex(
+    amount: float,
+    from_wallet: str,
+    to_wallet: str,
+    note: str,
+    wallets: Dict[str, Any],
+    dashboard_url: str
+) -> FlexContainer:
+    """สร้าง LINE Flex Message ยืนยันการโอนย้ายเงินระหว่างกระเป๋า (ถอนเงินสด / ฝากเงินสด)"""
+    from_text = "🏦 บัญชีธนาคาร" if from_wallet == "bank" else "💵 กระเป๋าเงินสด"
+    to_text = "💵 กระเป๋าเงินสด" if to_wallet == "cash" else "🏦 บัญชีธนาคาร"
+    action_title = "ถอนเงินสดสำเร็จ 💵" if to_wallet == "cash" else "ฝากเงินสดเข้าบัญชีสำเร็จ 🏦"
+
+    cash_bal = float(wallets.get("cash_balance", 0.0))
+    bank_bal = float(wallets.get("bank_balance", 0.0))
+    total_bal = float(wallets.get("total_balance", 0.0))
+
+    bubble = {
+        "type": "bubble",
+        "size": "mega",
+        "header": {
+            "type": "box",
+            "layout": "vertical",
+            "backgroundColor": "#0F172A",
+            "paddingAll": "16px",
+            "contents": [
+                {
+                    "type": "text",
+                    "text": action_title,
+                    "weight": "bold",
+                    "color": "#38BDF8",
+                    "size": "md"
+                },
+                {
+                    "type": "text",
+                    "text": f"฿{amount:,.2f}",
+                    "weight": "bold",
+                    "size": "xxl",
+                    "color": "#FFFFFF",
+                    "margin": "sm"
+                },
+                {
+                    "type": "text",
+                    "text": f"จาก {from_text} ➡️ {to_text}",
+                    "size": "xs",
+                    "color": "#94A3B8"
+                }
+            ]
+        },
+        "body": {
+            "type": "box",
+            "layout": "vertical",
+            "spacing": "sm",
+            "paddingAll": "16px",
+            "contents": [
+                {
+                    "type": "box",
+                    "layout": "horizontal",
+                    "contents": [
+                        {"type": "text", "text": "รายละเอียด", "size": "xs", "color": "#64748B", "flex": 4},
+                        {"type": "text", "text": note or "-", "size": "xs", "color": "#1E293B", "flex": 8, "align": "end", "wrap": True}
+                    ]
+                },
+                {"type": "separator", "color": "#E2E8F0"},
+                {
+                    "type": "text",
+                    "text": "📊 สถานะกระเป๋าเงินล่าสุด:",
+                    "size": "xs",
+                    "weight": "bold",
+                    "color": "#334155"
+                },
+                {
+                    "type": "box",
+                    "layout": "horizontal",
+                    "contents": [
+                        {"type": "text", "text": "💵 เงินสดคงเหลือ", "size": "xs", "color": "#166534", "flex": 6},
+                        {"type": "text", "text": f"฿{cash_bal:,.2f}", "size": "xs", "color": "#166534", "weight": "bold", "flex": 6, "align": "end"}
+                    ]
+                },
+                {
+                    "type": "box",
+                    "layout": "horizontal",
+                    "contents": [
+                        {"type": "text", "text": "🏦 ในบัญชีคงเหลือ", "size": "xs", "color": "#1E40AF", "flex": 6},
+                        {"type": "text", "text": f"฿{bank_bal:,.2f}", "size": "xs", "color": "#1E40AF", "weight": "bold", "flex": 6, "align": "end"}
+                    ]
+                },
+                {
+                    "type": "box",
+                    "layout": "horizontal",
+                    "contents": [
+                        {"type": "text", "text": "💰 ยอดรวมสุทธิ", "size": "xs", "color": "#475569", "flex": 6},
+                        {"type": "text", "text": f"฿{total_bal:,.2f}", "size": "xs", "color": "#059669", "weight": "bold", "flex": 6, "align": "end"}
+                    ]
+                }
+            ]
+        },
+        "footer": {
+            "type": "box",
+            "layout": "vertical",
+            "paddingAll": "10px",
+            "contents": [
+                {
+                    "type": "button",
+                    "action": {
+                        "type": "uri",
+                        "label": "📊 ดูแดชบอร์ด",
+                        "uri": dashboard_url
+                    },
+                    "style": "secondary",
+                    "height": "sm"
+                }
+            ]
+        }
+    }
+    return FlexContainer.from_dict(bubble)
+
 def create_balance_and_budget_flex(status: Dict[str, Any], dashboard_url: str) -> FlexContainer:
     """สร้าง LINE Flex Message แสดงยอดคงเหลือและงบประมาณประจำเดือนอย่างละเอียด"""
     month_year = status.get("month_year", datetime.now().strftime("%Y-%m"))
@@ -449,6 +720,8 @@ def create_balance_and_budget_flex(status: Dict[str, Any], dashboard_url: str) -
     monthly_expense = status.get("monthly_expense", 0.0)
     monthly_bal = status.get("monthly_balance", 0.0)
     total_bal = status.get("total_balance", 0.0)
+    cash_bal = status.get("cash_balance")
+    bank_bal = status.get("bank_balance")
     budget_amt = status.get("budget_amount", 30000.0)
     actual_exp = status.get("actual_expense", 0.0)
     budget_rem = status.get("budget_remaining", 0.0)
@@ -544,6 +817,26 @@ def create_balance_and_budget_flex(status: Dict[str, Any], dashboard_url: str) -
                         {"type": "text", "text": f"฿{total_bal:,.2f}", "size": "xs", "color": total_color, "weight": "bold", "flex": 4, "align": "end"}
                     ]
                 },
+                *(
+                    [
+                        {
+                            "type": "box",
+                            "layout": "horizontal",
+                            "contents": [
+                                {"type": "text", "text": "  💵 เงินสด", "size": "xxs", "color": "#166534", "flex": 6},
+                                {"type": "text", "text": f"฿{cash_bal:,.2f}", "size": "xxs", "color": "#166534", "weight": "bold", "flex": 4, "align": "end"}
+                            ]
+                        },
+                        {
+                            "type": "box",
+                            "layout": "horizontal",
+                            "contents": [
+                                {"type": "text", "text": "  🏦 ในบัญชี", "size": "xxs", "color": "#1E40AF", "flex": 6},
+                                {"type": "text", "text": f"฿{bank_bal:,.2f}", "size": "xxs", "color": "#1E40AF", "weight": "bold", "flex": 4, "align": "end"}
+                            ]
+                        }
+                    ] if cash_bal is not None and bank_bal is not None else []
+                ),
                 {"type": "separator", "color": "#E2E8F0"},
                 {
                     "type": "box",
@@ -2445,13 +2738,99 @@ async def handle_line_event(event: Any, session: AsyncSession, base_url: str):
             ])
             return
 
+        # คำสั่งตรวจเช็กสถานะกระเป๋าเงิน (เงินสด & ในบัญชี)
+        if text in ["กระเป๋า", "กระเป๋าเงิน", "ยอดเงิน", "เงินสด", "เงินในบัญชี", "เงินเหลือ", "เช็กกระเป๋า", "เช็คกระเป๋า", "wallets", "wallet", "ดูเงิน"]:
+            wallets = await expense_service.get_wallet_balances(session, user_id=user_id)
+            flex = create_wallets_flex(wallets, dashboard_url)
+            await reply_message(event.reply_token, [
+                FlexMessage(alt_text=f"👛 ยอดเงินรวม ฿{wallets['total_balance']:,.2f} (สด ฿{wallets['cash_balance']:,.2f} | บัญชี ฿{wallets['bank_balance']:,.2f})", contents=flex)
+            ])
+            return
+
+        # คำสั่งลัดถอนเงินสด / กดเงิน (ย้ายจากบัญชี ➡️ เงินสด)
+        withdraw_match = re.match(r"^(?:ถอนเงินสด|ถอนเงิน|กดเงินสด|กดเงิน|เบิกเงินสด|เบิกเงิน)\s*([0-9,]+(?:\.\d+)?)\s*(?:บาท|บ\.)?(?:\s*(.+))?$", text.strip())
+        if withdraw_match:
+            raw_amt = withdraw_match.group(1).replace(",", "")
+            amt = float(raw_amt)
+            note = withdraw_match.group(2) or "ถอนเงินสดเข้ากระเป๋า"
+            await expense_service.transfer_between_wallets(session, user_id, amt, "bank", "cash", note=note, dt=current_time)
+            wallets = await expense_service.get_wallet_balances(session, user_id=user_id)
+            flex = create_wallet_transfer_success_flex(amt, "bank", "cash", note, wallets, dashboard_url)
+            await reply_message(event.reply_token, [
+                FlexMessage(alt_text=f"ถอนเงินสด ฿{amt:,.2f} เรียบร้อยครับ", contents=flex)
+            ])
+            return
+
+        # คำสั่งลัดฝากเงินสดเข้าบัญชี (ย้ายจากเงินสด ➡️ บัญชี)
+        deposit_match = re.match(r"^(?:ฝากเงินสดเข้าบัญชี|ฝากเงินเข้าบัญชี|ฝากเงินสด|ฝากเงิน)\s*([0-9,]+(?:\.\d+)?)\s*(?:บาท|บ\.)?(?:\s*(.+))?$", text.strip())
+        if deposit_match:
+            raw_amt = deposit_match.group(1).replace(",", "")
+            amt = float(raw_amt)
+            note = deposit_match.group(2) or "ฝากเงินสดเข้าบัญชี"
+            await expense_service.transfer_between_wallets(session, user_id, amt, "cash", "bank", note=note, dt=current_time)
+            wallets = await expense_service.get_wallet_balances(session, user_id=user_id)
+            flex = create_wallet_transfer_success_flex(amt, "cash", "bank", note, wallets, dashboard_url)
+            await reply_message(event.reply_token, [
+                FlexMessage(alt_text=f"ฝากเงินสดเข้าบัญชี ฿{amt:,.2f} เรียบร้อยครับ", contents=flex)
+            ])
+            return
+
+        # คำสั่งตั้งเงินสดตั้งต้น (ยอดยกมาเงินสด)
+        init_cash_match = re.match(r"^(?:เงินสดตั้งต้น|ยอดยกมาเงินสด|เงินสดเริ่มต้น)\s*([0-9,]+(?:\.\d+)?)\s*(?:บาท|บ\.)?$", text.strip())
+        if init_cash_match:
+            raw_amt = init_cash_match.group(1).replace(",", "")
+            amt = float(raw_amt)
+            await expense_service.create_transaction(session, {
+                "user_id": user_id,
+                "type": "income",
+                "category": "ยอดยกมา/เงินตั้งต้น",
+                "amount": amt,
+                "payment_method": "เงินสด",
+                "note": "ยอดเงินคงเหลือเริ่มต้น (เงินสด)",
+                "transaction_datetime": current_time,
+                "source": "text"
+            })
+            wallets = await expense_service.get_wallet_balances(session, user_id=user_id)
+            flex = create_wallets_flex(wallets, dashboard_url)
+            await reply_message(event.reply_token, [
+                TextMessage(text=f"💵 บันทึกเงินสดตั้งต้น ฿{amt:,.2f} เรียบร้อยครับ!"),
+                FlexMessage(alt_text=f"สถานะกระเป๋าเงิน (เงินสด ฿{wallets['cash_balance']:,.2f})", contents=flex)
+            ])
+            return
+
+        # คำสั่งตั้งเงินในบัญชีตั้งต้น (ยอดยกมาในบัญชี)
+        init_bank_match = re.match(r"^(?:เงินในบัญชีตั้งต้น|เงินในบัญชีเริ่มต้น|ยอดยกมาในบัญชี|เงินบัญชีตั้งต้น)\s*([0-9,]+(?:\.\d+)?)\s*(?:บาท|บ\.)?$", text.strip())
+        if init_bank_match:
+            raw_amt = init_bank_match.group(1).replace(",", "")
+            amt = float(raw_amt)
+            await expense_service.create_transaction(session, {
+                "user_id": user_id,
+                "type": "income",
+                "category": "ยอดยกมา/เงินตั้งต้น",
+                "amount": amt,
+                "payment_method": "โอนเงิน",
+                "note": "ยอดเงินคงเหลือเริ่มต้น (เงินในบัญชี)",
+                "transaction_datetime": current_time,
+                "source": "text"
+            })
+            wallets = await expense_service.get_wallet_balances(session, user_id=user_id)
+            flex = create_wallets_flex(wallets, dashboard_url)
+            await reply_message(event.reply_token, [
+                TextMessage(text=f"🏦 บันทึกเงินในบัญชีตั้งต้น ฿{amt:,.2f} เรียบร้อยครับ!"),
+                FlexMessage(alt_text=f"สถานะกระเป๋าเงิน (ในบัญชี ฿{wallets['bank_balance']:,.2f})", contents=flex)
+            ])
+            return
+
         if text in ["ยอดยกมา", "บันทึกยอดยกมา", "เงินตั้งต้น", "ยอดยกมาเริ่มต้น"]:
             guide_msg = (
                 "💵 วิธีบันทึกยอดยกมา / เงินตั้งต้น:\n\n"
-                "คุณสามารถพิมพ์จำนวนเงินแล้วตามด้วย 'ยอดยกมา' เช่น:\n"
-                "• ยอดยกมา 25,000\n"
-                "• เงินตั้งต้น 15000\n"
-                "• เงินเก็บในบัญชี 50,000\n\n"
+                "คุณสามารถพิมพ์แยกตามกระเป๋าเงินได้ทันที เช่น:\n"
+                "• เงินสดตั้งต้น 3,000 (ตั้งเงินสดในกระเป๋า)\n"
+                "• เงินในบัญชีตั้งต้น 25,000 (ตั้งเงินในบัญชีธนาคาร)\n"
+                "• ยอดยกมา 25,000 (ตั้งยอดเงินรวม)\n\n"
+                "และสามารถโยกย้ายเงินได้ตลอดเวลา:\n"
+                "• ถอนเงิน 1,000 (บัญชี ➡️ เงินสด)\n"
+                "• ฝากเงินสด 2,000 (เงินสด ➡️ บัญชี)\n\n"
                 "หรือกดปุ่ม 'บันทึกยอดยกมา / รายรับ' บนหน้า Dashboard ได้ทันทีครับ:\n"
                 f"🔗 {dashboard_url}"
             )
@@ -2816,6 +3195,21 @@ async def handle_line_event(event: Any, session: AsyncSession, base_url: str):
             else:
                 await reply_message(event.reply_token, [TextMessage(text="❌ ไม่สามารถแก้ไขรายการได้ กรุณาลองใหม่อีกครั้งครับ")])
             return
+
+        elif intent == "transfer":
+            amount = float(ai_res.get("amount") or 0.0)
+            from_w = ai_res.get("from_wallet") or "bank"
+            to_w = ai_res.get("to_wallet") or "cash"
+            note = ai_res.get("note") or ("ถอนเงินสดเข้ากระเป๋า" if to_w == "cash" else "ฝากเงินสดเข้าบัญชี")
+            if amount > 0:
+                await expense_service.transfer_between_wallets(session, user_id, amount, from_w, to_w, note=note, dt=current_time)
+                wallets = await expense_service.get_wallet_balances(session, user_id=user_id)
+                flex = create_wallet_transfer_success_flex(amount, from_w, to_w, note, wallets, dashboard_url)
+                action_name = "ถอนเงินสด" if to_w == "cash" else "ฝากเงินสด"
+                await reply_message(event.reply_token, [
+                    FlexMessage(alt_text=f"{action_name} ฿{amount:,.2f} เรียบร้อยครับ", contents=flex)
+                ])
+                return
 
         elif intent == "bill_split":
             total = float(ai_res.get("total_amount") or 0.0)

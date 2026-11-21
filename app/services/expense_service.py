@@ -259,6 +259,159 @@ async def create_transaction(session: AsyncSession, data: Dict[str, Any]) -> Tra
         logger.warning(f"Failed to broadcast transaction_created: {e}")
     return transaction
 
+# ========================================================
+# Wallets / Accounts Functions (กระเป๋าเงินสด & บัญชีธนาคาร)
+# ========================================================
+
+def normalize_wallet_type(payment_method: Optional[str]) -> str:
+    """
+    แปลง payment_method เป็น 'cash' (เงินสด) หรือ 'bank' (เงินในบัญชี)
+    - cash: เงินสด, cash, สด, จ่ายสด, กระเป๋าเงินสด
+    - bank: โอนเงิน, promptpay, บัญชี, หรือชื่อธนาคารต่างๆ
+    """
+    if not payment_method:
+        return "bank"
+    pm = str(payment_method).strip().lower()
+    if pm in ["เงินสด", "cash", "สด", "จ่ายสด", "กระเป๋าเงินสด", "เงินสดติดตัว"]:
+        return "cash"
+    return "bank"
+
+async def get_wallet_balances(
+    session: AsyncSession,
+    user_id: Optional[str] = None
+) -> Dict[str, Any]:
+    """
+    คำนวณยอดเงินคงเหลือแยกตามกระเป๋า (All-time Net Balances):
+    1. 💵 กระเป๋าเงินสด (Cash Wallet): ยอดคงเหลือเงินสด
+    2. 🏦 บัญชีธนาคาร (Bank Account): ยอดคงเหลือในบัญชี
+    3. 💰 ยอดรวมสุทธิ (Total Balance): เงินสด + ในบัญชี
+    """
+    conditions = []
+    if user_id:
+        conditions.append(Transaction.user_id == user_id)
+
+    stmt = (
+        select(
+            Transaction.payment_method,
+            Transaction.type,
+            func.coalesce(func.sum(Transaction.amount), 0.0).label("total_amt"),
+            func.count(Transaction.id).label("count")
+        )
+        .where(and_(*conditions) if conditions else True)
+        .group_by(Transaction.payment_method, Transaction.type)
+    )
+    res = await session.execute(stmt)
+    rows = res.all()
+
+    cash_income = 0.0
+    cash_expense = 0.0
+    bank_income = 0.0
+    bank_expense = 0.0
+
+    for pm, tx_type, amt, _ in rows:
+        w_type = normalize_wallet_type(pm)
+        amount = float(amt)
+        if w_type == "cash":
+            if tx_type == "income":
+                cash_income += amount
+            elif tx_type == "expense":
+                cash_expense += amount
+        else:
+            if tx_type == "income":
+                bank_income += amount
+            elif tx_type == "expense":
+                bank_expense += amount
+
+    cash_balance = cash_income - cash_expense
+    bank_balance = bank_income - bank_expense
+    total_balance = cash_balance + bank_balance
+
+    return {
+        "cash_income": round(cash_income, 2),
+        "cash_expense": round(cash_expense, 2),
+        "cash_balance": round(cash_balance, 2),
+        "bank_income": round(bank_income, 2),
+        "bank_expense": round(bank_expense, 2),
+        "bank_balance": round(bank_balance, 2),
+        "total_balance": round(total_balance, 2)
+    }
+
+async def transfer_between_wallets(
+    session: AsyncSession,
+    user_id: str,
+    amount: float,
+    from_wallet: str,  # 'bank' หรือ 'cash'
+    to_wallet: str,    # 'cash' หรือ 'bank'
+    note: Optional[str] = None,
+    dt: Optional[datetime] = None
+) -> Tuple[Transaction, Transaction]:
+    """
+    โอนย้ายเงินระหว่างกระเป๋า เช่น ถอนเงินสดจากบัญชี หรือฝากเงินสดเข้าบัญชี
+    สร้าง 2 รายการคู่กัน:
+    1. รายจ่ายตัดจากกระเป๋าต้นทาง (category='โอนย้าย/ถอนเงิน')
+    2. รายรับเข้ากระเป๋าปลายทาง (category='โอนย้าย/ฝากเงิน')
+    """
+    if dt is None:
+        dt = datetime.now(ZoneInfo(settings.TIMEZONE))
+    elif dt.tzinfo is None:
+        dt = dt.replace(tzinfo=ZoneInfo(settings.TIMEZONE))
+
+    from_norm = normalize_wallet_type(from_wallet)
+    to_norm = normalize_wallet_type(to_wallet)
+
+    if from_norm == "bank" and to_norm == "cash":
+        # ถอนเงินสดจากบัญชี
+        out_payment = "โอนเงิน"
+        in_payment = "เงินสด"
+        out_note = note or "ถอนเงินสดเข้ากระเป๋า"
+        in_note = note or "รับเงินสดจากการถอนเงิน"
+    elif from_norm == "cash" and to_norm == "bank":
+        # ฝากเงินสดเข้าบัญชี
+        out_payment = "เงินสด"
+        in_payment = "โอนเงิน"
+        out_note = note or "ฝากเงินสดเข้าบัญชี"
+        in_note = note or "รับโอนเงินฝากเข้าบัญชี"
+    else:
+        out_payment = "โอนเงิน" if from_norm == "bank" else "เงินสด"
+        in_payment = "เงินสด" if to_norm == "cash" else "โอนเงิน"
+        out_note = note or "โอนย้ายระหว่างกระเป๋า"
+        in_note = note or "รับโอนย้ายระหว่างกระเป๋า"
+
+    tx_out = Transaction(
+        user_id=user_id,
+        type="expense",
+        category="โอนย้าย/ถอนเงิน",
+        amount=amount,
+        note=out_note,
+        payment_method=out_payment,
+        transaction_datetime=dt,
+        source="transfer"
+    )
+    tx_in = Transaction(
+        user_id=user_id,
+        type="income",
+        category="โอนย้าย/ฝากเงิน",
+        amount=amount,
+        note=in_note,
+        payment_method=in_payment,
+        transaction_datetime=dt,
+        source="transfer"
+    )
+
+    session.add(tx_out)
+    session.add(tx_in)
+    await session.commit()
+    await session.refresh(tx_out)
+    await session.refresh(tx_in)
+
+    try:
+        await broadcaster.broadcast_event("transaction_created", tx_out.to_dict())
+        await broadcaster.broadcast_event("transaction_created", tx_in.to_dict())
+    except Exception as e:
+        logger.warning(f"Failed to broadcast transfer events: {e}")
+
+    return tx_out, tx_in
+
 async def get_summary(
     session: AsyncSession,
     user_id: Optional[str] = None,
@@ -328,6 +481,38 @@ async def get_summary(
             "count": cat_count
         })
 
+    # 3. คำนวณยอดแยกตามกระเป๋าเงินสดและบัญชี (Wallets)
+    wallet_stmt = (
+        select(
+            Transaction.payment_method,
+            Transaction.type,
+            func.coalesce(func.sum(Transaction.amount), 0.0).label("w_total")
+        )
+        .where(where_clause)
+        .group_by(Transaction.payment_method, Transaction.type)
+    )
+    wallet_res = await session.execute(wallet_stmt)
+    c_inc, c_exp, b_inc, b_exp = 0.0, 0.0, 0.0, 0.0
+    for w_pm, w_type, w_amt in wallet_res.all():
+        norm_type = normalize_wallet_type(w_pm)
+        val = float(w_amt)
+        if norm_type == "cash":
+            if w_type == "income": c_inc += val
+            elif w_type == "expense": c_exp += val
+        else:
+            if w_type == "income": b_inc += val
+            elif w_type == "expense": b_exp += val
+
+    wallets = {
+        "cash_income": round(c_inc, 2),
+        "cash_expense": round(c_exp, 2),
+        "cash_balance": round(c_inc - c_exp, 2),
+        "bank_income": round(b_inc, 2),
+        "bank_expense": round(b_exp, 2),
+        "bank_balance": round(b_inc - b_exp, 2),
+        "total_balance": round((c_inc - c_exp) + (b_inc - b_exp), 2)
+    }
+
     # คำนวณค่าเฉลี่ยต่อวัน
     days = 1
     if start_date and end_date:
@@ -342,7 +527,8 @@ async def get_summary(
         "category_breakdown": category_breakdown,
         "transaction_count": total_transactions,
         "average_daily_expense": avg_daily_expense,
-        "days": days
+        "days": days,
+        "wallets": wallets
     }
 
 async def get_weekly_summary(session: AsyncSession, user_id: str) -> Dict[str, Any]:
@@ -843,6 +1029,7 @@ async def get_weekly_budget_status(
             and_(
                 Transaction.user_id == user_id,
                 Transaction.type == "expense",
+                Transaction.category.not_in(["โอนย้าย/ถอนเงิน", "โอนย้าย/ฝากเงิน"]),
                 Transaction.transaction_datetime >= start_dt,
                 Transaction.transaction_datetime <= end_dt
             )
@@ -920,6 +1107,7 @@ async def get_budget_status(session: AsyncSession, user_id: str, month_year: str
             and_(
                 Transaction.user_id == user_id,
                 Transaction.type == "expense",
+                Transaction.category.not_in(["โอนย้าย/ถอนเงิน", "โอนย้าย/ฝากเงิน"]),
                 Transaction.transaction_datetime >= start_dt,
                 Transaction.transaction_datetime <= end_dt
             )
@@ -958,8 +1146,9 @@ async def get_quick_financial_status(session: AsyncSession, user_id: str, curren
 
     # 1. สรุปรายรับ-รายจ่ายของรอบปัจจุบัน (นับตั้งแต่เริ่มรอบจนถึงปัจจุบัน)
     monthly_summary = await get_summary(session, user_id=user_id, start_date=start_dt, end_date=now)
-    # 2. สรุปภาพรวมสะสมทั้งหมด (All-time Net Balance)
+    # 2. สรุปภาพรวมสะสมทั้งหมด (All-time Net Balance & Wallets)
     total_summary = await get_summary(session, user_id=user_id)
+    wallet_balances = await get_wallet_balances(session, user_id=user_id)
     # 3. สถานะงบประมาณประจำรอบ (รายเดือน & รายสัปดาห์)
     budget_status = await get_budget_status(session, user_id=user_id, month_year=month_year)
     weekly_status = await get_weekly_budget_status(session, user_id=user_id, current_time=now)
@@ -972,6 +1161,9 @@ async def get_quick_financial_status(session: AsyncSession, user_id: str, curren
         "monthly_expense": monthly_summary.get("total_expense", 0.0),
         "monthly_balance": monthly_summary.get("balance", 0.0),
         "total_balance": total_summary.get("balance", 0.0),
+        "cash_balance": wallet_balances.get("cash_balance", 0.0),
+        "bank_balance": wallet_balances.get("bank_balance", 0.0),
+        "wallets": wallet_balances,
         "budget_amount": budget_status.get("budget_amount", 30000.0),
         "actual_expense": budget_status.get("actual_expense", 0.0),
         "budget_remaining": budget_status.get("remaining_amount", 0.0),

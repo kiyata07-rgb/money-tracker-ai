@@ -468,7 +468,7 @@ function renderAllModules(data) {
     if (!data) return;
     const summaryData = data.summary || {};
     const transactions = data.transactions || [];
-    renderKPIs(summaryData, data.no_spend_stats);
+    renderKPIs(summaryData, data.no_spend_stats, data.wallets);
     renderCharts(summaryData);
     renderTable(transactions);
     renderAICoach(data.ai_advice || []);
@@ -478,7 +478,7 @@ function renderAllModules(data) {
 }
 
 // Render KPI Cards
-function renderKPIs(data, noSpendStats) {
+function renderKPIs(data, noSpendStats, walletStats) {
     const expense = data.total_expense || 0;
     const income = data.total_income || 0;
     const balance = data.balance || 0;
@@ -499,6 +499,17 @@ function renderKPIs(data, noSpendStats) {
     } else {
         kpiBalance.className = 'kpi-value text-emerald tabular-nums';
         kpiBalanceStatus.textContent = 'สถานะการเงินปกติ';
+    }
+
+    // Wallets Balance (Cash & Bank)
+    const kpiCashBalance = document.getElementById('kpiCashBalance');
+    const kpiBankBalance = document.getElementById('kpiBankBalance');
+    const wallets = walletStats || data.wallets || {};
+    if (kpiCashBalance && kpiBankBalance) {
+        const cBal = wallets.cash_balance !== undefined ? wallets.cash_balance : 0;
+        const bBal = wallets.bank_balance !== undefined ? wallets.bank_balance : balance;
+        kpiCashBalance.textContent = formatCurrency(cBal);
+        kpiBankBalance.textContent = formatCurrency(bBal);
     }
 
     if (kpiNoSpend) {
@@ -998,6 +1009,12 @@ function applyTableFiltersAndRender(resetPage = false) {
                 if (!tx.slip_url && tx.source !== 'slip') return false;
             } else if (ch === 'email') {
                 if (tx.source !== 'email' && !(tx.note || '').toLowerCase().includes('email')) return false;
+            } else if (ch === 'bank') {
+                const method = (tx.payment_method || '').toLowerCase();
+                if (method.includes('เงินสด') || method.includes('cash') || method.includes('สด')) return false;
+            } else if (ch === 'เงินสด' || ch === 'cash') {
+                const method = (tx.payment_method || '').toLowerCase();
+                if (!method.includes('เงินสด') && !method.includes('cash') && !method.includes('สด')) return false;
             } else {
                 const method = (tx.payment_method || '').toLowerCase();
                 const bank = (tx.bank_name || '').toLowerCase();
@@ -1673,6 +1690,8 @@ if (btnSubmitCreateTx) {
         }
         const cat = createCategory.value;
         const note = createNote.value.trim() || (cat === 'ยอดยกมา/เงินตั้งต้น' ? 'ยอดยกมาเริ่มต้น' : '');
+        const createPayMethod = document.getElementById('createPaymentMethod');
+        const payMethod = createPayMethod ? createPayMethod.value : 'โอนเงิน';
 
         try {
             btnSubmitCreateTx.disabled = true;
@@ -1685,7 +1704,7 @@ if (btnSubmitCreateTx) {
                     amount: amt,
                     category: cat,
                     note: note,
-                    payment_method: 'โอนเงิน'
+                    payment_method: payMethod
                 })
             });
             if (res.ok) {
@@ -1701,6 +1720,95 @@ if (btnSubmitCreateTx) {
         } finally {
             btnSubmitCreateTx.disabled = false;
             btnSubmitCreateTx.textContent = 'บันทึกลงระบบ';
+        }
+    };
+}
+
+// ========================================================
+// Transfer Between Wallets Modal Logic (ถอนเงินสด / ฝากเงินสด)
+// ========================================================
+const transferModal = document.getElementById('transferModal');
+const btnOpenTransferModal = document.getElementById('btnOpenTransferModal');
+const btnCloseTransferModal = document.getElementById('btnCloseTransferModal');
+const btnCancelTransferModal = document.getElementById('btnCancelTransferModal');
+const btnSubmitTransfer = document.getElementById('btnSubmitTransfer');
+const btnTransferWithdraw = document.getElementById('btnTransferWithdraw');
+const btnTransferDeposit = document.getElementById('btnTransferDeposit');
+const transferAmount = document.getElementById('transferAmount');
+const transferNote = document.getElementById('transferNote');
+
+let transferMode = 'withdraw'; // 'withdraw' (bank -> cash) or 'deposit' (cash -> bank)
+
+if (btnTransferWithdraw && btnTransferDeposit) {
+    btnTransferWithdraw.onclick = () => {
+        transferMode = 'withdraw';
+        btnTransferWithdraw.classList.add('active');
+        btnTransferDeposit.classList.remove('active');
+        if (transferNote && !transferNote.value) {
+            transferNote.placeholder = 'เช่น ถอนเงินสดใช้จ่ายประจำสัปดาห์';
+        }
+    };
+    btnTransferDeposit.onclick = () => {
+        transferMode = 'deposit';
+        btnTransferDeposit.classList.add('active');
+        btnTransferWithdraw.classList.remove('active');
+        if (transferNote && !transferNote.value) {
+            transferNote.placeholder = 'เช่น ฝากเงินสดส่วนเกินเข้าบัญชี';
+        }
+    };
+}
+
+if (btnOpenTransferModal) {
+    btnOpenTransferModal.onclick = () => {
+        if (transferAmount) transferAmount.value = '';
+        if (transferNote) transferNote.value = '';
+        if (transferModal) transferModal.classList.add('show');
+    };
+}
+
+if (btnCloseTransferModal) btnCloseTransferModal.onclick = () => transferModal.classList.remove('show');
+if (btnCancelTransferModal) btnCancelTransferModal.onclick = () => transferModal.classList.remove('show');
+
+if (btnSubmitTransfer) {
+    btnSubmitTransfer.onclick = async () => {
+        const amt = parseFloat(transferAmount.value);
+        if (!amt || amt <= 0) {
+            alert('กรุณากรอกจำนวนเงินให้ถูกต้อง');
+            return;
+        }
+        const fromW = transferMode === 'withdraw' ? 'bank' : 'cash';
+        const toW = transferMode === 'withdraw' ? 'cash' : 'bank';
+        const defaultNote = transferMode === 'withdraw' ? 'ถอนเงินสดเข้ากระเป๋า' : 'ฝากเงินสดเข้าบัญชี';
+        const note = (transferNote.value || '').trim() || defaultNote;
+
+        try {
+            btnSubmitTransfer.disabled = true;
+            btnSubmitTransfer.textContent = 'กำลังโอนย้าย...';
+            const res = await fetch('/api/wallets/transfer', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    amount: amt,
+                    from_wallet: fromW,
+                    to_wallet: toW,
+                    note: note
+                })
+            });
+            if (res.ok) {
+                if (transferModal) transferModal.classList.remove('show');
+                const actionLabel = transferMode === 'withdraw' ? 'ถอนเงินสดเข้ากระเป๋า' : 'ฝากเงินสดเข้าบัญชี';
+                showToast(`🔄 ${actionLabel} ฿${amt.toLocaleString()} สำเร็จเรียบร้อย`);
+                clearAllDashboardCache();
+                loadDashboardData(true);
+            } else {
+                const err = await res.json();
+                showToast('⚠️ ' + (err.detail || 'ไม่สามารถทำรายการได้'));
+            }
+        } catch (e) {
+            showToast('⚠️ เกิดข้อผิดพลาดในการเชื่อมต่อ');
+        } finally {
+            btnSubmitTransfer.disabled = false;
+            btnSubmitTransfer.textContent = 'ยืนยันการโอนย้าย';
         }
     };
 }

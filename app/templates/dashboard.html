@@ -51,6 +51,11 @@
                     <span>บันทึกยอดยกมา / รายรับ</span>
                 </button>
 
+                <button id="btnOpenTransferModal" class="btn btn-secondary" style="display:inline-flex; align-items:center; gap:6px;">
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="17 1 21 5 17 9"></polyline><path d="M3 11V9a4 4 0 0 1 4-4h14"></path><polyline points="7 23 3 19 7 15"></polyline><path d="M21 13v2a4 4 0 0 1-4 4H3"></path></svg>
+                    <span>🔄 โอนย้าย/ถอนเงิน</span>
+                </button>
+
                 <div class="schedule-pill" title="ระบบจะส่งรายงานสรุปสัปดาห์เข้า LINE ทุกวันจันทร์ เวลา 08:00 น.">
                     <span class="pulsing-dot" aria-hidden="true"></span>
                     <span>Push สรุป: จันทร์ 08:00 น.</span>
@@ -196,6 +201,16 @@
                     </span>
                 </div>
                 <div class="kpi-value text-cobalt tabular-nums" id="kpiBalance"><span class="skeleton skeleton-val"></span></div>
+                <div class="kpi-wallets-badges" id="kpiWalletsRow" style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin: 6px 0; padding: 4px 8px; background: rgba(15, 23, 42, 0.4); border-radius: 8px; border: 1px solid rgba(255,255,255,0.06);">
+                    <div style="font-size:0.8rem; display:flex; align-items:center; gap:4px;" title="เงินสดในกระเป๋า">
+                        <span>💵 สด:</span>
+                        <strong id="kpiCashBalance" class="text-emerald tabular-nums">฿0.00</strong>
+                    </div>
+                    <div style="font-size:0.8rem; display:flex; align-items:center; gap:4px;" title="เงินในบัญชีธนาคาร">
+                        <span>🏦 บัญชี:</span>
+                        <strong id="kpiBankBalance" class="text-cobalt tabular-nums">฿0.00</strong>
+                    </div>
+                </div>
                 <div class="kpi-footer">
                     <span id="kpiBalanceStatus">สถานะการเงินปกติ</span>
                 </div>
@@ -392,13 +407,14 @@
                     </select>
                 </div>
                 <div class="filter-group">
-                    <label for="tableFilterChannel">ช่องทาง</label>
+                    <label for="tableFilterChannel">ช่องทาง / กระเป๋า</label>
                     <select id="tableFilterChannel" class="form-select filter-select">
                         <option value="">ทั้งหมด (All)</option>
+                        <option value="เงินสด">💵 กระเป๋าเงินสด</option>
+                        <option value="bank">🏦 บัญชีธนาคาร (โอนเงิน/สลิป)</option>
                         <option value="SCB">SCB / Easy App</option>
                         <option value="KBANK">K PLUS / กสิกร</option>
                         <option value="โอนเงิน">โอนเงิน / PromptPay</option>
-                        <option value="เงินสด">เงินสด</option>
                         <option value="บัตรเครดิต">บัตรเครดิต</option>
                         <option value="slip">สลิปโอนเงิน</option>
                         <option value="email">อีเมล (SCB Email)</option>
@@ -1453,6 +1469,14 @@
                 </div>
 
                 <div class="form-group mb-3">
+                    <label for="createPaymentMethod" class="form-label" style="display:block; margin-bottom: 6px; font-size: 0.85rem; color: #94A3B8;">กระเป๋าเงิน / ช่องทาง:</label>
+                    <select id="createPaymentMethod" class="select-input w-full">
+                        <option value="โอนเงิน" selected>🏦 บัญชีธนาคาร (โอนเงิน)</option>
+                        <option value="เงินสด">💵 กระเป๋าเงินสด</option>
+                    </select>
+                </div>
+
+                <div class="form-group mb-3">
                     <label for="createNote" class="form-label" style="display:block; margin-bottom: 6px; font-size: 0.85rem; color: #94A3B8;">รายละเอียด / บันทึก:</label>
                     <input type="text" id="createNote" class="date-input w-full" placeholder="เช่น ยอดเงินคงเหลือเริ่มต้นก่อนเริ่มบันทึก">
                 </div>
@@ -1460,6 +1484,41 @@
                 <div class="modal-actions mt-4">
                     <button class="btn btn-secondary" id="btnCancelCreateTx">ยกเลิก</button>
                     <button class="btn btn-primary" id="btnSubmitCreateTx">บันทึกลงระบบ</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Transfer Between Wallets Modal -->
+    <div id="transferModal" class="modal-backdrop">
+        <div class="modal-card">
+            <div class="modal-header">
+                <h3 class="modal-title">🔄 โอนย้ายเงินระหว่างกระเป๋า (ถอน/ฝาก)</h3>
+                <button class="modal-close" id="btnCloseTransferModal" aria-label="ปิด">&times;</button>
+            </div>
+            <div class="modal-body">
+                <p class="mb-3 text-muted" style="font-size:0.85rem;">ย้ายเงินระหว่างบัญชีธนาคารและเงินสด โดยไม่นับเป็นรายจ่ายจริงและไม่กระทบยอดรวมสุทธิ</p>
+                <div class="form-group mb-3">
+                    <label class="form-label" style="display:block; margin-bottom: 6px; font-size: 0.85rem; color: #94A3B8;">รูปแบบการโอนย้าย:</label>
+                    <div class="date-presets" style="display:flex; width: 100%;">
+                        <button type="button" class="preset-btn active" id="btnTransferWithdraw" style="flex:1;">ถอนเงินสด (บัญชี ➡️ สด)</button>
+                        <button type="button" class="preset-btn" id="btnTransferDeposit" style="flex:1;">ฝากเงินสด (สด ➡️ บัญชี)</button>
+                    </div>
+                </div>
+
+                <div class="form-group mb-3">
+                    <label for="transferAmount" class="form-label" style="display:block; margin-bottom: 6px; font-size: 0.85rem; color: #94A3B8;">จำนวนเงิน (บาท):</label>
+                    <input type="number" id="transferAmount" class="date-input w-full" placeholder="เช่น 1000" step="0.01" required style="font-size: 1.1rem; font-weight: 600;">
+                </div>
+
+                <div class="form-group mb-3">
+                    <label for="transferNote" class="form-label" style="display:block; margin-bottom: 6px; font-size: 0.85rem; color: #94A3B8;">บันทึกช่วยจำ (ถ้ามี):</label>
+                    <input type="text" id="transferNote" class="date-input w-full" placeholder="เช่น ถอนเงินสดใช้จ่ายประจำสัปดาห์">
+                </div>
+
+                <div class="modal-actions mt-4">
+                    <button class="btn btn-secondary" id="btnCancelTransferModal">ยกเลิก</button>
+                    <button class="btn btn-primary" id="btnSubmitTransfer">ยืนยันการโอนย้าย</button>
                 </div>
             </div>
         </div>

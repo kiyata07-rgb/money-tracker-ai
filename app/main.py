@@ -768,9 +768,10 @@ async def get_dashboard_data_api(
             s_goals = await expense_service.get_savings_goals(s2, module_user)
             r_bills = await expense_service.get_recurring_bills(s2, module_user)
             ns_stats = await expense_service.get_no_spend_stats(s2, module_user, month_year)
-            return b_status, w_status, s_goals, r_bills, ns_stats
+            w_balances = await expense_service.get_wallet_balances(s2, module_user)
+            return b_status, w_status, s_goals, r_bills, ns_stats, w_balances
 
-    (summary, txs), (budget_status, weekly_budget_status, savings_goals, recurring_bills, no_spend_stats) = await asyncio.gather(
+    (summary, txs), (budget_status, weekly_budget_status, savings_goals, recurring_bills, no_spend_stats, wallet_balances) = await asyncio.gather(
         fetch_core(), fetch_modules()
     )
 
@@ -802,6 +803,7 @@ async def get_dashboard_data_api(
         "savings_goals": savings_goals,
         "recurring_bills": recurring_bills,
         "no_spend_stats": no_spend_stats,
+        "wallets": wallet_balances,
         "ai_advice": advice_items,
         "billing_cycle": {
             "cycle_day": settings.BILLING_CYCLE_DAY,
@@ -1048,6 +1050,72 @@ async def deposit_savings_goal_api(
         raise HTTPException(status_code=404, detail="ไม่พบเป้าหมายการออมเงินที่ระบุ")
     invalidate_dashboard_cache()
     return {"success": True, "goal": goal.to_dict()}
+
+# ========================================================
+# Wallets & Fund Transfer API (กระเป๋าเงินสด & บัญชีธนาคาร)
+# ========================================================
+
+class WalletTransferRequest(BaseModel):
+    amount: float
+    from_wallet: str = "bank"  # 'bank' หรือ 'cash'
+    to_wallet: str = "cash"    # 'cash' หรือ 'bank'
+    note: Optional[str] = None
+    transaction_datetime: Optional[str] = None
+
+@app.get("/api/wallets/balance")
+async def get_wallets_balance_api(
+    user_id: Optional[str] = Query(None),
+    auth_ctx: Optional[Dict[str, Any]] = Depends(get_current_user_context),
+    session: AsyncSession = Depends(get_db)
+):
+    """ดึงยอดเงินคงเหลือแยกกระเป๋า (เงินสด & ในบัญชีธนาคาร)"""
+    uid = user_id
+    if auth_ctx and not auth_ctx.get("is_admin"):
+        uid = auth_ctx["id"]
+    elif not uid and auth_ctx and auth_ctx.get("user_id"):
+        uid = auth_ctx["user_id"]
+    elif not uid:
+        uid = settings.LINE_ADMIN_USER_ID or "default_user"
+
+    wallets = await expense_service.get_wallet_balances(session, user_id=uid)
+    return {"success": True, "wallets": wallets}
+
+@app.post("/api/wallets/transfer")
+async def transfer_wallets_api(
+    req: WalletTransferRequest,
+    auth_ctx: Optional[Dict[str, Any]] = Depends(get_current_user_context),
+    session: AsyncSession = Depends(get_db)
+):
+    """โอนย้ายเงินระหว่างกระเป๋า (เช่น ถอนเงินสดจากบัญชี หรือ ฝากเงินสดเข้าบัญชี)"""
+    if req.amount <= 0:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="จำนวนเงินต้องมากกว่า 0")
+
+    target_user_id = (auth_ctx and auth_ctx.get("id")) or settings.LINE_ADMIN_USER_ID or "default_user"
+    tz = ZoneInfo(settings.TIMEZONE)
+    dt = datetime.now(tz)
+    if req.transaction_datetime:
+        try:
+            dt = datetime.fromisoformat(req.transaction_datetime)
+        except Exception:
+            pass
+
+    tx_out, tx_in = await expense_service.transfer_between_wallets(
+        session=session,
+        user_id=target_user_id,
+        amount=req.amount,
+        from_wallet=req.from_wallet,
+        to_wallet=req.to_wallet,
+        note=req.note,
+        dt=dt
+    )
+    invalidate_dashboard_cache()
+    wallets = await expense_service.get_wallet_balances(session, user_id=target_user_id)
+    return {
+        "success": True,
+        "transfer_out": tx_out.to_dict(),
+        "transfer_in": tx_in.to_dict(),
+        "wallets": wallets
+    }
 
 # ========================================================
 # Recurring Bills API
