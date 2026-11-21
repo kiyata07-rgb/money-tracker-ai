@@ -2776,47 +2776,41 @@ async def handle_line_event(event: Any, session: AsyncSession, base_url: str):
             return
 
         # คำสั่งตั้งเงินสดตั้งต้น (ยอดยกมาเงินสด)
-        init_cash_match = re.match(r"^(?:เงินสดตั้งต้น|ยอดยกมาเงินสด|เงินสดเริ่มต้น)\s*([0-9,]+(?:\.\d+)?)\s*(?:บาท|บ\.)?$", text.strip())
+        init_cash_match = re.match(r"^(?:เงินสดตั้งต้น|ยอดยกมาเงินสด|เงินสดเริ่มต้น|ตั้งเงินสด|มีเงินสด|เงินสดมี)\s*([0-9,]+(?:\.\d+)?)\s*(?:บาท|บ\.)?$", text.strip())
         if init_cash_match:
             raw_amt = init_cash_match.group(1).replace(",", "")
             amt = float(raw_amt)
-            await expense_service.create_transaction(session, {
-                "user_id": user_id,
-                "type": "income",
-                "category": "ยอดยกมา/เงินตั้งต้น",
-                "amount": amt,
-                "payment_method": "เงินสด",
-                "note": "ยอดเงินคงเหลือเริ่มต้น (เงินสด)",
-                "transaction_datetime": current_time,
-                "source": "text"
-            })
-            wallets = await expense_service.get_wallet_balances(session, user_id=user_id)
+            tx, wallets = await expense_service.set_wallet_balance(
+                session,
+                user_id=user_id,
+                wallet_type="cash",
+                target_amount=amt,
+                dt=current_time
+            )
             flex = create_wallets_flex(wallets, dashboard_url)
+            reply_txt = f"💵 ตั้งยอดเงินสดเป็น ฿{amt:,.2f} เรียบร้อยครับ!" if tx else f"💵 ยอดเงินสดปัจจุบันเป็น ฿{amt:,.2f} อยู่แล้วครับ!"
             await reply_message(event.reply_token, [
-                TextMessage(text=f"💵 บันทึกเงินสดตั้งต้น ฿{amt:,.2f} เรียบร้อยครับ!"),
+                TextMessage(text=reply_txt),
                 FlexMessage(alt_text=f"สถานะกระเป๋าเงิน (เงินสด ฿{wallets['cash_balance']:,.2f})", contents=flex)
             ])
             return
 
         # คำสั่งตั้งเงินในบัญชีตั้งต้น (ยอดยกมาในบัญชี)
-        init_bank_match = re.match(r"^(?:เงินในบัญชีตั้งต้น|เงินในบัญชีเริ่มต้น|ยอดยกมาในบัญชี|เงินบัญชีตั้งต้น)\s*([0-9,]+(?:\.\d+)?)\s*(?:บาท|บ\.)?$", text.strip())
+        init_bank_match = re.match(r"^(?:เงินในบัญชีตั้งต้น|เงินในบัญชีเริ่มต้น|ยอดยกมาในบัญชี|เงินบัญชีตั้งต้น|ตั้งเงินในบัญชี|มีเงินในบัญชี|เงินในบัญชีมี)\s*([0-9,]+(?:\.\d+)?)\s*(?:บาท|บ\.)?$", text.strip())
         if init_bank_match:
             raw_amt = init_bank_match.group(1).replace(",", "")
             amt = float(raw_amt)
-            await expense_service.create_transaction(session, {
-                "user_id": user_id,
-                "type": "income",
-                "category": "ยอดยกมา/เงินตั้งต้น",
-                "amount": amt,
-                "payment_method": "โอนเงิน",
-                "note": "ยอดเงินคงเหลือเริ่มต้น (เงินในบัญชี)",
-                "transaction_datetime": current_time,
-                "source": "text"
-            })
-            wallets = await expense_service.get_wallet_balances(session, user_id=user_id)
+            tx, wallets = await expense_service.set_wallet_balance(
+                session,
+                user_id=user_id,
+                wallet_type="bank",
+                target_amount=amt,
+                dt=current_time
+            )
             flex = create_wallets_flex(wallets, dashboard_url)
+            reply_txt = f"🏦 ตั้งยอดเงินในบัญชีเป็น ฿{amt:,.2f} เรียบร้อยครับ!" if tx else f"🏦 ยอดเงินในบัญชีปัจจุบันเป็น ฿{amt:,.2f} อยู่แล้วครับ!"
             await reply_message(event.reply_token, [
-                TextMessage(text=f"🏦 บันทึกเงินในบัญชีตั้งต้น ฿{amt:,.2f} เรียบร้อยครับ!"),
+                TextMessage(text=reply_txt),
                 FlexMessage(alt_text=f"สถานะกระเป๋าเงิน (ในบัญชี ฿{wallets['bank_balance']:,.2f})", contents=flex)
             ])
             return

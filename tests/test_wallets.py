@@ -146,6 +146,49 @@ class TestWalletFeatures:
         assert b2["cash_balance"] == 2500.0  # 3,000 - 500
         assert b2["total_balance"] == 11000.0  # ยอดรวมไม่เปลี่ยน
 
+    @pytest.mark.asyncio
+    async def test_set_wallet_balance_smart_reconciliation(self, db_session: AsyncSession):
+        """ทดสอบการตั้งยอดเงินกระเป๋าแบบอัจฉริยะ (หักลบปรับยอดให้อัตโนมัติแม้มีรายการเก่า)"""
+        user_id = "U_smart_wallet_user"
+        now = datetime.now(ZoneInfo(settings.TIMEZONE))
+
+        # 1. มีรายจ่ายเงินสดเก่า 105 บาท (ทำให้ยอดคงเหลือเงินสดติดลบ -105)
+        await expense_service.create_transaction(db_session, {
+            "user_id": user_id,
+            "type": "expense",
+            "category": "อาหารและเครื่องดื่ม",
+            "amount": 105.0,
+            "payment_method": "เงินสด",
+            "transaction_datetime": now
+        })
+
+        # ผู้ใช้ต้องการให้เงินสดคงเหลือเป็น 500.00 พอดี
+        tx, w1 = await expense_service.set_wallet_balance(db_session, user_id=user_id, wallet_type="cash", target_amount=500.0)
+        assert tx is not None
+        assert tx.type == "income"
+        assert tx.amount == 605.0  # 500 - (-105) = 605
+        assert w1["cash_balance"] == 500.0
+
+        # 2. มีเงินในบัญชี 1,000 บาท แต่อยากปรับยอดให้เหลือ 382.44 (Reconciliation)
+        await expense_service.create_transaction(db_session, {
+            "user_id": user_id,
+            "type": "income",
+            "category": "ยอดยกมา/เงินตั้งต้น",
+            "amount": 1000.0,
+            "payment_method": "โอนเงิน",
+            "transaction_datetime": now
+        })
+        tx2, w2 = await expense_service.set_wallet_balance(db_session, user_id=user_id, wallet_type="bank", target_amount=382.44)
+        assert tx2 is not None
+        assert tx2.type == "expense"
+        assert tx2.amount == 617.56  # 1000 - 382.44 = 617.56
+        assert w2["bank_balance"] == 382.44
+
+        # 3. ตั้งยอดเท่าเดิม (diff == 0) ต้องไม่สร้างรายการซ้ำ
+        tx3, w3 = await expense_service.set_wallet_balance(db_session, user_id=user_id, wallet_type="bank", target_amount=382.44)
+        assert tx3 is None
+        assert w3["bank_balance"] == 382.44
+
     def test_wallets_flex_cards(self):
         """ทดสอบการสร้าง Flex Card กระเป๋าเงิน และยืนยันการโอนย้ายเงิน"""
         wallets = {

@@ -412,6 +412,71 @@ async def transfer_between_wallets(
 
     return tx_out, tx_in
 
+async def set_wallet_balance(
+    session: AsyncSession,
+    user_id: str,
+    wallet_type: str,  # 'cash' หรือ 'bank'
+    target_amount: float,
+    note: Optional[str] = None,
+    dt: Optional[datetime] = None
+) -> Tuple[Optional[Transaction], Dict[str, Any]]:
+    """
+    ตั้งค่ายอดคงเหลือของกระเป๋า (Cash หรือ Bank) ให้มีค่าเท่ากับ target_amount โดยอัตโนมัติ
+    - คำนวณผลต่างระหว่างยอดคงเหลือปัจจุบันกับ target_amount
+    - ปรับปรุงยอดให้ยอดคงเหลือสุทธิของกระเป๋านั้นกลายเป็น target_amount พอดี
+    - คืนค่า (Transaction ที่สร้าง หรือ None หากยอดตรงอยู่แล้ว, updated_wallets)
+    """
+    if dt is None:
+        dt = datetime.now(ZoneInfo(settings.TIMEZONE))
+    elif dt.tzinfo is None:
+        dt = dt.replace(tzinfo=ZoneInfo(settings.TIMEZONE))
+
+    from_norm = normalize_wallet_type(wallet_type)
+    current_wallets = await get_wallet_balances(session, user_id=user_id)
+    current_bal = current_wallets["cash_balance"] if from_norm == "cash" else current_wallets["bank_balance"]
+    diff = round(target_amount - current_bal, 2)
+
+    if abs(diff) < 0.001:
+        return None, current_wallets
+
+    payment_method = "เงินสด" if from_norm == "cash" else "โอนเงิน"
+    wallet_label = "เงินสด" if from_norm == "cash" else "ในบัญชี"
+
+    if diff > 0:
+        tx = Transaction(
+            user_id=user_id,
+            type="income",
+            category="ยอดยกมา/เงินตั้งต้น",
+            amount=round(diff, 2),
+            payment_method=payment_method,
+            note=note or f"ยอดเงินคงเหลือเริ่มต้น ({wallet_label})",
+            source="text",
+            transaction_datetime=dt
+        )
+    else:
+        tx = Transaction(
+            user_id=user_id,
+            type="expense",
+            category="อื่นๆ",
+            amount=round(abs(diff), 2),
+            payment_method=payment_method,
+            note=note or f"หักกระทบยอด ({wallet_label} -> ฿{target_amount:,.2f})",
+            source="text",
+            transaction_datetime=dt
+        )
+
+    session.add(tx)
+    await session.commit()
+    await session.refresh(tx)
+
+    try:
+        await broadcaster.broadcast_event("transaction_created", tx.to_dict())
+    except Exception as e:
+        logger.warning(f"Failed to broadcast balance adjustment event: {e}")
+
+    updated_wallets = await get_wallet_balances(session, user_id=user_id)
+    return tx, updated_wallets
+
 async def get_summary(
     session: AsyncSession,
     user_id: Optional[str] = None,
