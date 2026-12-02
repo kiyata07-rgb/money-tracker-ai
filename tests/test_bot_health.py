@@ -1,11 +1,13 @@
 import pytest
 from starlette.testclient import TestClient
 from app.main import app
+from app.services import user_service
 
 def test_get_bot_health_endpoint():
-    """ทดสอบดึงข้อมูลสถานะและสุขภาพบอทผ่าน GET /api/bot-health"""
+    """ทดสอบดึงข้อมูลสถานะและสุขภาพบอทผ่าน GET /api/bot-health (Admin auth)"""
+    headers = {"Authorization": f"Bearer {user_service.create_admin_session_token()}"}
     with TestClient(app) as client:
-        response = client.get("/api/bot-health")
+        response = client.get("/api/bot-health", headers=headers)
         assert response.status_code == 200
         data = response.json()
         
@@ -33,18 +35,20 @@ def test_get_bot_health_endpoint():
         assert "checked_at" in data["overall"]
 
 def test_test_line_ping_endpoint():
-    """ทดสอบ Endpoint Ping LINE Messaging API"""
+    """ทดสอบ Endpoint Ping LINE Messaging API (Admin auth)"""
+    headers = {"Authorization": f"Bearer {user_service.create_admin_session_token()}"}
     with TestClient(app) as client:
-        response = client.post("/api/bot/test-ping")
+        response = client.post("/api/bot/test-ping", headers=headers)
         assert response.status_code == 200
         data = response.json()
         assert "latency_ms" in data
         assert "success" in data
 
 def test_test_ai_ping_endpoint():
-    """ทดสอบ Endpoint Ping Gemini AI Engine"""
+    """ทดสอบ Endpoint Ping Gemini AI Engine (Admin auth)"""
+    headers = {"Authorization": f"Bearer {user_service.create_admin_session_token()}"}
     with TestClient(app) as client:
-        response = client.post("/api/bot/test-ai")
+        response = client.post("/api/bot/test-ai", headers=headers)
         assert response.status_code == 200
         data = response.json()
         assert "status" in data

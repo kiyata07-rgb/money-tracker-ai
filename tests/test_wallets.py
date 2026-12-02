@@ -218,10 +218,10 @@ class TestWalletFeatures:
         assert "กระเป๋าเงินสด" in t_json
         assert "บัญชีธนาคาร" in t_json
 
-    def test_wallets_api_endpoints(self, client: TestClient):
+    def test_wallets_api_endpoints(self, client: TestClient, admin_headers: dict):
         """ทดสอบ API /api/wallets/balance และ /api/wallets/transfer"""
         # 1. Balance Endpoint
-        res = client.get("/api/wallets/balance")
+        res = client.get("/api/wallets/balance", headers=admin_headers)
         assert res.status_code == 200
         data = res.json()
         assert data["success"] is True
@@ -236,7 +236,7 @@ class TestWalletFeatures:
             "to_wallet": "cash",
             "note": "ทดสอบถอนเงินสดผ่าน API"
         }
-        res_t = client.post("/api/wallets/transfer", json=transfer_payload)
+        res_t = client.post("/api/wallets/transfer", headers=admin_headers, json=transfer_payload)
         assert res_t.status_code == 200
         t_data = res_t.json()
         assert t_data["success"] is True

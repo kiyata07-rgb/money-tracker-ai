@@ -85,8 +85,8 @@ def test_build_continuous_daily_trend():
     assert trend[3]["balance"] == 150.0
 
 @pytest.mark.asyncio
-async def test_download_tax_plan_endpoint(client):
-    res = client.get("/api/tax/download-plan")
+async def test_download_tax_plan_endpoint(client, admin_headers):
+    res = client.get("/api/tax/download-plan", headers=admin_headers)
     assert res.status_code == 200
     assert "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" in res.headers["content-type"]
     assert len(res.content) > 10000 # Valid excel file

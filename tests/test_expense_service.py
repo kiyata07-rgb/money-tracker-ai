@@ -119,7 +119,7 @@ class TestExpenseService:
         assert updated4.category == "ช้อปปิ้ง"
         assert updated4.note == "อาหารแมว"
 
-    async def test_api_update_transaction_category_and_note(self, client, db_session: AsyncSession):
+    async def test_api_update_transaction_category_and_note(self, client, admin_headers, db_session: AsyncSession):
         now = datetime.now(ZoneInfo(settings.TIMEZONE))
         tx = await create_transaction(db_session, {
             "user_id": "default",
@@ -133,6 +133,7 @@ class TestExpenseService:
         # Test PATCH /api/transactions/{tx_id}/category
         res = client.patch(
             f"/api/transactions/{tx.id}/category",
+            headers=admin_headers,
             json={"category": "สุขภาพ/รักษาพยาบาล", "note": "ซื้อยาแก้แพ้"}
         )
         assert res.status_code == 200
@@ -144,6 +145,7 @@ class TestExpenseService:
         # Test alias PATCH /api/transactions/{tx_id}
         res_alias = client.patch(
             f"/api/transactions/{tx.id}",
+            headers=admin_headers,
             json={"category": "โอนเงิน", "note": "โอนให้เพื่อน"}
         )
         assert res_alias.status_code == 200

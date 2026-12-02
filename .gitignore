@@ -11,6 +11,9 @@ scratch/
 seed_demo.py
 .claude/
 .codex/
+.agents/
+.hallmark/
+skills-lock.json
 .rf-agentskills/
 .pytest_cache/
 .cortex/

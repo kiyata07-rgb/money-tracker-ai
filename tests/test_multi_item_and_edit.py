@@ -100,7 +100,7 @@ async def test_update_transaction_comprehensive_fields(db_session):
     assert updated_date.transaction_datetime.day == dt_change.day
 
 @pytest.mark.asyncio
-async def test_api_patch_and_put_transaction(client, db_session):
+async def test_api_patch_and_put_transaction(client, admin_headers, db_session):
     """ทดสอบ REST API PATCH /api/transactions/{id} และ PUT /api/transactions/{id}"""
     tx_data = {
         "user_id": "U_api_user",
@@ -121,7 +121,7 @@ async def test_api_patch_and_put_transaction(client, db_session):
         "payment_method": "TrueMoney",
         "type": "expense"
     }
-    res = client.patch(f"/api/transactions/{tx.id}", json=patch_payload)
+    res = client.patch(f"/api/transactions/{tx.id}", headers=admin_headers, json=patch_payload)
     assert res.status_code == 200
     data = res.json()
     assert data["success"] is True
@@ -130,7 +130,7 @@ async def test_api_patch_and_put_transaction(client, db_session):
     assert data["transaction"]["note"] == "กาแฟสตาร์บัคส์"
 
     # Test GET /api/transactions/{id}
-    get_res = client.get(f"/api/transactions/{tx.id}")
+    get_res = client.get(f"/api/transactions/{tx.id}", headers=admin_headers)
     assert get_res.status_code == 200
     get_data = get_res.json()
     assert get_data["success"] is True
@@ -139,7 +139,7 @@ async def test_api_patch_and_put_transaction(client, db_session):
     assert get_data["transaction"]["note"] == "กาแฟสตาร์บัคส์"
 
 @pytest.mark.asyncio
-async def test_api_upload_slip_for_existing_transaction(client, db_session):
+async def test_api_upload_slip_for_existing_transaction(client, admin_headers, db_session):
     """ทดสอบ REST API POST /api/transactions/{id}/slip เพื่อแนบสลิปให้กับรายการเดิม"""
     tx_data = {
         "user_id": "U_slip_user",
@@ -156,7 +156,7 @@ async def test_api_upload_slip_for_existing_transaction(client, db_session):
     fake_image = b"\xff\xd8\xff\xe0\x00\x10JFIF" + b"\x00" * 100
     files = {"file": ("test_slip.jpg", io.BytesIO(fake_image), "image/jpeg")}
 
-    res = client.post(f"/api/transactions/{tx.id}/slip", files=files)
+    res = client.post(f"/api/transactions/{tx.id}/slip", headers=admin_headers, files=files)
     assert res.status_code == 200
     data = res.json()
     assert data["success"] is True

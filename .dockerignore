@@ -15,3 +15,5 @@ venv
 .rf-agentskills
 tests
 .pytest_cache
+app/static/slips
+railway_functions

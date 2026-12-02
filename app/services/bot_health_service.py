@@ -246,24 +246,10 @@ async def check_ai_engine_metrics() -> Dict[str, Any]:
                 "coach_active": False
             }
         
-        # ทดสอบการสื่อสารแบบสั้นๆ หรือตรวจสอบโควตา
+        # ทดสอบการสื่อสารแบบเบาและประเมินสถานะ Quota
         try:
-            # รัน ping query สั้นๆ เพื่อวัด Latency และ Quota
-            resp = await ai_service.answer_financial_query("ping", {"total_expense": 0, "total_income": 0, "balance": 0})
+            await ai_service.ping_gemini_health()
             latency_ms = round((time.time() - t0) * 1000, 1)
-            
-            # ตรวจสอบว่าคำตอบเป็น Fallback หรือไม่ (เช่น ติดโควตา 429)
-            if resp and "ขออภัยครับ ขณะนี้ระบบไม่สามารถวิเคราะห์ข้อมูล" in resp:
-                return {
-                    "status": "rate_limited",
-                    "model": model_name,
-                    "status_text": "ติดขีดจำกัดโควตาฟรี (429 Rate Limited - รอรีเซ็ตอัตโนมัติ)",
-                    "badge_color": "amber",
-                    "latency_ms": latency_ms,
-                    "vision_active": True,
-                    "coach_active": False,
-                    "detail": "Gemini API เกินโควตาคำขอฟรีชั่วคราว ระบบ LINE Bot ยังสามารถบันทึกและตอบกลับคำสั่งพื้นฐานได้ตามปกติ"
-                }
 
             return {
                 "status": "ready",

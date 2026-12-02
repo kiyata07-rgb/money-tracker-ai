@@ -8,6 +8,7 @@ from starlette.testclient import TestClient
 from app.models import Base
 from app.database import get_db
 from app.main import app
+from app.services import user_service
 
 @pytest.fixture(autouse=True)
 def mock_lifespan_services():
@@ -50,3 +51,10 @@ def client(db_session: AsyncSession):
     with TestClient(app) as test_client:
         yield test_client
     app.dependency_overrides.clear()
+
+
+@pytest.fixture(scope="function")
+def admin_headers() -> dict:
+    """Return Authorization headers with a valid signed admin session token."""
+    token = user_service.create_admin_session_token()
+    return {"Authorization": f"Bearer {token}"}

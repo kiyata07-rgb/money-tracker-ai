@@ -100,7 +100,7 @@
 
                 <button id="btnHeaderBotHealth" class="btn btn-secondary btn-health-pill" title="คลิกเพื่อเปิดหน้า Monitor สุขภาพและโควตาของ LINE Bot">
                     <span class="pulsing-dot-emerald" id="headerBotDot" aria-hidden="true"></span>
-                    <span id="headerBotText">🤖 เช็คโควตา Push: 25/300</span>
+                    <span id="headerBotText">🤖 กำลังโหลดโควตา...</span>
                 </button>
 
                 <div class="datetime-pill" id="liveClock" aria-label="เวลาปัจจุบัน">
@@ -195,7 +195,7 @@
             <!-- Balance KPI -->
             <div class="kpi-card card border-card-cobalt">
                 <div class="kpi-header">
-                    <span class="kpi-label">ยอดคงเหลือสุทธิ</span>
+                    <span class="kpi-label" title="ยอดเงินคงเหลือรวมในกระเป๋าเงินสดและบัญชีธนาคารทั้งหมด">ยอดคงเหลือสุทธิ (รวมกระเป๋า)</span>
                     <span class="kpi-icon-pill icon-cobalt" aria-hidden="true">
                         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="16" rx="2"></rect><line x1="2" y1="10" x2="22" y2="10"></line></svg>
                     </span>
@@ -516,7 +516,7 @@
                         <div class="hero-status-group">
                             <span class="status-badge-lg badge-emerald" id="heroOverallBadge">
                                 <span class="pulsing-dot-emerald" id="heroOverallDot"></span>
-                                <span id="heroOverallStatusText">ALL SYSTEMS OPERATIONAL</span>
+                                <span id="heroOverallStatusText">CHECKING SYSTEM...</span>
                             </span>
                             <span class="badge" id="heroUptimePill">Uptime: --</span>
                         </div>
@@ -601,7 +601,7 @@
 
                     <div class="meta-row" style="margin-top:auto; padding-top:8px;">
                         <span class="meta-key">รอบรีเซ็ตถัดไป:</span>
-                        <span class="meta-val text-cobalt" id="quotaResetDateVal">1 พ.ย. 2569</span>
+                        <span class="meta-val text-cobalt" id="quotaResetDateVal">--</span>
                     </div>
                 </div>
 
@@ -624,11 +624,11 @@
                         </div>
                         <div class="bot-profile-info">
                             <div class="bot-name-row">
-                                <span class="bot-display-name" id="botDisplayName">Money Tracker Bot</span>
+                                <span class="bot-display-name" id="botDisplayName">LINE Bot</span>
                                 <span class="badge-pro" style="font-size:0.65rem;">VERIFIED</span>
                             </div>
                             <div class="bot-basic-id-wrap">
-                                <span class="bot-basic-id" id="botBasicId">@243nijbx</span>
+                                <span class="bot-basic-id" id="botBasicId">--</span>
                                 <button class="btn-mini-copy" id="btnCopyBotId" title="คัดลอก LINE Bot ID">📋 คัดลอก ID</button>
                             </div>
                         </div>
@@ -645,7 +645,7 @@
                         </div>
                         <div class="meta-row">
                             <span class="meta-key">LINE Admin ID</span>
-                            <span class="meta-val font-mono" id="botAdminIdDisplay" style="font-size:0.75rem;">{{ admin_user_id[:10] }}...</span>
+                            <span class="meta-val font-mono" id="botAdminIdDisplay" style="font-size:0.75rem;">--</span>
                         </div>
                         <div class="meta-row">
                             <span class="meta-key">Webhook Status</span>
@@ -668,7 +668,7 @@
 
                     <div style="margin: 8px 0 14px 0;">
                         <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
-                            <span style="font-weight:700; font-size:1.05rem; font-family:var(--font-mono); color:var(--primitive-amber-400);" id="aiModelName">gemini-3.5-flash</span>
+                            <span style="font-weight:700; font-size:1.05rem; font-family:var(--font-mono); color:var(--primitive-amber-400);" id="aiModelName">--</span>
                             <span class="badge" id="aiStatusBadge">กำลังตรวจสอบ...</span>
                         </div>
                         <p style="font-size:0.8rem; color:var(--color-ink-muted); margin:0;" id="aiStatusDesc">
@@ -709,9 +709,9 @@
                     </div>
 
                     <div style="margin: 8px 0 14px 0;">
-                        <span style="font-weight:700; font-size:1.02rem; color:var(--color-ink);" id="dbEngineName">Supabase PostgreSQL</span>
+                        <span style="font-weight:700; font-size:1.02rem; color:var(--color-ink);" id="dbEngineName">--</span>
                         <p style="font-size:0.8rem; color:var(--color-ink-muted); margin:2px 0 0 0;" id="dbStorageNote">
-                            Persistent Volume Storage & Cloud Database
+                            Database Engine & Persistent Storage
                         </p>
                     </div>
 
@@ -769,8 +769,8 @@
 
                         <div class="job-item-card">
                             <div>
-                                <div class="job-info-title">✉️ ตรวจจับอีเมลแจ้งเตือนธนาคาร (IMAP Sync)</div>
-                                <div class="job-info-schedule">ตรวจจับเงินเข้าออกผ่านอีเมล SCB / Gmail</div>
+                                <div class="job-info-title">✉️ ตรวจจับอีเมลแจ้งเตือน (IMAP Sync)</div>
+                                <div class="job-info-schedule">ฟีเจอร์เสริมสำหรับอนาคต (ยังไม่เปิดใช้งานอัตโนมัติ)</div>
                             </div>
                             <span class="badge" id="jobEmailSyncStatus">ปิดใช้งาน</span>
                         </div>
@@ -784,7 +784,7 @@
                             <h3 class="card-title">📡 ช่องทางรับข้อมูล & เว็บฮุก (Inbound Integrations)</h3>
                             <p class="card-subtitle">ช่องทางการเชื่อมต่อจากภายนอกสู่ Money Tracker</p>
                         </div>
-                        <span class="badge" style="background:rgba(59,130,246,0.15); color:var(--primitive-cobalt-400);">4 ช่องทาง</span>
+                        <span class="badge" style="background:rgba(59,130,246,0.15); color:var(--primitive-cobalt-400);">3 ช่องทาง</span>
                     </div>
 
                     <div class="jobs-list">
@@ -1023,7 +1023,7 @@
                             <div class="noti-icon">🌙</div>
                             <div class="noti-content">
                                 <div class="noti-title">สรุปรายจ่ายช่วงค่ำ (Evening Nudge)</div>
-                                <div class="noti-time">ทุกวัน เวลา 20:00 น.</div>
+                                <div class="noti-time">ทุกวัน เวลา 21:00 น.</div>
                                 <p class="noti-desc">แจ้งเตือนยอดรวมรายจ่ายของวัน พร้อมชวนเช็คว่ามีรายการตกหล่นที่ยังไม่ได้บันทึกหรือไม่</p>
                             </div>
                         </div>
@@ -1039,7 +1039,7 @@
                             <div class="noti-icon">🏆</div>
                             <div class="noti-content">
                                 <div class="noti-title">การ์ดสรุปปิดงบประจำเดือน (Monthly Wrap-up)</div>
-                                <div class="noti-time">ทุกสิ้นเดือน</div>
+                                <div class="noti-time">เรียกดูได้ทันทีด้วยคำสั่ง "สรุปปิดเดือน"</div>
                                 <p class="noti-desc">ส่ง Flex Card ปิดงบประจำเดือน พร้อมคิดอัตราการออม (Savings Rate) และให้เกรดวินัยการเงิน A/B/C</p>
                             </div>
                         </div>
@@ -1781,6 +1781,6 @@
     <div id="toast" class="toast"></div>
 
     <!-- Vanilla Javascript -->
-    <script src="/static/js/dashboard.js?v=3.2"></script>
+    <script src="/static/js/dashboard.js?v=3.3"></script>
 </body>
 </html>

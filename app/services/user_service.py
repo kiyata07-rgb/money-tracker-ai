@@ -1,4 +1,7 @@
+import hashlib
+import hmac
 import secrets
+import time
 import logging
 from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
@@ -10,6 +13,51 @@ from app.models import User
 from app.config import settings
 
 logger = logging.getLogger("money_tracker.user")
+_RUNTIME_FALLBACK_SECRET = secrets.token_hex(32)
+
+
+def _get_session_signing_key() -> bytes:
+    """Derive HMAC signing key for stateless signed admin session tokens."""
+    seed = f"{settings.SESSION_SECRET}:{settings.LINE_CHANNEL_SECRET}:{settings.DASHBOARD_PASSCODE}"
+    if seed == "::":
+        seed = _RUNTIME_FALLBACK_SECRET
+    return hashlib.sha256(seed.encode("utf-8")).digest()
+
+
+def verify_passcode_constant_time(candidate: Optional[str]) -> bool:
+    """Verify the admin master passcode using constant-time comparison."""
+    configured = (settings.DASHBOARD_PASSCODE or "").strip()
+    provided = (candidate or "").strip()
+    if not configured or not provided:
+        return False
+    return hmac.compare_digest(provided.encode("utf-8"), configured.encode("utf-8"))
+
+
+def create_admin_session_token(ttl_seconds: int = 86400) -> str:
+    """Create an HMAC-SHA256 signed admin session token with expiration."""
+    exp = int(time.time()) + ttl_seconds
+    nonce = secrets.token_hex(8)
+    payload = f"adm.{exp}.{nonce}"
+    sig = hmac.new(_get_session_signing_key(), payload.encode("utf-8"), hashlib.sha256).hexdigest()
+    return f"{payload}.{sig}"
+
+
+def verify_admin_session_token(token: Optional[str]) -> bool:
+    """Verify signature and expiration of a signed admin session token."""
+    if not token or not isinstance(token, str):
+        return False
+    parts = token.strip().split(".")
+    if len(parts) != 4 or parts[0] != "adm":
+        return False
+    try:
+        exp = int(parts[1])
+    except ValueError:
+        return False
+    if exp < int(time.time()):
+        return False
+    payload = f"{parts[0]}.{parts[1]}.{parts[2]}"
+    expected_sig = hmac.new(_get_session_signing_key(), payload.encode("utf-8"), hashlib.sha256).hexdigest()
+    return hmac.compare_digest(expected_sig, parts[3])
 
 def generate_secure_token() -> str:
     """สร้าง Magic Token ความยาว 32 bytes (URL safe) สำหรับล็อกอิน Dashboard"""
@@ -103,9 +151,23 @@ async def generate_pc_login_pin(session: AsyncSession, user_id: str, valid_minut
     สร้างรหัส OTP 6 หลักสำหรับเข้าสู่ระบบ PC มีอายุ 5 นาที
     """
     user, _ = await get_or_create_user(session, user_id=user_id)
-    pin = generate_numeric_pin()
     tz = ZoneInfo(settings.TIMEZONE)
-    expires_at = datetime.now(tz) + timedelta(minutes=valid_minutes)
+    now = datetime.now(tz)
+    expires_at = now + timedelta(minutes=valid_minutes)
+
+    # Retry to avoid active PIN collisions across users
+    pin = generate_numeric_pin()
+    for _ in range(5):
+        collision_stmt = select(User.id).where(
+            and_(
+                User.otp_code == pin,
+                User.otp_expires_at >= now,
+                User.id != user_id,
+            )
+        ).limit(1)
+        if (await session.execute(collision_stmt)).scalar_one_or_none() is None:
+            break
+        pin = generate_numeric_pin()
 
     user.otp_code = pin
     user.otp_expires_at = expires_at
@@ -113,7 +175,7 @@ async def generate_pc_login_pin(session: AsyncSession, user_id: str, valid_minut
         user.auth_token = generate_secure_token()
 
     await session.commit()
-    logger.info(f"Generated PC login PIN for user {user.id}: {pin} (valid for {valid_minutes}m)")
+    logger.info(f"Generated PC login PIN for user {user.id} (valid for {valid_minutes}m)")
     return pin
 
 async def verify_pc_login_pin(session: AsyncSession, pin: str) -> Optional[User]:

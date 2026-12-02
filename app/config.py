@@ -26,8 +26,11 @@ class Settings(BaseSettings):
     PORT: int = 8000
     TIMEZONE: str = "Asia/Bangkok"
     DASHBOARD_PASSCODE: str = "1234"
+    SESSION_SECRET: str = ""
+    NOTIFICATION_API_KEY: str = ""
     BASE_URL: str = "http://localhost:8000"
     ENABLE_EVENING_NUDGE: bool = False
+    LINE_PUSH_ALERT_THRESHOLDS: str = "80,90,97"
     BILLING_CYCLE_DAY: str = "last_day"  # 'last_day' (วันสิ้นเดือน), '1' (เดือนปฏิทิน), หรือระบุวันที่ เช่น '25'
     # Storage
     STORAGE_DIR: str = str(BASE_DIR / "storage")

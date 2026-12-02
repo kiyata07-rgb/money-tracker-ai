@@ -176,7 +176,7 @@ async def test_handle_batch_image_events(db_session):
         assert "บันทึกสลิป 2 รายการ" in call_args[1][0].alt_text
 
 @pytest.mark.asyncio
-async def test_upload_slips_batch_api_endpoint(client, db_session):
+async def test_upload_slips_batch_api_endpoint(client, admin_headers, db_session):
     """ทดสอบ API POST /api/transactions/upload-slips บนเว็บ Dashboard"""
     mock_ocr = AsyncMock(side_effect=[
         {
@@ -209,6 +209,7 @@ async def test_upload_slips_batch_api_endpoint(client, db_session):
 
         response = client.post(
             "/api/transactions/upload-slips",
+            headers=admin_headers,
             files=[("files", file1), ("files", file2)]
         )
 

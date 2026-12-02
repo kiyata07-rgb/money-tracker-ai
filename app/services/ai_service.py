@@ -17,33 +17,59 @@ def get_gemini_client() -> genai.Client:
     if _gemini_client is None:
         if not settings.GEMINI_API_KEY:
             raise ValueError("GEMINI_API_KEY is not configured in .env")
-        _gemini_client = genai.Client(api_key=settings.GEMINI_API_KEY)
+        _gemini_client = genai.Client(
+            api_key=settings.GEMINI_API_KEY,
+            http_options=types.HttpOptions(api_version="v1beta"),
+        )
     return _gemini_client
+
+def _strip_json_mime_type(config: Optional[types.GenerateContentConfig]) -> Optional[types.GenerateContentConfig]:
+    """Return a copy of GenerateContentConfig without response_mime_type for models/endpoints without JSON mode."""
+    if not config or not getattr(config, "response_mime_type", None):
+        return None
+    data = config.model_dump(exclude_none=True)
+    data.pop("response_mime_type", None)
+    return types.GenerateContentConfig(**data) if data else None
 
 async def _generate_content_robust(contents: Any, config: Optional[types.GenerateContentConfig] = None) -> Any:
     """
     เรียกใช้งาน Gemini โมเดลหลัก (settings.GEMINI_MODEL)
     หากเกิดข้อผิดพลาดชั่วคราวจากเซิร์ฟเวอร์ (เช่น 503 Unavailable หรือ 429 Quota)
-    จะสลับไปเรียก fallback model (gemini-2.5-flash) อัตโนมัติ เพื่อให้ระบบแชตและสแกนสลิปไม่สะดุด
+    จะสลับไปเรียก fallback models อัตโนมัติ เพื่อให้ระบบแชตและสแกนสลิปไม่สะดุด
     """
     client = get_gemini_client()
     primary_model = settings.GEMINI_MODEL
-    fallback_model = "gemini-2.5-flash"
+    candidates = [primary_model]
+    for fb in ("gemini-2.5-flash", "gemini-2.5-flash-lite"):
+        if fb not in candidates:
+            candidates.append(fb)
 
-    kwargs: Dict[str, Any] = {"model": primary_model, "contents": contents}
-    if config:
-        kwargs["config"] = config
-
-    try:
-        return await client.aio.models.generate_content(**kwargs)
-    except Exception as e:
-        if primary_model != fallback_model:
-            logger.warning(
-                f"Primary model '{primary_model}' encountered error: {e}. Falling back to '{fallback_model}'..."
-            )
-            kwargs["model"] = fallback_model
+    last_err: Optional[Exception] = None
+    for idx, model_name in enumerate(candidates):
+        kwargs: Dict[str, Any] = {"model": model_name, "contents": contents}
+        if config:
+            kwargs["config"] = config
+        try:
             return await client.aio.models.generate_content(**kwargs)
-        raise e
+        except Exception as e:
+            last_err = e
+            err_str = str(e)
+            if "JSON mode is not enabled" in err_str and config and getattr(config, "response_mime_type", None):
+                logger.warning(f"Model '{model_name}' rejected JSON mode; retrying without response_mime_type...")
+                stripped_cfg = _strip_json_mime_type(config)
+                retry_kwargs: Dict[str, Any] = {"model": model_name, "contents": contents}
+                if stripped_cfg:
+                    retry_kwargs["config"] = stripped_cfg
+                try:
+                    return await client.aio.models.generate_content(**retry_kwargs)
+                except Exception as retry_err:
+                    last_err = retry_err
+                    e = retry_err
+            if idx < len(candidates) - 1:
+                logger.warning(
+                    f"Model '{model_name}' encountered error: {e}. Falling back to '{candidates[idx + 1]}'..."
+                )
+    raise last_err  # type: ignore[misc]
 
 import re
 
@@ -402,6 +428,15 @@ async def generate_financial_advice(summary_data: dict, budget_data: dict = None
     except Exception as e:
         logger.error(f"Error in generate_financial_advice: {e}", exc_info=True)
         return "สถานะการเงินเดือนนี้เป็นปกติ หมั่นบันทึกรายจ่ายอย่างสม่ำเสมอเพื่อสุขภาพทางการเงินที่ดียิ่งขึ้นครับ"
+
+async def ping_gemini_health() -> str:
+    """Lightweight health check against Gemini without generating a full coaching essay."""
+    response = await _generate_content_robust(
+        contents="Reply with OK",
+        config=types.GenerateContentConfig(max_output_tokens=10)
+    )
+    return (response.text or "OK").strip()
+
 
 # Backward compatibility alias
 parse_slip_image = parse_financial_document

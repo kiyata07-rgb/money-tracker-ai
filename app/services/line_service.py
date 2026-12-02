@@ -63,6 +63,72 @@ def format_thai_datetime(dt: datetime) -> str:
     local_dt = dt.astimezone(tz) if dt.tzinfo else dt
     return f"{local_dt.day} {thai_months[local_dt.month]} {local_dt.year}, {local_dt.strftime('%H:%M')} น."
 
+
+def _build_financial_status_rows(
+    financial_status: Dict[str, Any],
+    text_size: str = "xs",
+    label_color: str = "#475569",
+    wrap_in_card: bool = False,
+) -> List[Dict[str, Any]]:
+    """สร้างส่วนแสดงยอดคงเหลือสุทธิ (รวมกระเป๋า), ยอดคงเหลือเดือนนี้ และงบประมาณคงเหลือสำหรับ Flex Card"""
+    monthly_bal = float(financial_status.get("monthly_balance", 0.0) or 0.0)
+    budget_rem = float(financial_status.get("budget_remaining", 0.0) or 0.0)
+    has_total_bal = financial_status.get("total_balance") is not None
+    total_bal = float(financial_status.get("total_balance", 0.0) or 0.0)
+
+    total_color = "#059669" if total_bal >= 0 else "#DC2626"
+    bal_color = "#059669" if monthly_bal >= 0 else "#DC2626"
+    budget_color = "#0284C7" if budget_rem > 0 else "#DC2626"
+
+    rows: List[Dict[str, Any]] = []
+    if has_total_bal:
+        rows.append({
+            "type": "box",
+            "layout": "horizontal",
+            "contents": [
+                {"type": "text", "text": "🏦 ยอดคงเหลือสุทธิ (รวมกระเป๋า)", "size": text_size, "color": label_color, "flex": 6},
+                {"type": "text", "text": f"฿{total_bal:,.2f}", "size": text_size, "color": total_color, "weight": "bold", "flex": 4, "align": "end"}
+            ]
+        })
+
+    rows.extend([
+        {
+            "type": "box",
+            "layout": "horizontal",
+            "margin": "xs" if rows else ("md" if wrap_in_card else "sm"),
+            "contents": [
+                {"type": "text", "text": "💰 ยอดคงเหลือเดือนนี้", "size": text_size, "color": label_color, "flex": 6},
+                {"type": "text", "text": f"฿{monthly_bal:,.2f}", "size": text_size, "color": bal_color, "weight": "bold", "flex": 4, "align": "end"}
+            ]
+        },
+        {
+            "type": "box",
+            "layout": "horizontal",
+            "margin": "xs",
+            "contents": [
+                {"type": "text", "text": "🎯 งบประมาณคงเหลือ", "size": text_size, "color": label_color, "flex": 6},
+                {"type": "text", "text": f"฿{budget_rem:,.2f}", "size": text_size, "color": budget_color, "weight": "bold", "flex": 4, "align": "end"}
+            ]
+        }
+    ])
+
+    result: List[Dict[str, Any]] = [{"type": "separator", "margin": "md", "color": "#E2E8F0"}]
+    if wrap_in_card:
+        result.append({
+            "type": "box",
+            "layout": "vertical",
+            "margin": "md",
+            "backgroundColor": "#F8FAFC",
+            "cornerRadius": "8px",
+            "paddingAll": "10px",
+            "contents": rows
+        })
+    else:
+        if rows:
+            rows[0]["margin"] = "sm"
+        result.extend(rows)
+    return result
+
 def create_transaction_success_flex(
     tx: Transaction,
     dashboard_url: str,
@@ -143,41 +209,7 @@ def create_transaction_success_flex(
 
     # แสดงยอดเงินคงเหลือและงบประมาณหลังจากทำรายการ (ตามที่ผู้ใช้ร้องขอ)
     if financial_status:
-        monthly_bal = financial_status.get("monthly_balance", 0.0)
-        budget_rem = financial_status.get("budget_remaining", 0.0)
-        bal_color = "#059669" if monthly_bal >= 0 else "#DC2626"
-        budget_color = "#0284C7" if budget_rem > 0 else "#DC2626"
-
-        body_rows.extend([
-            {"type": "separator", "margin": "md", "color": "#E2E8F0"},
-            {
-                "type": "box",
-                "layout": "vertical",
-                "margin": "md",
-                "backgroundColor": "#F8FAFC",
-                "cornerRadius": "8px",
-                "paddingAll": "10px",
-                "contents": [
-                    {
-                        "type": "box",
-                        "layout": "horizontal",
-                        "contents": [
-                            {"type": "text", "text": "💰 ยอดคงเหลือเดือนนี้", "size": "xs", "color": "#475569", "flex": 5},
-                            {"type": "text", "text": f"฿{monthly_bal:,.2f}", "size": "xs", "color": bal_color, "weight": "bold", "flex": 5, "align": "end"}
-                        ]
-                    },
-                    {
-                        "type": "box",
-                        "layout": "horizontal",
-                        "margin": "xs",
-                        "contents": [
-                            {"type": "text", "text": "🎯 งบประมาณคงเหลือ", "size": "xs", "color": "#475569", "flex": 5},
-                            {"type": "text", "text": f"฿{budget_rem:,.2f}", "size": "xs", "color": budget_color, "weight": "bold", "flex": 5, "align": "end"}
-                        ]
-                    }
-                ]
-            }
-        ])
+        body_rows.extend(_build_financial_status_rows(financial_status, text_size="xs", label_color="#475569", wrap_in_card=True))
 
     bubble = {
         "type": "bubble",
@@ -318,32 +350,7 @@ def create_multi_transaction_success_flex(
         })
 
     if financial_status:
-        monthly_bal = financial_status.get("monthly_balance", 0.0)
-        budget_rem = financial_status.get("budget_remaining", 0.0)
-        bal_color = "#059669" if monthly_bal >= 0 else "#DC2626"
-        budget_color = "#0284C7" if budget_rem > 0 else "#DC2626"
-
-        body_rows.extend([
-            {"type": "separator", "margin": "md", "color": "#E2E8F0"},
-            {
-                "type": "box",
-                "layout": "horizontal",
-                "margin": "sm",
-                "contents": [
-                    {"type": "text", "text": "💰 เงินคงเหลือเดือนนี้", "size": "xxs", "color": "#64748B", "flex": 5},
-                    {"type": "text", "text": f"฿{monthly_bal:,.2f}", "size": "xxs", "color": bal_color, "weight": "bold", "flex": 5, "align": "end"}
-                ]
-            },
-            {
-                "type": "box",
-                "layout": "horizontal",
-                "margin": "xs",
-                "contents": [
-                    {"type": "text", "text": "🎯 งบประมาณคงเหลือ", "size": "xxs", "color": "#64748B", "flex": 5},
-                    {"type": "text", "text": f"฿{budget_rem:,.2f}", "size": "xxs", "color": budget_color, "weight": "bold", "flex": 5, "align": "end"}
-                ]
-            }
-        ])
+        body_rows.extend(_build_financial_status_rows(financial_status, text_size="xxs", label_color="#64748B", wrap_in_card=False))
 
     bubble = {
         "type": "bubble",
@@ -1967,32 +1974,7 @@ def create_batch_slip_summary_flex(
 
     # ข้อมูลสถานะการเงินคงเหลือ
     if financial_status:
-        monthly_bal = financial_status.get("monthly_balance", 0.0)
-        budget_rem = financial_status.get("budget_remaining", 0.0)
-        bal_color = "#059669" if monthly_bal >= 0 else "#DC2626"
-        budget_color = "#0284C7" if budget_rem > 0 else "#DC2626"
-
-        body_contents.extend([
-            {"type": "separator", "margin": "md", "color": "#E2E8F0"},
-            {
-                "type": "box",
-                "layout": "horizontal",
-                "margin": "sm",
-                "contents": [
-                    {"type": "text", "text": "💰 เงินคงเหลือเดือนนี้", "size": "xxs", "color": "#64748B", "flex": 5},
-                    {"type": "text", "text": f"฿{monthly_bal:,.2f}", "size": "xxs", "color": bal_color, "weight": "bold", "flex": 5, "align": "end"}
-                ]
-            },
-            {
-                "type": "box",
-                "layout": "horizontal",
-                "margin": "xs",
-                "contents": [
-                    {"type": "text", "text": "🎯 งบประมาณคงเหลือ", "size": "xxs", "color": "#64748B", "flex": 5},
-                    {"type": "text", "text": f"฿{budget_rem:,.2f}", "size": "xxs", "color": budget_color, "weight": "bold", "flex": 5, "align": "end"}
-                ]
-            }
-        ])
+        body_contents.extend(_build_financial_status_rows(financial_status, text_size="xxs", label_color="#64748B", wrap_in_card=False))
 
     bubble = {
         "type": "bubble",
@@ -2060,96 +2042,6 @@ def create_batch_slip_summary_flex(
                         "type": "postback",
                         "label": "❌ ยกเลิกรายการล่าสุด",
                         "data": "action=undo_last"
-                    }
-                }
-            ]
-        }
-    }
-    return FlexContainer.from_dict(bubble)
-    """สร้าง Flex Message สรุปสถานะงบประมาณรายเดือน"""
-    is_over = status.get("is_over_budget", False)
-    header_color = "#DC2626" if is_over else "#2563EB"
-    badge_text = "⚠️ ใช้งบเกินกำหนดแล้ว!" if is_over else "🎯 สถานะงบประมาณรายเดือน"
-
-    bubble = {
-        "type": "bubble",
-        "size": "mega",
-        "header": {
-            "type": "box",
-            "layout": "vertical",
-            "backgroundColor": header_color,
-            "paddingAll": "16px",
-            "contents": [
-                {
-                    "type": "text",
-                    "text": badge_text,
-                    "weight": "bold",
-                    "color": "#FFFFFF",
-                    "size": "sm"
-                },
-                {
-                    "type": "text",
-                    "text": f"เดือน {status.get('month_year')}",
-                    "size": "xxs",
-                    "color": "#E0E7FF",
-                    "margin": "xs"
-                },
-                {
-                    "type": "text",
-                    "text": f"ใช้ไปแล้ว {status.get('percentage_used')}%",
-                    "weight": "bold",
-                    "size": "xxl",
-                    "color": "#FFFFFF",
-                    "margin": "sm"
-                }
-            ]
-        },
-        "body": {
-            "type": "box",
-            "layout": "vertical",
-            "spacing": "md",
-            "paddingAll": "16px",
-            "contents": [
-                {
-                    "type": "box",
-                    "layout": "horizontal",
-                    "contents": [
-                        {"type": "text", "text": "งบประมาณที่ตั้งไว้:", "size": "xs", "color": "#64748B"},
-                        {"type": "text", "text": f"฿{status.get('budget_amount', 0):,.2f}", "size": "xs", "color": "#0F172A", "weight": "bold", "align": "end"}
-                    ]
-                },
-                {
-                    "type": "box",
-                    "layout": "horizontal",
-                    "contents": [
-                        {"type": "text", "text": "ใช้จ่ายไปแล้ว:", "size": "xs", "color": "#64748B"},
-                        {"type": "text", "text": f"฿{status.get('actual_expense', 0):,.2f}", "size": "xs", "color": "#EF4444", "weight": "bold", "align": "end"}
-                    ]
-                },
-                {
-                    "type": "box",
-                    "layout": "horizontal",
-                    "contents": [
-                        {"type": "text", "text": "คงเหลือที่ใช้ได้:", "size": "xs", "color": "#64748B"},
-                        {"type": "text", "text": f"฿{status.get('remaining_amount', 0):,.2f}", "size": "xs", "color": "#059669", "weight": "bold", "align": "end"}
-                    ]
-                }
-            ]
-        },
-        "footer": {
-            "type": "box",
-            "layout": "vertical",
-            "paddingAll": "14px",
-            "contents": [
-                {
-                    "type": "button",
-                    "style": "primary",
-                    "height": "sm",
-                    "color": "#2563EB",
-                    "action": {
-                        "type": "uri",
-                        "label": "📊 ดูรายละเอียดใน Dashboard",
-                        "uri": dashboard_url
                     }
                 }
             ]
@@ -2429,14 +2321,21 @@ async def push_message(to_user_id: str, messages: List[Any]):
                 )
             )
     await asyncio.to_thread(_call)
+    from app.services import alert_service
+    alert_service.schedule_quota_check_after_push()
 
-async def download_line_image(message_id: str) -> bytes:
-    """ดาวน์โหลดภาพจาก LINE Content API (Non-blocking via threadpool)"""
+async def download_line_content(message_id: str) -> bytes:
+    """ดาวน์โหลดไฟล์สื่อ (ภาพ/เสียง) จาก LINE Content API แบบ Non-blocking via threadpool"""
     def _call():
         with ApiClient(configuration) as api_client:
             blob_api = MessagingApiBlob(api_client)
             return blob_api.get_message_content(message_id)
     return await asyncio.to_thread(_call)
+
+
+async def download_line_image(message_id: str) -> bytes:
+    """ดาวน์โหลดภาพจาก LINE Content API (Non-blocking via threadpool)"""
+    return await download_line_content(message_id)
 
 async def process_financial_image_bytes(
     image_bytes: bytes,
@@ -2852,7 +2751,8 @@ async def handle_line_event(event: Any, session: AsyncSession, base_url: str):
         # คำสั่งสรุปปิดงบประจำเดือน (Monthly Wrap-up & Financial Grade)
         if text in ["สรุปปิดเดือน", "ปิดเดือน", "wrapup", "wrap-up", "สรุปสิ้นเดือน", "ปิดงวด", "รีวิวเดือนนี้", "รีวิวสิ้นเดือน"]:
             wrapup_data = await expense_service.get_monthly_wrapup(session, user_id=user_id, year=current_time.year, month=current_time.month)
-            report_url = f"{base_url}/report/monthly?month={wrapup_data['month_year']}"
+            token_qs = f"&token={current_user.auth_token}" if (current_user and current_user.auth_token) else ""
+            report_url = f"{base_url}/report/monthly?month={wrapup_data['month_year']}{token_qs}"
             flex = create_monthly_wrapup_flex(wrapup_data, dashboard_url, report_url=report_url)
             await reply_message(
                 event.reply_token,
@@ -2986,7 +2886,7 @@ async def handle_line_event(event: Any, session: AsyncSession, base_url: str):
             )
             return
 
-        if text in ["เป้าหมายออมเงิน", "กระปุกออมเงิน", "ดูเงินออม", "เงินออม"]:
+        if text in ["เป้าหมายออมเงิน", "กระปุกออมเงิน", "ดูเงินออม", "เงินออม", "ออมเงิน"]:
             goals = await expense_service.get_savings_goals(session, user_id=user_id)
             if not goals:
                 msg = (
@@ -3000,12 +2900,30 @@ async def handle_line_event(event: Any, session: AsyncSession, base_url: str):
             else:
                 lines = ["🎯 รายการกระปุกออมเงินของคุณ:"]
                 for g in goals:
-                    pct = g.get("percentage", 0)
+                    pct = g.get("progress_percentage", g.get("percentage", 0))
                     cur = g.get("current_amount", 0)
                     tgt = g.get("target_amount", 0)
                     lines.append(f"• {g.get('name')}: ฿{cur:,.2f} / ฿{tgt:,.2f} ({pct}%)")
                 lines.append(f"\n💡 พิมพ์ฝากเงินได้ทันที เช่น: 'ออมเงิน 1000 เข้าเป้าหมาย{goals[0].get('name')}'")
                 lines.append(f"🔗 จัดการเพิ่มเติม: {dashboard_url}")
+                await reply_message(event.reply_token, [TextMessage(text="\n".join(lines))])
+            return
+
+        if text in ["บิล", "บิลประจำ", "รายจ่ายประจำ", "ดูบิล"]:
+            bills = await expense_service.get_recurring_bills(session, user_id=user_id)
+            if not bills:
+                msg = (
+                    "🔄 คุณยังไม่มีรายการบิลประจำเดือนครับ\n\n"
+                    "สามารถเพิ่มบิลประจำ (เช่น ค่าเน็ต, Netflix, ค่าห้อง) บนหน้า Dashboard ได้เลย:\n"
+                    f"🔗 {dashboard_url}"
+                )
+                await reply_message(event.reply_token, [TextMessage(text=msg)])
+            else:
+                total_bills = sum(float(b.get("amount", 0)) for b in bills)
+                lines = [f"🔄 รายการบิลประจำเดือนของคุณ (รวม ฿{total_bills:,.2f}/เดือน):"]
+                for b in bills:
+                    lines.append(f"• วันที่ {b.get('due_day', 1)} | {b.get('name')}: ฿{float(b.get('amount', 0)):,.2f}")
+                lines.append(f"\n🔗 จัดการเพิ่มเติม: {dashboard_url}")
                 await reply_message(event.reply_token, [TextMessage(text="\n".join(lines))])
             return
 
@@ -3048,7 +2966,7 @@ async def handle_line_event(event: Any, session: AsyncSession, base_url: str):
 
             # ป้องกันบันทึกซ้ำซ้อนในรอบ 30 นาที
             is_dup = await expense_service.check_recent_duplicate_transaction(
-                session, user_id, amt, tx_type, window_minutes=30
+                session, user_id, amt, tx_type, window_seconds=1800
             )
             if is_dup:
                 await reply_message(
@@ -3348,7 +3266,7 @@ async def handle_line_event(event: Any, session: AsyncSession, base_url: str):
 
                 slip_web_url = f"{base_url}/static/slips/{file_name}"
                 updated_tx = await expense_service.update_transaction_details(
-                    session, target_tx_id, new_slip_url=slip_web_url
+                    session, target_tx_id, new_slip_url=slip_web_url, user_id=user_id
                 )
                 if updated_tx:
                     fin_status = await expense_service.get_quick_financial_status(session, user_id=user_id, current_time=current_time)
@@ -3408,63 +3326,86 @@ async def handle_line_event(event: Any, session: AsyncSession, base_url: str):
     # 3. ข้อความเสียง (Voice-to-Expense Multimodal AI)
     # ========================================================
     elif isinstance(event, MessageEvent) and isinstance(event.message, AudioMessageContent):
-        msg_id = event.message.id
-        with ApiClient(configuration) as api_client:
-            blob_api = MessagingApiBlob(api_client)
-            audio_bytes = blob_api.get_message_content(msg_id)
+        try:
+            msg_id = event.message.id
+            audio_bytes = await download_line_content(msg_id)
 
-        voice_res = await ai_service.parse_voice_message(audio_bytes, mime_type="audio/m4a", current_time=current_time)
-        transcription = voice_res.get("transcription", "")
-        transactions = voice_res.get("transactions", [])
+            voice_res = await ai_service.parse_voice_message(audio_bytes, mime_type="audio/m4a", current_time=current_time)
+            transcription = voice_res.get("transcription", "")
+            transactions = voice_res.get("transactions", [])
 
-        if not transactions:
+            if not transactions:
+                await reply_message(event.reply_token, [
+                    TextMessage(text=f"🎙️ ได้ยินว่า: \"{transcription}\"\nแต่ไม่พบจำนวนเงินหรือรายการรายรับ-รายจ่ายที่ชัดเจน กรุณาลองพูดอีกครั้ง เช่น 'เติมน้ำมัน 800 บาท' หรือ 'กินข้าว 60' ครับ")
+                ])
+                return
+
+            saved_txs = []
+            for item in transactions:
+                amt = float(item.get("amount") or 0.0)
+                if amt <= 0:
+                    continue
+                tx_data = {
+                    "user_id": user_id,
+                    "type": item.get("type", "expense"),
+                    "category": item.get("category", "อื่นๆ"),
+                    "amount": amt,
+                    "note": item.get("note", transcription),
+                    "payment_method": item.get("payment_method", "โอนเงิน"),
+                    "transaction_datetime": item.get("transaction_datetime") or current_time.isoformat(),
+                    "source": "voice"
+                }
+                tx = await expense_service.create_transaction(session, tx_data)
+                saved_txs.append(tx)
+
+            if not saved_txs:
+                await reply_message(event.reply_token, [
+                    TextMessage(text=f"🎙️ ได้ยินว่า: \"{transcription}\"\nแต่ไม่พบจำนวนเงินที่มากกว่า 0 กรุณาลองพูดอีกครั้งครับ")
+                ])
+                return
+
+            if len(saved_txs) == 1:
+                fin_status = await expense_service.get_quick_financial_status(session, user_id=user_id, current_time=current_time)
+                flex = create_transaction_success_flex(saved_txs[0], dashboard_url, financial_status=fin_status)
+                await reply_message(event.reply_token, [
+                    TextMessage(text=f"🎙️ ถอดเสียง: \"{transcription}\""),
+                    FlexMessage(alt_text=f"บันทึกเสียง {saved_txs[0].category} ฿{saved_txs[0].amount:,.2f}", contents=flex)
+                ])
+            else:
+                lines = [f"🎙️ ถอดเสียง: \"{transcription}\"", f"บันทึกสำเร็จ {len(saved_txs)} รายการ:"]
+                for idx, tx in enumerate(saved_txs, 1):
+                    sign = "+" if tx.type == "income" else "-"
+                    lines.append(f"{idx}. {tx.category} ({tx.note}): {sign}฿{tx.amount:,.2f}")
+                lines.append(f"\n📊 ดูสรุปทั้งหมด: {dashboard_url}")
+                await reply_message(event.reply_token, [TextMessage(text="\n".join(lines))])
+        except Exception as e:
+            logger.error(f"Error handling audio voice message: {e}", exc_info=True)
             await reply_message(event.reply_token, [
-                TextMessage(text=f"🎙️ ได้ยินว่า: \"{transcription}\"\nแต่ไม่พบจำนวนเงินหรือรายการรายรับ-รายจ่ายที่ชัดเจน กรุณาลองพูดอีกครั้ง เช่น 'เติมน้ำมัน 800 บาท' หรือ 'กินข้าว 60' ครับ")
+                TextMessage(text="⚠️ ขออภัยครับ ระบบพบข้อผิดพลาดในการถอดเสียง กรุณาลองส่งอีกครั้งหรือพิมพ์เป็นข้อความแทนครับ")
             ])
-            return
-
-        saved_txs = []
-        for item in transactions:
-            tx_data = {
-                "user_id": user_id,
-                "type": item.get("type", "expense"),
-                "category": item.get("category", "อื่นๆ"),
-                "amount": float(item.get("amount", 0.0)),
-                "note": item.get("note", transcription),
-                "payment_method": item.get("payment_method", "โอนเงิน"),
-                "transaction_datetime": item.get("transaction_datetime") or current_time.isoformat(),
-                "source": "voice"
-            }
-            tx = await expense_service.create_transaction(session, tx_data)
-            saved_txs.append(tx)
-
-        if len(saved_txs) == 1:
-            fin_status = await expense_service.get_quick_financial_status(session, user_id=user_id, current_time=current_time)
-            flex = create_transaction_success_flex(saved_txs[0], dashboard_url, financial_status=fin_status)
-            await reply_message(event.reply_token, [
-                TextMessage(text=f"🎙️ ถอดเสียง: \"{transcription}\""),
-                FlexMessage(alt_text=f"บันทึกเสียง {saved_txs[0].category} ฿{saved_txs[0].amount:,.2f}", contents=flex)
-            ])
-        else:
-            lines = [f"🎙️ ถอดเสียง: \"{transcription}\"", f"บันทึกสำเร็จ {len(saved_txs)} รายการ:"]
-            for idx, tx in enumerate(saved_txs, 1):
-                sign = "+" if tx.type == "income" else "-"
-                lines.append(f"{idx}. {tx.category} ({tx.note}): {sign}฿{tx.amount:,.2f}")
-            lines.append(f"\n📊 ดูสรุปทั้งหมด: {dashboard_url}")
-            await reply_message(event.reply_token, [TextMessage(text="\n".join(lines))])
         return
 
     # ========================================================
     # 3. Postback Events (ปุ่มกดใน Flex Message)
     # ========================================================
     elif isinstance(event, PostbackEvent):
-        data_str = event.postback.data
-        params = dict(param.split("=") for param in data_str.split("&") if "=" in param)
+        data_str = event.postback.data or ""
+        params = {}
+        for param in data_str.split("&"):
+            if "=" in param:
+                k, v = param.split("=", 1)
+                params[k] = v
         action = params.get("action")
 
+        def _parse_tx_id(raw_id: Any) -> int:
+            try:
+                return int(raw_id)
+            except (TypeError, ValueError):
+                return 0
+
         if action == "delete_tx":
-            tx_id = int(params.get("tx_id", 0))
-            success = await expense_service.delete_transaction(session, tx_id)
+            tx_id = _parse_tx_id(params.get("tx_id"))
+            success = await expense_service.delete_transaction(session, tx_id, user_id=user_id)
             if success:
                 await reply_message(event.reply_token, [
                     TextMessage(text=f"🗑️ ลบรายการรหัส #{tx_id} เรียบร้อยแล้วครับ")
@@ -3498,9 +3439,9 @@ async def handle_line_event(event: Any, session: AsyncSession, base_url: str):
             return
 
         elif action == "set_cat":
-            tx_id = int(params.get("tx_id", 0))
+            tx_id = _parse_tx_id(params.get("tx_id"))
             new_cat = params.get("cat", "อื่นๆ")
-            updated_tx = await expense_service.update_transaction_category(session, tx_id, new_cat)
+            updated_tx = await expense_service.update_transaction_category(session, tx_id, new_cat, user_id=user_id)
             if updated_tx:
                 await reply_message(event.reply_token, [
                     TextMessage(text=f"✅ เปลี่ยนหมวดหมู่ของรายการ #{tx_id} เป็น '{new_cat}' เรียบร้อยแล้วครับ")
@@ -3589,9 +3530,9 @@ async def handle_line_event(event: Any, session: AsyncSession, base_url: str):
             return
 
         elif action == "set_pay_method":
-            tx_id = int(params.get("tx_id", 0))
+            tx_id = _parse_tx_id(params.get("tx_id"))
             new_pay = params.get("method", "โอนเงิน")
-            updated_tx = await expense_service.update_transaction_payment_method(session, tx_id, new_pay)
+            updated_tx = await expense_service.update_transaction_payment_method(session, tx_id, new_pay, user_id=user_id)
             if updated_tx:
                 await reply_message(event.reply_token, [
                     TextMessage(text=f"✅ เปลี่ยนช่องทางชำระเงินของรายการ #{tx_id} เป็น '{new_pay}' เรียบร้อยแล้วครับ")
@@ -3631,10 +3572,10 @@ async def handle_line_event(event: Any, session: AsyncSession, base_url: str):
             return
 
         elif action == "set_date":
-            tx_id = int(params.get("tx_id", 0))
-            offset = int(params.get("days_offset", 0))
+            tx_id = _parse_tx_id(params.get("tx_id"))
+            offset = _parse_tx_id(params.get("days_offset"))
             new_dt = current_time + timedelta(days=offset)
-            updated_tx = await expense_service.update_transaction_datetime(session, tx_id, new_dt)
+            updated_tx = await expense_service.update_transaction_datetime(session, tx_id, new_dt, user_id=user_id)
             if updated_tx:
                 await reply_message(event.reply_token, [
                     TextMessage(text=f"✅ เปลี่ยนวันที่ของรายการ #{tx_id} เป็น {format_thai_datetime(new_dt)} เรียบร้อยแล้วครับ")
@@ -3646,7 +3587,16 @@ async def handle_line_event(event: Any, session: AsyncSession, base_url: str):
             return
 
         elif action == "prompt_attach_slip":
-            tx_id = int(params.get("tx_id", 0))
+            tx_id = _parse_tx_id(params.get("tx_id"))
+            from sqlalchemy import select, and_
+            owner_check = await session.execute(
+                select(Transaction.id).where(and_(Transaction.id == tx_id, Transaction.user_id == user_id)).limit(1)
+            )
+            if owner_check.scalar_one_or_none() is None:
+                await reply_message(event.reply_token, [
+                    TextMessage(text="⚠️ ไม่พบรายการที่ต้องการแนบสลิปครับ")
+                ])
+                return
             user_pending_attach_slip[user_id] = tx_id
             await reply_message(event.reply_token, [
                 TextMessage(text=f"📎 กรุณาส่งรูปภาพสลิปหรือใบเสร็จเข้ามาในแชทนี้ได้เลยครับ ระบบจะนำรูปไปผูกกับรายการ #{tx_id} ให้อัตโนมัติทันที 📸")
@@ -3910,7 +3860,7 @@ def generate_rich_menu_image() -> bytes:
 
 async def setup_default_rich_menu(base_url: str) -> dict:
     """สร้าง ล้างเมนูเก่า และผูก Rich Menu สไตล์ Hallmark เข้ากับ LINE Bot โดยอัตโนมัติ"""
-    try:
+    def _setup_sync() -> dict:
         with ApiClient(configuration) as api_client:
             line_bot_api = MessagingApi(api_client)
             blob_api = MessagingApiBlob(api_client)
@@ -3978,6 +3928,9 @@ async def setup_default_rich_menu(base_url: str) -> dict:
             line_bot_api.set_default_rich_menu(rich_menu_id)
             logger.info(f"Hallmark Rich Menu setup successfully: {rich_menu_id}")
             return {"success": True, "rich_menu_id": rich_menu_id}
+
+    try:
+        return await asyncio.to_thread(_setup_sync)
     except Exception as e:
         logger.error(f"Failed to setup Rich Menu: {e}", exc_info=True)
         return {"success": False, "error": str(e)}

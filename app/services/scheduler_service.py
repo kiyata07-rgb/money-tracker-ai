@@ -72,6 +72,15 @@ async def send_evening_nudge_to_admin():
     except Exception as e:
         logger.error(f"Error in evening nudge push: {e}", exc_info=True)
 
+async def check_line_quota_alert_job():
+    """ตรวจสอบโควตา LINE Push Message เป็นระยะ และแจ้งเตือน Admin เมื่อใกล้เต็ม"""
+    try:
+        from app.services import alert_service
+        async with AsyncSessionLocal() as session:
+            await alert_service.check_and_notify_line_quota(session, force=True)
+    except Exception as e:
+        logger.error(f"Error in line quota watchdog job: {e}", exc_info=True)
+
 def start_scheduler():
     """เริ่มต้น APScheduler และตั้งเวลาทำงาน"""
     try:
@@ -98,6 +107,15 @@ def start_scheduler():
             logger.info("Scheduler started: Weekly summary & Evening nudge active.")
         else:
             logger.info("Scheduler started: Weekly summary active (Evening nudge disabled).")
+
+        # 3. ตรวจสอบโควตา LINE Push Message ทุก 2 ชั่วโมง (Read-only API, ไม่กินโควตา)
+        scheduler.add_job(
+            check_line_quota_alert_job,
+            trigger="interval",
+            hours=2,
+            id="line_quota_watchdog",
+            replace_existing=True
+        )
         scheduler.start()
     except Exception as e:
         logger.error(f"Failed to start scheduler: {e}", exc_info=True)
@@ -126,7 +144,8 @@ def get_scheduler_status() -> dict:
         job_display_names = {
             "weekly_summary_monday": "สรุปรายจ่ายสัปดาห์ (Weekly Push)",
             "evening_nudge_daily": "เตือนเช็คอินก่อนนอน (Daily Nudge)",
-            "bank_emails_poll": "ตรวจจับอีเมลแจ้งเตือนธนาคาร (IMAP)"
+            "bank_emails_poll": "ตรวจจับอีเมลแจ้งเตือนธนาคาร (IMAP)",
+            "line_quota_watchdog": "เฝ้าระวังโควตา LINE Push (ทุก 2 ชม.)"
         }
 
         for job in scheduler.get_jobs():

@@ -130,25 +130,36 @@ async def test_multi_user_data_isolation(db_session, client: TestClient):
 
 def test_auth_api_routes(client: TestClient):
     """ทดสอบ Endpoint ระบบตรวจสอบสิทธิ์ /api/auth/me, verify-passcode, logout"""
+    from unittest.mock import patch
+
     # 1. Check unauthenticated
     res_me_anon = client.get("/api/auth/me")
     assert res_me_anon.status_code == 200
     assert res_me_anon.json()["authenticated"] is False
 
-    # 2. Check admin passcode verification
+    # 2. Check forged static token is rejected
+    res_forged = client.get("/api/auth/me", headers={"Authorization": "Bearer admin_session"})
+    assert res_forged.status_code == 200
+    assert res_forged.json()["authenticated"] is False
+
+    # 3. Check admin passcode verification issues signed admin token
     passcode = settings.DASHBOARD_PASSCODE or "testpasscode"
-    res_login = client.post("/api/auth/verify-passcode", json={"passcode": passcode})
-    assert res_login.status_code == 200
-    assert res_login.json()["success"] is True
-    assert res_login.json()["token"] == "admin_session"
+    with patch.object(settings, "DASHBOARD_PASSCODE", passcode):
+        res_login = client.post("/api/auth/verify-passcode", json={"passcode": passcode})
+        assert res_login.status_code == 200
+        login_data = res_login.json()
+        assert login_data["success"] is True
+        admin_token = login_data["token"]
+        assert admin_token != "admin_session"
+        assert admin_token.startswith("adm.")
 
-    # 3. Check me with admin token
-    res_me_admin = client.get("/api/auth/me", headers={"Authorization": "Bearer admin_session"})
-    assert res_me_admin.status_code == 200
-    assert res_me_admin.json()["authenticated"] is True
-    assert res_me_admin.json()["user"]["role"] == "admin"
+        # 4. Check me with signed admin token
+        res_me_admin = client.get("/api/auth/me", headers={"Authorization": f"Bearer {admin_token}"})
+        assert res_me_admin.status_code == 200
+        assert res_me_admin.json()["authenticated"] is True
+        assert res_me_admin.json()["user"]["role"] == "admin"
 
-    # 4. Check logout
+    # 5. Check logout
     res_logout = client.post("/api/auth/logout")
     assert res_logout.status_code == 200
     assert res_logout.json()["success"] is True

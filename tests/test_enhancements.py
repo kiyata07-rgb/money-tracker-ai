@@ -123,9 +123,9 @@ async def test_broadcaster_and_stream_route():
     finally:
         broadcaster.unsubscribe_dashboard(q)
 
-def test_daily_trend_balance_calculation(client: TestClient):
+def test_daily_trend_balance_calculation(client: TestClient, admin_headers: dict):
     """ทดสอบว่า API Summary ส่งข้อมูล balance และ net ใน daily_trend สำหรับวาดกราฟเส้นยอดคงเหลือ"""
-    res = client.get("/api/summary")
+    res = client.get("/api/summary", headers=admin_headers)
     assert res.status_code == 200
     payload = res.json()
     assert "daily_trend" in payload
@@ -297,22 +297,117 @@ def test_create_monthly_wrapup_flex():
     assert "18,000.00" in flex_json
     assert "ดูรายงาน Statement / PDF" in flex_json
 
-def test_monthly_report_page_and_api(client: TestClient):
+def test_monthly_report_page_and_api(client: TestClient, admin_headers: dict):
     """ทดสอบหน้าเอกสารรายงานสรุปรายเดือน /report/monthly และ API /api/v1/reports/monthly-wrapup"""
     # 1. ตรวจสอบ HTML page
-    res_page = client.get("/report/monthly?month=2026-10")
+    res_page = client.get("/report/monthly?month=2026-10", headers=admin_headers)
     assert res_page.status_code == 200
     assert "ใบสรุปสถานะการเงินประจำเดือน" in res_page.text
     assert "พิมพ์ / บันทึก PDF" in res_page.text
     assert "Money Tracker PRO" in res_page.text
 
     # 2. ตรวจสอบ API JSON
-    res_api = client.get("/api/v1/reports/monthly-wrapup?month=2026-10")
+    res_api = client.get("/api/v1/reports/monthly-wrapup?month=2026-10", headers=admin_headers)
     assert res_api.status_code == 200
     data = res_api.json()
     assert data["success"] is True
     assert "data" in data
     assert "grade" in data["data"]
+
+
+@pytest.mark.asyncio
+async def test_flexcard_and_dashboard_balance_consistency(db_session):
+    """ทดสอบความสอดคล้องของยอดคงเหลือสุทธิ (รวมกระเป๋า) และยอดคงเหลือเดือนนี้ระหว่าง Dashboard และ Flex Card"""
+    from datetime import timedelta
+
+    user_id = "test_user_balance_sync"
+    tz = ZoneInfo(settings.TIMEZONE)
+    now = datetime.now(tz)
+    prev_cycle_dt = now - timedelta(days=45)
+    later_today = now.replace(hour=23, minute=50, second=0, microsecond=0)
+
+    # รายการรอบเดือนก่อน (+144.44 สุทธิ)
+    await expense_service.create_transaction(db_session, {
+        "user_id": user_id,
+        "type": "income",
+        "category": "รายรับอื่นๆ",
+        "amount": 144.44,
+        "note": "ยอดยกมารอบก่อน",
+        "payment_method": "โอนเงิน",
+        "transaction_datetime": prev_cycle_dt
+    })
+
+    # รายการรอบเดือนนี้ (รวมรายการที่เวลาท้ายวันหลัง now)
+    await expense_service.create_transaction(db_session, {
+        "user_id": user_id,
+        "type": "income",
+        "category": "เงินเดือน",
+        "amount": 33069.44,
+        "note": "เงินเดือน",
+        "payment_method": "โอนเงิน",
+        "transaction_datetime": now
+    })
+    tx = await expense_service.create_transaction(db_session, {
+        "user_id": user_id,
+        "type": "expense",
+        "category": "อื่นๆ",
+        "amount": 17753.21,
+        "note": "ค่าใช้จ่ายรวม",
+        "payment_method": "โอนเงิน",
+        "transaction_datetime": later_today
+    })
+
+    fin_status = await expense_service.get_quick_financial_status(db_session, user_id, current_time=now)
+    wallets = await expense_service.get_wallet_balances(db_session, user_id)
+
+    assert fin_status["monthly_balance"] == pytest.approx(15316.23, abs=0.01)
+    assert fin_status["total_balance"] == pytest.approx(wallets["total_balance"], abs=0.01)
+    assert fin_status["total_balance"] == pytest.approx(15460.67, abs=0.01)
+
+    flex = line_service.create_transaction_success_flex(
+        tx,
+        dashboard_url="https://example.com/dashboard",
+        financial_status=fin_status
+    )
+    flex_json = json.dumps(flex.to_dict(), ensure_ascii=False)
+    assert "ยอดคงเหลือสุทธิ (รวมกระเป๋า)" in flex_json
+    assert "15,460.67" in flex_json
+    assert "ยอดคงเหลือเดือนนี้" in flex_json
+    assert "15,316.23" in flex_json
+
+
+@pytest.mark.asyncio
+async def test_gemini_client_v1beta_and_robust_fallback(monkeypatch):
+    """ทดสอบว่า Gemini Client ใช้ v1beta และ _generate_content_robust สลับ fallback model ได้เมื่อโมเดลหลัก 503"""
+    from types import SimpleNamespace
+    from google.genai import types
+    from app.services import ai_service
+
+    monkeypatch.setattr(settings, "GEMINI_API_KEY", "dummy-key")
+    monkeypatch.setattr(settings, "GEMINI_MODEL", "gemini-3.5-flash")
+    ai_service._gemini_client = None
+
+    client = ai_service.get_gemini_client()
+    assert client._api_client._http_options.api_version == "v1beta"
+
+    called_models = []
+
+    async def fake_generate_content(**kwargs):
+        called_models.append(kwargs["model"])
+        if kwargs["model"] == "gemini-3.5-flash":
+            raise RuntimeError("503 UNAVAILABLE")
+        return SimpleNamespace(text='{"ok": true}')
+
+    monkeypatch.setattr(client.aio.models, "generate_content", fake_generate_content)
+    res = await ai_service._generate_content_robust(
+        "test",
+        config=types.GenerateContentConfig(response_mime_type="application/json"),
+    )
+    assert res.text == '{"ok": true}'
+    assert called_models == ["gemini-3.5-flash", "gemini-2.5-flash"]
+    ai_service._gemini_client = None
+
+
 
 
 

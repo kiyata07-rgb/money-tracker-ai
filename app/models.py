@@ -30,6 +30,17 @@ DEFAULT_INCOME_CATEGORIES = [
     "รายรับอื่นๆ"
 ]
 
+def _format_local_iso(dt: datetime | None) -> str | None:
+    """Format a datetime consistently in the configured local timezone."""
+    if dt is None:
+        return None
+    from app.config import settings
+    tz = ZoneInfo(settings.TIMEZONE)
+    if dt.tzinfo is None:
+        return dt.replace(tzinfo=tz).isoformat()
+    return dt.astimezone(tz).isoformat()
+
+
 class Transaction(Base):
     __tablename__ = "transactions"
 
@@ -67,12 +78,12 @@ class Transaction(Base):
             "amount": self.amount,
             "note": self.note or "",
             "payment_method": self.payment_method or "โอนเงิน",
-            "transaction_datetime": self.transaction_datetime.isoformat() if self.transaction_datetime else None,
+            "transaction_datetime": _format_local_iso(self.transaction_datetime),
             "slip_url": self.slip_url,
             "slip_ref": self.slip_ref,
             "bank_name": self.bank_name,
             "source": self.source,
-            "created_at": self.created_at.isoformat() if self.created_at else None
+            "created_at": _format_local_iso(self.created_at)
         }
 
 class Budget(Base):
@@ -182,6 +193,17 @@ class User(Base):
             "created_at": self.created_at.isoformat() if self.created_at else None,
             "last_active_at": self.last_active_at.isoformat() if self.last_active_at else None
         }
+
+
+class SystemAlertState(Base):
+    __tablename__ = "system_alert_states"
+
+    alert_key = Column(String(120), primary_key=True, index=True)
+    status = Column(String(50), default="ok", nullable=False)
+    last_value = Column(String(255), nullable=True)
+    fail_count = Column(Integer, default=0, nullable=False)
+    last_alert_at = Column(DateTime(timezone=True), nullable=True)
+    updated_at = Column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
 
 
 

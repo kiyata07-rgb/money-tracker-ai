@@ -11,6 +11,9 @@ from app.services import broadcaster
 
 logger = logging.getLogger("money_tracker.expense")
 
+# หมวดหมู่โอนย้ายเงินระหว่างกระเป๋าภายในบัญชีผู้ใช้ (ไม่นับรวมเป็นรายรับ/รายจ่ายจริง)
+TRANSFER_CATEGORIES = ("โอนย้าย/ถอนเงิน", "โอนย้าย/ฝากเงิน")
+
 # ========================================================
 # Billing / Salary Cycle Functions (ระบบรอบบัญชี / เงินเดือน)
 # ========================================================
@@ -493,15 +496,17 @@ async def get_summary(
         conditions.append(Transaction.transaction_datetime <= end_date)
 
     where_clause = and_(*conditions) if conditions else True
+    summary_conditions = conditions + [Transaction.category.not_in(TRANSFER_CATEGORIES)]
+    summary_where = and_(*summary_conditions)
 
-    # 1. ยอดรวมรายรับ / รายจ่าย
+    # 1. ยอดรวมรายรับ / รายจ่าย (ไม่นับรวมการโอนย้ายระหว่างกระเป๋าเงินสด-ธนาคาร)
     stmt = (
         select(
             Transaction.type,
             func.coalesce(func.sum(Transaction.amount), 0.0).label("total_amount"),
             func.count(Transaction.id).label("count")
         )
-        .where(where_clause)
+        .where(summary_where)
         .group_by(Transaction.type)
     )
     res = await session.execute(stmt)
@@ -521,14 +526,14 @@ async def get_summary(
 
     balance = total_income - total_expense
 
-    # 2. แยกตามหมวดหมู่ (สำหรับรายจ่าย)
+    # 2. แยกตามหมวดหมู่ (สำหรับรายจ่ายจริง)
     cat_stmt = (
         select(
             Transaction.category,
             func.coalesce(func.sum(Transaction.amount), 0.0).label("cat_total"),
             func.count(Transaction.id).label("cat_count")
         )
-        .where(and_(where_clause, Transaction.type == "expense"))
+        .where(and_(summary_where, Transaction.type == "expense"))
         .group_by(Transaction.category)
         .order_by(desc("cat_total"))
     )
@@ -681,15 +686,24 @@ async def get_transactions(
     res = await session.execute(stmt)
     return list(res.scalars().all())
 
-async def delete_transaction(session: AsyncSession, transaction_id: int) -> bool:
-    """ลบรายการธุรกรรม"""
-    stmt = delete(Transaction).where(Transaction.id == transaction_id)
+async def delete_transaction(session: AsyncSession, transaction_id: int, user_id: Optional[str] = None) -> bool:
+    """ลบรายการธุรกรรม (รองรับตรวจสอบเจ้าของรายการเมื่อระบุ user_id)"""
+    conditions = [Transaction.id == transaction_id]
+    if user_id is not None:
+        conditions.append(Transaction.user_id == user_id)
+
+    tx_owner_res = await session.execute(select(Transaction.user_id).where(and_(*conditions)).limit(1))
+    owner_id = tx_owner_res.scalar_one_or_none()
+    if owner_id is None:
+        return False
+
+    stmt = delete(Transaction).where(and_(*conditions))
     res = await session.execute(stmt)
     await session.commit()
     success = res.rowcount > 0
     if success:
         try:
-            await broadcaster.broadcast_event("transaction_deleted", {"id": transaction_id})
+            await broadcaster.broadcast_event("transaction_deleted", {"id": transaction_id, "user_id": owner_id})
         except Exception as e:
             logger.warning(f"Failed to broadcast transaction_deleted: {e}")
     return success
@@ -704,10 +718,15 @@ async def update_transaction_details(
     new_payment_method: Optional[str] = None,
     new_datetime: Optional[datetime] = None,
     new_slip_url: Optional[str] = None,
-    new_bank_name: Optional[str] = None
+    new_bank_name: Optional[str] = None,
+    user_id: Optional[str] = None
 ) -> Optional[Transaction]:
-    """แก้ไขข้อมูลของธุรกรรมแบบครบวงจร (หมวดหมู่, หมายเหตุ, ยอดเงิน, ประเภท, วันที่, ช่องทาง, รูปสลิป)"""
-    stmt = select(Transaction).where(Transaction.id == transaction_id).limit(1)
+    """แก้ไขข้อมูลของธุรกรรมแบบครบวงจร (รองรับตรวจสอบเจ้าของรายการเมื่อระบุ user_id)"""
+    conditions = [Transaction.id == transaction_id]
+    if user_id is not None:
+        conditions.append(Transaction.user_id == user_id)
+
+    stmt = select(Transaction).where(and_(*conditions)).limit(1)
     res = await session.execute(stmt)
     tx = res.scalar_one_or_none()
     if tx:
@@ -722,6 +741,11 @@ async def update_transaction_details(
         if new_payment_method is not None and new_payment_method.strip():
             tx.payment_method = new_payment_method.strip()
         if new_datetime is not None:
+            tz = ZoneInfo(settings.TIMEZONE)
+            if new_datetime.tzinfo is None:
+                new_datetime = new_datetime.replace(tzinfo=tz)
+            else:
+                new_datetime = new_datetime.astimezone(tz)
             tx.transaction_datetime = new_datetime
         if new_slip_url is not None:
             tx.slip_url = new_slip_url.strip() if new_slip_url.strip() else None
@@ -737,21 +761,21 @@ async def update_transaction_details(
             logger.warning(f"Failed to broadcast transaction_updated: {e}")
     return tx
 
-async def update_transaction_payment_method(session: AsyncSession, transaction_id: int, payment_method: str) -> Optional[Transaction]:
+async def update_transaction_payment_method(session: AsyncSession, transaction_id: int, payment_method: str, user_id: Optional[str] = None) -> Optional[Transaction]:
     """แก้ไขช่องทางชำระเงินของธุรกรรม"""
-    return await update_transaction_details(session, transaction_id, new_payment_method=payment_method)
+    return await update_transaction_details(session, transaction_id, new_payment_method=payment_method, user_id=user_id)
 
-async def update_transaction_datetime(session: AsyncSession, transaction_id: int, new_dt: datetime) -> Optional[Transaction]:
+async def update_transaction_datetime(session: AsyncSession, transaction_id: int, new_dt: datetime, user_id: Optional[str] = None) -> Optional[Transaction]:
     """แก้ไขวันที่และเวลาของธุรกรรม"""
-    return await update_transaction_details(session, transaction_id, new_datetime=new_dt)
+    return await update_transaction_details(session, transaction_id, new_datetime=new_dt, user_id=user_id)
 
-async def update_transaction_slip(session: AsyncSession, transaction_id: int, slip_url: str, bank_name: Optional[str] = None) -> Optional[Transaction]:
+async def update_transaction_slip(session: AsyncSession, transaction_id: int, slip_url: str, bank_name: Optional[str] = None, user_id: Optional[str] = None) -> Optional[Transaction]:
     """แนบรูปสลิปให้กับธุรกรรม"""
-    return await update_transaction_details(session, transaction_id, new_slip_url=slip_url, new_bank_name=bank_name)
+    return await update_transaction_details(session, transaction_id, new_slip_url=slip_url, new_bank_name=bank_name, user_id=user_id)
 
-async def update_transaction_category(session: AsyncSession, transaction_id: int, new_category: str) -> Optional[Transaction]:
+async def update_transaction_category(session: AsyncSession, transaction_id: int, new_category: str, user_id: Optional[str] = None) -> Optional[Transaction]:
     """แก้ไขหมวดหมู่ของธุรกรรม (Legacy wrapper)"""
-    return await update_transaction_details(session, transaction_id, new_category=new_category)
+    return await update_transaction_details(session, transaction_id, new_category=new_category, user_id=user_id)
 
 async def get_latest_transaction(session: AsyncSession, user_id: str) -> Optional[Transaction]:
     """ดึงรายการธุรกรรมล่าสุดของผู้ใช้"""
@@ -764,20 +788,9 @@ async def get_latest_transaction(session: AsyncSession, user_id: str) -> Optiona
     res = await session.execute(stmt)
     return res.scalar_one_or_none()
 
-async def update_transaction_amount(session: AsyncSession, transaction_id: int, new_amount: float) -> Optional[Transaction]:
+async def update_transaction_amount(session: AsyncSession, transaction_id: int, new_amount: float, user_id: Optional[str] = None) -> Optional[Transaction]:
     """แก้ไขจำนวนเงินของธุรกรรม"""
-    stmt = select(Transaction).where(Transaction.id == transaction_id).limit(1)
-    res = await session.execute(stmt)
-    tx = res.scalar_one_or_none()
-    if tx:
-        tx.amount = float(new_amount)
-        await session.commit()
-        await session.refresh(tx)
-        try:
-            await broadcaster.broadcast_event("transaction_updated", tx.to_dict())
-        except Exception as e:
-            logger.warning(f"Failed to broadcast transaction_updated: {e}")
-    return tx
+    return await update_transaction_details(session, transaction_id, new_amount=new_amount, user_id=user_id)
 
 async def search_user_expenses(
     session: AsyncSession,
@@ -863,13 +876,14 @@ async def get_monthly_wrapup(
         grade_desc = "เดือนนี้ใช้จ่ายค่อนข้างตึงมือ แนะนำทบทวนหมวดที่ใช้เยอะเป็นพิเศษ"
         grade_color = "#F59E0B" if net_balance >= 0 else "#EF4444"
 
-    # รายการที่จ่ายหนักที่สุดของเดือน (Largest Expense)
+    # รายการที่จ่ายหนักที่สุดของเดือน (Largest Expense) ไม่รวมรายการโอนย้ายกระเป๋า
     largest_stmt = (
         select(Transaction)
         .where(
             and_(
                 Transaction.user_id == user_id,
                 Transaction.type == "expense",
+                Transaction.category.not_in(TRANSFER_CATEGORIES),
                 Transaction.transaction_datetime >= start_dt,
                 Transaction.transaction_datetime <= end_dt
             )
@@ -1209,8 +1223,8 @@ async def get_quick_financial_status(session: AsyncSession, user_id: str, curren
 
     month_year, start_dt, end_dt = get_current_cycle(now, settings.BILLING_CYCLE_DAY, tz)
 
-    # 1. สรุปรายรับ-รายจ่ายของรอบปัจจุบัน (นับตั้งแต่เริ่มรอบจนถึงปัจจุบัน)
-    monthly_summary = await get_summary(session, user_id=user_id, start_date=start_dt, end_date=now)
+    # 1. สรุปรายรับ-รายจ่ายของรอบปัจจุบัน (ครอบคลุมทั้งรอบบัญชีให้สอดคล้องกับ Dashboard และ Budget)
+    monthly_summary = await get_summary(session, user_id=user_id, start_date=start_dt, end_date=end_dt)
     # 2. สรุปภาพรวมสะสมทั้งหมด (All-time Net Balance & Wallets)
     total_summary = await get_summary(session, user_id=user_id)
     wallet_balances = await get_wallet_balances(session, user_id=user_id)
@@ -1225,7 +1239,7 @@ async def get_quick_financial_status(session: AsyncSession, user_id: str, curren
         "monthly_income": monthly_summary.get("total_income", 0.0),
         "monthly_expense": monthly_summary.get("total_expense", 0.0),
         "monthly_balance": monthly_summary.get("balance", 0.0),
-        "total_balance": total_summary.get("balance", 0.0),
+        "total_balance": wallet_balances.get("total_balance", total_summary.get("balance", 0.0)),
         "cash_balance": wallet_balances.get("cash_balance", 0.0),
         "bank_balance": wallet_balances.get("bank_balance", 0.0),
         "wallets": wallet_balances,
@@ -1340,9 +1354,12 @@ async def create_recurring_bill(
     await session.refresh(bill)
     return bill
 
-async def delete_recurring_bill(session: AsyncSession, bill_id: int) -> bool:
-    """ลบรายการบิลประจำ"""
-    stmt = delete(RecurringBill).where(RecurringBill.id == bill_id)
+async def delete_recurring_bill(session: AsyncSession, bill_id: int, user_id: Optional[str] = None) -> bool:
+    """ลบรายการบิลประจำ (รองรับตรวจสอบเจ้าของเมื่อระบุ user_id)"""
+    conditions = [RecurringBill.id == bill_id]
+    if user_id is not None:
+        conditions.append(RecurringBill.user_id == user_id)
+    stmt = delete(RecurringBill).where(and_(*conditions))
     res = await session.execute(stmt)
     await session.commit()
     return res.rowcount > 0
@@ -1359,20 +1376,25 @@ async def get_no_spend_stats(session: AsyncSession, user_id: str, month_year: st
     now = datetime.now(tz)
     today = now.date()
 
-    # หาวันที่มีรายจ่ายในรอบนี้
+    # ดึง timestamp แล้วแปลง timezone เป็น Asia/Bangkok ใน Python เพื่อให้ผลลัพธ์ตรงกันทั้ง SQLite และ PostgreSQL
     stmt = (
-        select(func.date(Transaction.transaction_datetime))
+        select(Transaction.transaction_datetime)
         .where(
             and_(
                 Transaction.user_id == user_id,
                 Transaction.type == "expense",
+                Transaction.category.not_in(TRANSFER_CATEGORIES),
                 Transaction.transaction_datetime >= start_dt,
                 Transaction.transaction_datetime <= now
             )
         )
-        .distinct()
     )
-    spend_dates = {str(r[0]) for r in (await session.execute(stmt)).all()}
+    spend_dates = set()
+    for (raw_dt,) in (await session.execute(stmt)).all():
+        if raw_dt is None:
+            continue
+        local_dt = raw_dt.astimezone(tz) if raw_dt.tzinfo else raw_dt.replace(tzinfo=tz)
+        spend_dates.add(local_dt.strftime("%Y-%m-%d"))
 
     # คำนวณตั้งแต่วันเริ่มรอบถึงวันนี้ (หรือสิ้นสุดรอบ)
     effective_end_date = min(today, end_dt.date())

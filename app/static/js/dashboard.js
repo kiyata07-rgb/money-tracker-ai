@@ -30,7 +30,7 @@
 
 // 2. Global fetch interceptor to attach Authorization and x-dashboard-token headers
 const _originalFetch = window.fetch;
-window.fetch = async function(resource, init = {}) {
+window.fetch = async function (resource, init = {}) {
     init = init || {};
     init.headers = init.headers || {};
     const token = localStorage.getItem('mt_token');
@@ -127,10 +127,51 @@ function renderUserProfile(user) {
         if (btnTestPush) btnTestPush.style.display = 'none';
         if (btnHeaderBotHealth) btnHeaderBotHealth.style.display = 'none';
 
+        resetLockedDashboardUI();
+
         // Prompt login modal on PC
         const pcLoginModal = document.getElementById('pcLoginModal');
         if (pcLoginModal) pcLoginModal.classList.add('show');
     }
+}
+
+function resetLockedDashboardUI() {
+    window.transactionMap = {};
+    rawTransactions = [];
+    if (kpiExpense) kpiExpense.textContent = formatCurrency(0);
+    if (kpiExpenseSub) kpiExpenseSub.textContent = 'กรุณาเข้าสู่ระบบเพื่อดูข้อมูล';
+    if (kpiIncome) kpiIncome.textContent = formatCurrency(0);
+    if (kpiIncomeSub) kpiIncomeSub.textContent = 'ต้องยืนยันตัวตนก่อนดูข้อมูล';
+    if (kpiBalance) {
+        kpiBalance.textContent = formatCurrency(0);
+        kpiBalance.className = 'kpi-value text-emerald tabular-nums';
+    }
+    if (kpiBalanceStatus) kpiBalanceStatus.textContent = 'ล็อกข้อมูลเพื่อความปลอดภัย';
+    if (kpiNoSpend) kpiNoSpend.textContent = '0 วัน';
+    if (kpiNoSpendSub) kpiNoSpendSub.textContent = 'Streak ติดต่อกัน 0 วัน';
+    if (kpiCount) kpiCount.textContent = '0 รายการ';
+    if (kpiDaysCount) kpiDaysCount.textContent = 'ช่วงเวลา -- วัน';
+    const kpiCashBalance = document.getElementById('kpiCashBalance');
+    const kpiBankBalance = document.getElementById('kpiBankBalance');
+    if (kpiCashBalance) kpiCashBalance.textContent = formatCurrency(0);
+    if (kpiBankBalance) kpiBankBalance.textContent = formatCurrency(0);
+    if (txCountBadge) txCountBadge.textContent = '0 รายการ';
+    if (transactionList) {
+        transactionList.innerHTML = `
+            <tr>
+                <td colspan="8">
+                    <div class="empty-state-wrap">
+                        <div class="empty-state-title">กรุณาเข้าสู่ระบบเพื่อดูรายการธุรกรรม</div>
+                        <div class="empty-state-desc">พิมพ์ "รหัส pc" ใน LINE OA หรือกรอก Admin Passcode เพื่อเข้าถึงข้อมูล</div>
+                    </div>
+                </td>
+            </tr>
+        `;
+    }
+    const goalsList = document.getElementById('savingsGoalsList');
+    if (goalsList) goalsList.innerHTML = '<div class="text-muted text-center py-3">กรุณาเข้าสู่ระบบเพื่อดูเป้าหมายเงินออม</div>';
+    const billsList = document.getElementById('recurringBillsList');
+    if (billsList) billsList.innerHTML = '<div class="text-muted text-center py-3">กรุณาเข้าสู่ระบบเพื่อดูบิลประจำ</div>';
 }
 
 let categoryChartInstance = null;
@@ -226,7 +267,8 @@ updateClock();
 
 // SWR Cache Helpers
 function getCacheKey() {
-    return `mt_cache_v2_${state.preset}_${state.startDate}_${state.endDate}_${state.type}_${state.search}`;
+    const uid = currentUser && currentUser.id ? currentUser.id : 'anon';
+    return `mt_cache_v3_${uid}_${state.preset}_${state.startDate}_${state.endDate}_${state.type}_${state.search}`;
 }
 
 function clearAllDashboardCache() {
@@ -411,7 +453,17 @@ function showSkeletonLoading() {
 }
 
 // Fast Unified Fetch + SWR Cache
+let lastManualRefreshAt = 0;
+
 async function loadDashboardData(skipCache = false) {
+    if (!currentUser) {
+        resetLockedDashboardUI();
+        return;
+    }
+    if (skipCache) {
+        lastManualRefreshAt = Date.now();
+    }
+
     const cacheKey = getCacheKey();
     let hasRenderedCache = false;
 
@@ -444,6 +496,14 @@ async function loadDashboardData(skipCache = false) {
         if (state.search) params.append('search', state.search);
 
         const res = await fetch(`/api/dashboard-data?${params.toString()}`);
+        if (res.status === 401) {
+            localStorage.removeItem('mt_token');
+            clearAllDashboardCache();
+            currentUser = null;
+            closeRealtimeUpdates();
+            renderUserProfile(null);
+            return;
+        }
         if (!res.ok) throw new Error(`HTTP error ${res.status}`);
         const data = await res.json();
         if (data.billing_cycle) {
@@ -455,7 +515,7 @@ async function loadDashboardData(skipCache = false) {
         // Update SWR cache
         try {
             localStorage.setItem(cacheKey, JSON.stringify(data));
-        } catch (e) {}
+        } catch (e) { }
 
     } catch (err) {
         console.error('Failed to load dashboard data:', err);
@@ -492,19 +552,26 @@ function renderKPIs(data, noSpendStats, walletStats) {
     kpiIncome.textContent = formatCurrency(income);
     kpiIncomeSub.textContent = income > 0 ? `บันทึกแล้ว ${formatCurrency(income)}` : 'ยังไม่มีรายรับในช่วงนี้';
 
-    kpiBalance.textContent = formatCurrency(balance);
-    if (balance < 0) {
+    const wallets = walletStats || data.wallets || {};
+    const hasWalletTotal = wallets && wallets.total_balance !== undefined && wallets.total_balance !== null;
+    const displayNetBalance = hasWalletTotal ? Number(wallets.total_balance) : balance;
+
+    kpiBalance.textContent = formatCurrency(displayNetBalance);
+    const periodSign = balance >= 0 ? '+' : '-';
+    const periodText = `สุทธิช่วงที่เลือก ${periodSign}${formatCurrency(Math.abs(balance))}`;
+    if (displayNetBalance < 0) {
         kpiBalance.className = 'kpi-value text-rose tabular-nums';
-        kpiBalanceStatus.textContent = 'รายจ่ายเกินรายรับ';
+        kpiBalanceStatus.textContent = `ยอดคงเหลือติดลบ (${periodText})`;
     } else {
         kpiBalance.className = 'kpi-value text-emerald tabular-nums';
-        kpiBalanceStatus.textContent = 'สถานะการเงินปกติ';
+        kpiBalanceStatus.textContent = Math.abs(displayNetBalance - balance) < 0.01
+            ? 'สถานะการเงินปกติ'
+            : periodText;
     }
 
     // Wallets Balance (Cash & Bank)
     const kpiCashBalance = document.getElementById('kpiCashBalance');
     const kpiBankBalance = document.getElementById('kpiBankBalance');
-    const wallets = walletStats || data.wallets || {};
     if (kpiCashBalance && kpiBankBalance) {
         const cBal = wallets.cash_balance !== undefined ? wallets.cash_balance : 0;
         const bBal = wallets.bank_balance !== undefined ? wallets.bank_balance : balance;
@@ -637,12 +704,24 @@ function updateBudgetAlertBadge(alertTag, bar, pct) {
 function renderSavingsGoals(goals) {
     const container = document.getElementById('savingsGoalsList');
     if (!container) return;
+    if (!container.dataset.delegated) {
+        container.dataset.delegated = '1';
+        container.addEventListener('click', (e) => {
+            const btn = e.target.closest('.btn-deposit-goal');
+            if (!btn) return;
+            window.openDepositModal(
+                btn.dataset.goalName || '',
+                Number(btn.dataset.goalCurrent || 0),
+                Number(btn.dataset.goalTarget || 0)
+            );
+        });
+    }
     if (!goals || goals.length === 0) {
         container.innerHTML = `<div class="text-muted text-center py-3">ยังไม่มีเป้าหมายเงินออม กด "+ เพิ่มเป้าหมาย" เพื่อเริ่มต้น</div>`;
         return;
     }
     container.innerHTML = goals.map(g => {
-        const pct = g.percentage || 0;
+        const pct = Number(g.progress_percentage ?? g.percentage ?? 0);
         const isDone = g.is_completed || pct >= 100;
         return `
             <div class="savings-card-item">
@@ -655,7 +734,11 @@ function renderSavingsGoals(goals) {
                         <span class="tabular-nums" style="font-weight:600; font-size:0.85rem; color:${isDone ? 'var(--color-income)' : 'var(--color-accent)'};">
                             ${formatCurrency(g.current_amount)} (${pct}%)
                         </span>
-                        <button class="btn-secondary-sm" onclick="window.openDepositModal('${escapeHtml(g.name)}', ${g.current_amount}, ${g.target_amount})" title="ฝากเงินเพิ่ม">
+                        <button type="button" class="btn-secondary-sm btn-deposit-goal"
+                            data-goal-name="${escapeHtml(g.name)}"
+                            data-goal-current="${Number(g.current_amount || 0)}"
+                            data-goal-target="${Number(g.target_amount || 0)}"
+                            title="ฝากเงินเพิ่ม">
                             + ฝาก
                         </button>
                     </div>
@@ -768,7 +851,7 @@ function renderCharts(summaryData) {
                     },
                     tooltip: {
                         callbacks: {
-                            label: function(context) {
+                            label: function (context) {
                                 const val = context.raw || 0;
                                 const total = context.dataset.data.reduce((a, b) => a + b, 0);
                                 const pct = total > 0 ? ((val / total) * 100).toFixed(1) : 0;
@@ -931,7 +1014,7 @@ function renderTrendChart(summaryData) {
                     ticks: {
                         color: '#64748B',
                         font: { family: 'Space Grotesk', size: 11 },
-                        callback: function(value) { return '฿' + value.toLocaleString(); }
+                        callback: function (value) { return '฿' + value.toLocaleString(); }
                     }
                 }
             },
@@ -942,7 +1025,7 @@ function renderTrendChart(summaryData) {
                 },
                 tooltip: {
                     callbacks: {
-                        label: function(context) {
+                        label: function (context) {
                             const val = context.raw || 0;
                             const idx = context.dataIndex;
                             const item = trendData[idx];
@@ -1066,6 +1149,8 @@ function applyTableFiltersAndRender(resetPage = false) {
         `;
     } else {
         transactionList.innerHTML = pageItems.map(tx => {
+            window.transactionMap = window.transactionMap || {};
+            window.transactionMap[tx.id] = tx;
             const isIncome = tx.type === 'income';
             const typeBadge = isIncome
                 ? '<span class="type-badge type-income">รายรับ</span>'
@@ -1079,8 +1164,13 @@ function applyTableFiltersAndRender(resetPage = false) {
                 hour: '2-digit', minute: '2-digit'
             });
 
-            const slipButton = tx.slip_url
-                ? `<button class="slip-thumb-btn" onclick="openSlipModal('${tx.slip_url}', '${encodeURIComponent(tx.note || '')}', '${tx.amount}', '${tx.slip_ref || ''}')">
+            const safeSlipUrl = sanitizeMediaUrl(tx.slip_url);
+            const slipButton = safeSlipUrl
+                ? `<button type="button" class="slip-thumb-btn"
+                     data-slip-url="${escapeHtml(safeSlipUrl)}"
+                     data-slip-note="${escapeHtml(tx.note || '')}"
+                     data-slip-amount="${Number(tx.amount || 0)}"
+                     data-slip-ref="${escapeHtml(tx.slip_ref || '')}">
                      <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"></path></svg>
                      <span>สลิป</span>
                    </button>`
@@ -1100,16 +1190,42 @@ function applyTableFiltersAndRender(resetPage = false) {
                     <td class="text-muted">${escapeHtml(tx.bank_name ? `${tx.payment_method} (${tx.bank_name})` : (tx.payment_method || 'โอนเงิน'))}</td>
                     <td>${slipButton}</td>
                     <td class="text-right">
-                        <button class="action-btn btn-edit" title="แก้ไขรายการ" onclick="openEditCatModal(${tx.id}, '${encodeURIComponent(tx.category || '')}', '${encodeURIComponent(tx.note || '')}')" aria-label="แก้ไขรายการ">
+                        <button type="button" class="action-btn btn-edit" title="แก้ไขรายการ" data-tx-id="${Number(tx.id)}" aria-label="แก้ไขรายการ">
                             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"></path><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"></path></svg>
                         </button>
-                        <button class="action-btn btn-delete" title="ลบรายการ" onclick="confirmDeleteTx(${tx.id})" aria-label="ลบรายการ">
+                        <button type="button" class="action-btn btn-delete" title="ลบรายการ" data-tx-id="${Number(tx.id)}" aria-label="ลบรายการ">
                             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg>
                         </button>
                     </td>
                 </tr>
             `;
         }).join('');
+        if (!transactionList.dataset.delegated) {
+            transactionList.dataset.delegated = '1';
+            transactionList.addEventListener('click', (e) => {
+                const slipBtn = e.target.closest('.slip-thumb-btn[data-slip-url]');
+                if (slipBtn) {
+                    window.openSlipModal(
+                        slipBtn.dataset.slipUrl || '',
+                        slipBtn.dataset.slipNote || '',
+                        Number(slipBtn.dataset.slipAmount || 0),
+                        slipBtn.dataset.slipRef || ''
+                    );
+                    return;
+                }
+                const editBtn = e.target.closest('.btn-edit[data-tx-id]');
+                if (editBtn) {
+                    const txId = Number(editBtn.dataset.txId);
+                    const txObj = (window.transactionMap && window.transactionMap[txId]) || {};
+                    window.openEditCatModal(txId, txObj.category || '', txObj.note || '');
+                    return;
+                }
+                const delBtn = e.target.closest('.btn-delete[data-tx-id]');
+                if (delBtn) {
+                    window.confirmDeleteTx(Number(delBtn.dataset.txId));
+                }
+            });
+        }
     }
 
     // 3. Update Pagination Text
@@ -1172,18 +1288,41 @@ function applyTableFiltersAndRender(resetPage = false) {
     }
 }
 
+function sanitizeMediaUrl(url) {
+    const raw = String(url || '').trim();
+    if (!raw) return '';
+    if (raw.startsWith('/') || raw.startsWith('https://') || raw.startsWith('http://') || raw.startsWith('data:image/')) {
+        return raw;
+    }
+    return '';
+}
+
 function escapeHtml(str) {
     return String(str || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#039;');
 }
 
+function toLocalIsoWithOffset(localDatetimeValue) {
+    if (!localDatetimeValue) return null;
+    const d = new Date(localDatetimeValue);
+    if (isNaN(d.getTime())) return localDatetimeValue;
+    const offsetMin = -d.getTimezoneOffset();
+    const sign = offsetMin >= 0 ? '+' : '-';
+    const absMin = Math.abs(offsetMin);
+    const oh = String(Math.floor(absMin / 60)).padStart(2, '0');
+    const om = String(absMin % 60).padStart(2, '0');
+    const normalized = localDatetimeValue.length === 16 ? `${localDatetimeValue}:00` : localDatetimeValue;
+    return `${normalized}${sign}${oh}:${om}`;
+}
+
 // Modal Handlers
-window.openSlipModal = function(url, encodedNote, amount, ref) {
-    slipModalImage.src = url;
-    const note = decodeURIComponent(encodedNote);
+window.openSlipModal = function (url, noteText, amount, ref) {
+    slipModalImage.src = sanitizeMediaUrl(url);
+    const cleanNote = escapeHtml(noteText || '-');
+    const cleanRef = ref ? escapeHtml(ref) : '';
     slipModalDetails.innerHTML = `
-        <p><strong>รายการ:</strong> ${note || '-'}</p>
+        <p><strong>รายการ:</strong> ${cleanNote || '-'}</p>
         <p><strong>ยอดเงิน:</strong> ${formatCurrency(amount)}</p>
-        ${ref ? `<p class="text-muted"><small>รหัสอ้างอิง: ${ref}</small></p>` : ''}
+        ${cleanRef ? `<p class="text-muted"><small>รหัสอ้างอิง: ${cleanRef}</small></p>` : ''}
     `;
     slipModal.classList.add('show');
 };
@@ -1343,17 +1482,17 @@ function populateEditModal(tx) {
     }
 }
 
-window.openEditCatModal = async function(id, rawCat, rawNote) {
+window.openEditCatModal = async function (id, rawCat, rawNote) {
     const txIdNum = Number(id);
     window.transactionMap = window.transactionMap || {};
     let tx = window.transactionMap[id] ||
-             window.transactionMap[txIdNum] ||
-             (Array.isArray(rawTransactions) ? rawTransactions.find(t => t.id === txIdNum || String(t.id) === String(id)) : null);
+        window.transactionMap[txIdNum] ||
+        (Array.isArray(rawTransactions) ? rawTransactions.find(t => t.id === txIdNum || String(t.id) === String(id)) : null);
 
     let decodedCat = rawCat || '';
     let decodedNote = rawNote || '';
-    try { if (typeof decodedCat === 'string' && decodedCat.includes('%')) decodedCat = decodeURIComponent(decodedCat); } catch (_) {}
-    try { if (typeof decodedNote === 'string' && decodedNote.includes('%')) decodedNote = decodeURIComponent(decodedNote); } catch (_) {}
+    try { if (typeof decodedCat === 'string' && decodedCat.includes('%')) decodedCat = decodeURIComponent(decodedCat); } catch (_) { }
+    try { if (typeof decodedNote === 'string' && decodedNote.includes('%')) decodedNote = decodeURIComponent(decodedNote); } catch (_) { }
 
     if (tx) {
         populateEditModal(tx);
@@ -1384,7 +1523,7 @@ window.openEditCatModal = async function(id, rawCat, rawNote) {
                 }
             }
         }
-    } catch (_) {}
+    } catch (_) { }
 };
 
 if (btnChooseEditSlip && editSlipFileInput) {
@@ -1497,10 +1636,10 @@ if (btnSaveEditCat) {
             newPay = editCustomPaymentMethodInput ? editCustomPaymentMethodInput.value.trim() : '';
         }
 
-        // Datetime
+        // Datetime (preserve local timezone offset so edits never shift by -7h)
         let newDatetimeIso = null;
         if (editDatetimeInput && editDatetimeInput.value) {
-            newDatetimeIso = new Date(editDatetimeInput.value).toISOString();
+            newDatetimeIso = toLocalIsoWithOffset(editDatetimeInput.value);
         }
 
         // Note
@@ -1564,7 +1703,7 @@ if (btnSaveEditCat) {
 }
 
 // Delete Transaction
-window.confirmDeleteTx = async function(id) {
+window.confirmDeleteTx = async function (id) {
     if (!confirm(`คุณต้องการลบรายการรหัส #${id} ใช่หรือไม่?`)) return;
     try {
         const res = await fetch(`/api/transactions/${id}`, { method: 'DELETE' });
@@ -1875,7 +2014,7 @@ function renderBatchFileList() {
             <div class="batch-file-info">
                 <span style="font-size: 1.1rem;">🧾</span>
                 <div>
-                    <div class="batch-file-name" title="${f.name}">${f.name}</div>
+                    <div class="batch-file-name" title="${escapeHtml(f.name)}">${escapeHtml(f.name)}</div>
                     <div class="batch-file-size">${formatFileSize(f.size)}</div>
                 </div>
             </div>
@@ -2031,7 +2170,7 @@ if (btnStartBatchScan) {
                         if (!st) return;
                         if (r.status === 'success') {
                             st.className = 'batch-file-status success';
-                            st.innerHTML = `✅ ฿${(r.amount || 0).toLocaleString('en-US', {minimumFractionDigits: 2})}`;
+                            st.innerHTML = `✅ ฿${(r.amount || 0).toLocaleString('en-US', { minimumFractionDigits: 2 })}`;
                         } else if (r.status === 'duplicate') {
                             st.className = 'batch-file-status duplicate';
                             st.innerHTML = '⚠️ สลิปซ้ำ';
@@ -2054,14 +2193,14 @@ if (btnStartBatchScan) {
                         </div>
                         <div style="display: flex; gap: 16px; font-size: 0.82rem; color: #E2E8F0; flex-wrap: wrap;">
                             <div>✅ บันทึกสำเร็จ: <strong>${data.saved_count}</strong> ใบ</div>
-                            <div>💰 ยอดรวม: <strong style="color: #F87171;">฿${(data.total_amount || 0).toLocaleString('en-US', {minimumFractionDigits: 2})}</strong></div>
+                            <div>💰 ยอดรวม: <strong style="color: #F87171;">฿${(data.total_amount || 0).toLocaleString('en-US', { minimumFractionDigits: 2 })}</strong></div>
                             ${data.duplicate_count > 0 ? `<div style="color: #FBBF24;">⚠️ สลิปซ้ำ: <strong>${data.duplicate_count}</strong> ใบ</div>` : ''}
                             ${data.invalid_count > 0 ? `<div style="color: #FB7185;">📷 ไม่ใช่สลิป: <strong>${data.invalid_count}</strong> ใบ</div>` : ''}
                         </div>
                     `;
                 }
 
-                showToast(`สแกนสลิปสำเร็จ ${data.saved_count} รายการ ยอดรวม ฿${(data.total_amount || 0).toLocaleString('en-US', {minimumFractionDigits: 2})}`);
+                showToast(`สแกนสลิปสำเร็จ ${data.saved_count} รายการ ยอดรวม ฿${(data.total_amount || 0).toLocaleString('en-US', { minimumFractionDigits: 2 })}`);
                 clearAllDashboardCache();
                 loadDashboardData(true);
             } else {
@@ -2271,7 +2410,7 @@ const depositGoalName = document.getElementById('depositGoalName');
 const depositGoalLabel = document.getElementById('depositGoalLabel');
 const depositAmountInput = document.getElementById('depositAmountInput');
 
-window.openDepositModal = function(name, current, target) {
+window.openDepositModal = function (name, current, target) {
     depositGoalName.value = name;
     depositGoalLabel.textContent = `เป้าหมาย: "${name}" (ปัจจุบัน ${formatCurrency(current)} / ${formatCurrency(target)})`;
     depositAmountInput.value = '';
@@ -2371,7 +2510,7 @@ if (btnSaveBillModal) {
     };
 }
 
-window.deleteRecurringBill = async function(billId) {
+window.deleteRecurringBill = async function (billId) {
     if (!confirm('คุณต้องการลบรายการบิลประจำนี้ใช่หรือไม่?')) return;
     try {
         const res = await fetch(`/api/recurring-bills/${billId}`, { method: 'DELETE' });
@@ -2526,6 +2665,7 @@ if (btnSubmitLoginPin && loginPinInput) {
                 showToast(`🎉 ยินดีต้อนรับคุณ ${data.user?.display_name || ''}! เข้าสู่ระบบสำเร็จแล้ว`);
                 await checkAuthStatus();
                 clearAllDashboardCache();
+                initRealtimeUpdates();
                 loadDashboardData(true);
             } else {
                 if (loginErrorMsg) {
@@ -2578,12 +2718,20 @@ if (btnSubmitAdminPasscode && adminPasscodeInput) {
 
             const data = await res.json();
             if (res.ok && data.success) {
-                localStorage.setItem('mt_token', 'admin_session');
+                if (data.token) {
+                    localStorage.setItem('mt_token', data.token);
+                } else {
+                    localStorage.removeItem('mt_token');
+                }
                 if (pcLoginModal) pcLoginModal.classList.remove('show');
                 showToast('👑 เข้าสู่ระบบในฐานะ Admin เรียบร้อยแล้ว');
                 await checkAuthStatus();
                 clearAllDashboardCache();
+                initRealtimeUpdates();
                 loadDashboardData(true);
+                if (currentUser && (currentUser.role === 'admin' || currentUser.is_admin)) {
+                    loadBotHealthData(false);
+                }
             } else {
                 if (adminLoginErrorMsg) {
                     adminLoginErrorMsg.textContent = data.detail || 'Admin Passcode ไม่ถูกต้อง';
@@ -2613,14 +2761,15 @@ if (btnSubmitAdminPasscode && adminPasscodeInput) {
 if (btnLogout) {
     btnLogout.onclick = async () => {
         if (confirm('คุณต้องการออกจากระบบหรือไม่?')) {
+            closeRealtimeUpdates();
             localStorage.removeItem('mt_token');
             try {
                 await fetch('/api/auth/logout', { method: 'POST' });
-            } catch (e) {}
+            } catch (e) { }
             clearAllDashboardCache();
+            currentUser = null;
+            renderUserProfile(null);
             showToast('👋 ออกจากระบบเรียบร้อยแล้ว');
-            await checkAuthStatus();
-            loadDashboardData(true);
         }
     };
 }
@@ -2746,28 +2895,48 @@ function initTableControls() {
 // ========================================================
 // Real-Time Live Updates via Server-Sent Events (SSE)
 // ========================================================
+let dashboardEventSource = null;
+let sseRefreshTimer = null;
+
+function closeRealtimeUpdates() {
+    if (sseRefreshTimer) {
+        clearTimeout(sseRefreshTimer);
+        sseRefreshTimer = null;
+    }
+    if (dashboardEventSource) {
+        try {
+            dashboardEventSource.close();
+        } catch (_) { }
+        dashboardEventSource = null;
+    }
+}
+
 function initRealtimeUpdates() {
-    if (!window.EventSource) return;
+    if (!window.EventSource || !currentUser) return;
+    closeRealtimeUpdates();
     try {
-        const evtSource = new EventSource('/api/stream-updates');
-        evtSource.onmessage = function(e) {
+        dashboardEventSource = new EventSource('/api/stream-updates');
+        dashboardEventSource.onmessage = function (e) {
             try {
                 const data = JSON.parse(e.data);
                 if (data.event === 'connected') return;
-                
-                // เคลียร์ LocalStorage SWR Cache ทันทีเมื่อมีรายการใหม่
+
                 clearAllDashboardCache();
-                
-                // แจ้งเตือนและอัปเดตข้อมูลบนหน้าเว็บแบบสดๆ (Live Sync)
+                if (Date.now() - lastManualRefreshAt < 1200) {
+                    return;
+                }
                 showToast('⚡ มีรายการใหม่ อัปเดตข้อมูลบนแดชบอร์ดทันที', 3000);
-                loadDashboardData(true);
+                if (sseRefreshTimer) clearTimeout(sseRefreshTimer);
+                sseRefreshTimer = setTimeout(() => {
+                    loadDashboardData(true);
+                }, 350);
             } catch (err) {
                 console.error('Error handling SSE message:', err);
             }
         };
-        evtSource.onerror = function() {
-            // EventSource จะพยายามเชื่อมต่อใหม่ให้อัตโนมัติในเบื้องหลัง
-            console.debug('SSE disconnected, reconnecting in background...');
+        dashboardEventSource.onerror = function () {
+            console.debug('SSE disconnected, waiting or reconnecting...');
+            if (!currentUser) closeRealtimeUpdates();
         };
     } catch (e) {
         console.warn('Realtime update setup error:', e);
@@ -2785,9 +2954,18 @@ function logDiagConsole(level, message) {
     if (!box) return;
     const now = new Date();
     const timeStr = now.toLocaleTimeString('th-TH', { hour12: false });
+    const safeLevel = ['info', 'success', 'warning', 'error'].includes(level) ? level : 'info';
     const line = document.createElement('div');
-    line.className = `terminal-line ${level}`;
-    line.innerHTML = `<span class="time">[${timeStr}]</span> <span class="text">${message}</span>`;
+    line.className = `terminal-line ${safeLevel}`;
+    const timeSpan = document.createElement('span');
+    timeSpan.className = 'time';
+    timeSpan.textContent = `[${timeStr}]`;
+    const textSpan = document.createElement('span');
+    textSpan.className = 'text';
+    textSpan.textContent = String(message || '');
+    line.appendChild(timeSpan);
+    line.appendChild(document.createTextNode(' '));
+    line.appendChild(textSpan);
     box.appendChild(line);
     box.scrollTop = box.scrollHeight;
 }
@@ -2866,6 +3044,7 @@ async function loadBotHealthData(forceRefresh = false) {
         }
         const data = await resp.json();
         botHealthDataCache = data;
+        window.botHealthDataCache = data;
         renderBotHealthUI(data);
         if (forceRefresh) {
             logDiagConsole('success', 'รีเฟรชข้อมูลสุขภาพบอทและโควตาสำเร็จเรียบร้อย');
@@ -2935,7 +3114,7 @@ function renderBotHealthUI(data) {
 
     if (quotaUsageNum) quotaUsageNum.textContent = Number(used).toLocaleString();
     if (quotaLimitNum) quotaLimitNum.textContent = Number(limit).toLocaleString();
-    
+
     const pct = quota.usage_percent !== undefined ? quota.usage_percent : 0;
     if (quotaPctBadge) {
         quotaPctBadge.textContent = `${pct}%`;
@@ -3174,7 +3353,7 @@ function initBotHealthControls() {
                 const res = await fetch('/api/test-weekly-push', { method: 'POST' });
                 const json = await res.json();
                 if (json.success) {
-                    logDiagConsole('success', `[LINE PUSH] ส่งสำเร็จไปยัง LINE Admin: ${json.user_id}`);
+                    logDiagConsole('success', `[LINE PUSH] ส่งสำเร็จไปยัง LINE Admin: ${json.target_user_id || 'Admin'}`);
                     showToast('🚀 ส่ง Push ทดสอบเข้า LINE สำเร็จแล้ว!');
                     loadBotHealthData(true);
                 } else {
@@ -3210,6 +3389,7 @@ function initBotHealthControls() {
             const data = botHealthDataCache;
             const q = data.line_bot?.quota || {};
             const sys = data.system || {};
+            const eveningJob = (data.scheduler?.jobs || []).find(j => j.id === 'evening_nudge_daily');
             const report = `=== รายงานสถานะสุขภาพบอท Money Tracker PRO ===
 เวลาที่ตรวจสอบ: ${data.overall?.checked_at_full || '-'}
 สถานะโดยรวม: ${data.overall?.title || '-'}
@@ -3259,11 +3439,13 @@ function initBotHealthControls() {
 // Initial Load - Set default to "This Month" (เดือนนี้) & Init Real-Time SSE
 document.addEventListener('DOMContentLoaded', async () => {
     initTableControls();
-    initRealtimeUpdates();
     initTabNavigation();
     initBotHealthControls();
     await checkAuthStatus();
     setDatePreset('month');
+    if (currentUser) {
+        initRealtimeUpdates();
+    }
     if (currentUser && (currentUser.role === 'admin' || currentUser.is_admin)) {
         loadBotHealthData(false);
     }
